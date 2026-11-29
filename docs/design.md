@@ -116,7 +116,7 @@ What sways it: low HP, temperament (the aggression gene), a pod from its biome, 
 | Adult | 100% | Normal |
 | Elder | Strength and speed fade to about 85% | Slower: 80% XP; best mentor |
 
-- **No level cap.** (November 29: changed from "babies level slowly" to the young learning fastest. It's bonus XP on each win, shown on the win message as "young learner ×2" or "elder ×0.8"; the level curve is the same at every stage, so the XP bar doesn't jump when a creature grows up. Creatures that fought and went back to the bench get the same bonus, and when they level up the level-up screen lists them in one line each: "Flax reached Lv6: +3 HP, +2 Attack, …".)
+- **No level cap.** (November 29: changed from "babies level slowly" to the young learning fastest. It's bonus XP on each win; the level curve is the same at every stage, so the XP bar doesn't jump when a creature grows up. Creatures that fought and went back to the bench get the same bonus. After a win the log lists each one that fought, "Bulk gained 32 XP.", then "Maple grew to level 8!" for each that levelled, and each of those gets its own full level-up screen (every stat before and after, moves learned), one after another.)
 - **Leveling doesn't affect aging.** Lifespan follows real time only.
 
 ## Battle
