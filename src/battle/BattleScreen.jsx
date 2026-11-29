@@ -417,7 +417,7 @@ export function BattleScreen({playerCreature,wildCreature,onEnd,onCapture,battle
       <div ref={actRef} style={{background:"#0f172a",borderTop:"1px solid #1e293b",padding:"8px 10px",minHeight:actH||undefined,boxSizing:"border-box"}}>
         {phase==="player_turn"&&showPods&&(
           <div style={{display:"flex",flexDirection:"column",gap:6}}>
-            <div style={{color:"#fbbf24",fontSize:11}}>Open which pod? A pod that suits it works better.</div>
+            <div style={{color:"#fbbf24",fontSize:11}}>Open a pod in front of it? Weaker, worn-out or young ones are easier to catch.</div>
             {pods.map(p=>(
               <button key={p.id} onClick={()=>tryCapture(p)} onContextMenu={e=>e.preventDefault()}
                 style={{...btnStyle,display:"flex",justifyContent:"space-between",alignItems:"center",background:"rgba(251,191,36,0.08)",border:"1.5px solid rgba(251,191,36,0.35)",borderRadius:8,padding:"8px 10px",color:"#fde68a",fontSize:12}}>
