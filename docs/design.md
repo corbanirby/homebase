@@ -542,7 +542,7 @@ Calm, hardy scavenger: hisses with fifty teeth, plays dead so convincingly that 
 
 ### Clattershell (Metal/Earth) — the armadillo
 
-Slow, heavily plated, digs for grubs, and when startled leaps straight up, three or four feet. Signature: **Knocked down**. **New mechanics: a two-turn move** (Burrow: digs in one turn, erupts the next and can't be hit meanwhile) and **a move that grows each time it's used in a row** (Clatter Roll). Stamina 1.2. Elder: Defense +10%, Speed −20%.
+Slow, heavily plated, digs for grubs, and when startled leaps straight up, three or four feet. **Looks (sprites, November 29):** grows into its iron and rusts with age: a soft, big-eyed baby with no metal, an adolescent with a metal head plate and a few studs, an adult in riveted grey iron bands, and a bulky elder rusted orange-brown all over with moss in the creases. Founder parts: long armoured snout, pointed ears, banded iron plates, banded tail, big digging forelegs, stocky (hidden copies: stub tail, lean build). Details in `docs/sprites.md`. Signature: **Knocked down**. **New mechanics: a two-turn move** (Burrow: digs in one turn, erupts the next and can't be hit meanwhile) and **a move that grows each time it's used in a row** (Clatter Roll). Stamina 1.2. Elder: Defense +10%, Speed −20%.
 
 | Level | Stage | Move | Type | Kind | Power | Acc | Stamina | Effect |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
