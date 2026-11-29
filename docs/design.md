@@ -111,12 +111,12 @@ What sways it: low HP, temperament (the aggression gene), a pod from its biome, 
 
 | Stage | Stats | Gains experience |
 | --- | --- | --- |
-| Baby | About 50% | Slowly |
-| Adolescent | About 80% | Fastest |
+| Baby | About 50% | Fastest (2×: a level costs half) |
+| Adolescent | About 80% | Faster (1.5×: a level costs two-thirds) |
 | Adult | 100% | Normal |
-| Elder | Strength and speed fade to about 85% | Slowly; best mentor |
+| Elder | Strength and speed fade to about 85% | Slower (a level costs 1.5×); best mentor |
 
-- **No level cap.** Babies level slowly and have halved stats, so very high-level babies don't happen in practice.
+- **No level cap.** (November 29: changed from "babies level slowly" to the young learning fastest, as in the table.)
 - **Leveling doesn't affect aging.** Lifespan follows real time only.
 
 ## Battle
