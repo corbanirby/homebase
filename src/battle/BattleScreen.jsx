@@ -1,5 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
-import { addXp, xpForWin, xpToNext } from "../creatures/leveling.js";
+import { addXp, xpForWin, xpToNext, withBonus, xpBonusOf } from "../creatures/leveling.js";
 import { BattleBackdrop } from "./backdrops.jsx";
 import { lifeStage, speciesOf, creatureSprite, useSpritesLoaded, CreatureIcon } from "../creatures/species.jsx";
 import { typeBg, typeEdge } from "../creatures/typeTint.js";
@@ -187,20 +187,32 @@ export function BattleScreen({playerCreature,wildCreature,onEnd,onCapture,battle
       const totalXp=xpForWin(fe), numPart=participantIds.size||1;
       const xpEach=Math.max(1,Math.floor(totalXp/numPart));
       const xpMsg=numPart>1?" (split "+numPart+" ways)":"";
-      const r=addXp(fp,xpEach), nxp=r.xp, nl=r.level;
+      const keys=[["maxHp","HP"],["atk","Attack"],["def","Defense"],["ele","Elemental"],["res","Resistance"],["spd","Speed"]];
+      // Young ones earn bonus XP, elders a little less
+      const bonusNote=c=>{const b=xpBonusOf(c);return b===1?"":b>1?` (young learner ×${b})`:` (elder ×${b})`;};
+      const myXp=withBonus(fp,xpEach);
+      const r=addXp(fp,myXp), nxp=r.xp, nl=r.level;
       const lu=nl>(fp.level||1);
       const up=levelUpMoves(fp,nl);
       const lvMsg=lu?" Level UP → Lv"+nl+"!":"";
-      setLog(l=>{const m=[...l,"Won! +"+xpEach+" XP"+xpMsg+"."+lvMsg];for(const n of up.names) m.push(`${fp.label} learned ${n}!`);return m;});
+      // The ones that fought and went back to the bench level up too: one line each with what they gained
+      const bench=[];
+      for(const c of battleInventory||[]){
+        if(!c||c.id===fp.id||!participantIds.has(c.id)) continue;
+        const b=addXp(c,withBonus(c,xpEach)); if(b.level<=(c.level||1)) continue;
+        const was=battleStats({...c,level:c.level||1},biome), now=battleStats({...c,level:b.level},biome);
+        const gains=keys.map(([k,n])=>now[k]-was[k]>0?`+${now[k]-was[k]} ${n}`:null).filter(Boolean);
+        bench.push(`${c.name||speciesOf(c).name} reached Lv${b.level}${gains.length?": "+gains.join(", "):""}`);
+      }
+      setLog(l=>{const m=[...l,"Won! +"+myXp+" XP"+bonusNote(fp)+xpMsg+"."+lvMsg];for(const n of up.names) m.push(`${fp.label} learned ${n}!`);for(const t of bench) m.push(t);return m;});
       setPhase("end");
       const finish=()=>onEnd("win",{...fp,xp:nxp,level:Math.max(fp.level||1,nl),moves:up.moves,learned:up.learned,hp:Math.min(1,fp.battleHp/fp.maxHp)},participantIds,xpEach,extra);
       // The XP bar fills (if it levelled, first to the top)
       setPlayer(p=>({...p,xp:lu?xpToNext(p):nxp}));
-      if(lu){
+      if(lu||bench.length){
         // Level up: show what changed, and wait for Continue
-        const keys=[["maxHp","HP"],["atk","Attack"],["def","Defense"],["ele","Elemental"],["res","Resistance"],["spd","Speed"]];
         const was=battleStats({...fp,level:fp.level||1},biome), now=battleStats({...fp,level:nl},biome);
-        setTimeout(()=>{ setPlayer(p=>({...p,level:nl,xp:nxp})); setLevelUp({from:fp.level||1,to:nl,names:up.names,rows:keys.map(([k,n])=>({n,a:was[k],b:now[k]})),finish}); },700);
+        setTimeout(()=>{ if(lu) setPlayer(p=>({...p,level:nl,xp:nxp})); setLevelUp({lead:lu,from:fp.level||1,to:nl,names:up.names,rows:keys.map(([k,n])=>({n,a:was[k],b:now[k]})),bench,finish}); },lu?700:1600);
       } else setTimeout(finish,2400);
     } else {
       setLog(l=>[...l,"Your creature fainted..."]);
@@ -373,6 +385,7 @@ export function BattleScreen({playerCreature,wildCreature,onEnd,onCapture,battle
       {levelUp&&<div style={{position:"absolute",inset:0,zIndex:30,background:"rgba(5,8,20,0.72)",display:"flex",alignItems:"center",justifyContent:"center",padding:16}}>
         <div style={{background:"#141a2e",border:"1.5px solid #60a5fa",borderRadius:12,padding:"16px 18px",width:"100%",maxWidth:320,boxShadow:"0 8px 30px rgba(0,0,0,0.6)"}}>
           <div style={{color:"#93c5fd",fontSize:12,letterSpacing:"0.12em",textTransform:"uppercase",marginBottom:2}}>Level up</div>
+          {levelUp.lead&&<>
           <div style={{color:"#e2e8f0",fontSize:20,fontWeight:"bold",marginBottom:10}}>{activeCreature.name||"Yours"} · Lv{levelUp.from} → Lv{levelUp.to}</div>
           <div style={{display:"grid",gridTemplateColumns:"1fr auto auto auto",columnGap:10,rowGap:4,fontSize:14}}>
             {levelUp.rows.map(r=>[
@@ -383,6 +396,10 @@ export function BattleScreen({playerCreature,wildCreature,onEnd,onCapture,battle
             ])}
           </div>
           {levelUp.names.length>0&&<div style={{color:"#fcd34d",fontSize:13,marginTop:10}}>Learned {levelUp.names.join(", ")}!</div>}
+          </>}
+          {levelUp.bench?.length>0&&<div style={{marginTop:levelUp.lead?12:4,paddingTop:levelUp.lead?10:0,borderTop:levelUp.lead?"1px solid #1e293b":"none",display:"flex",flexDirection:"column",gap:6}}>
+            {levelUp.bench.map((t,i)=><div key={i} style={{color:"#cbd5e1",fontSize:13,lineHeight:1.4}}>{t}</div>)}
+          </div>}
           <button onClick={()=>{const f=levelUp.finish;setLevelUp(null);f();}} style={{...btnStyle,marginTop:14,width:"100%",padding:"10px",background:"#1e3a5f",border:"1.5px solid #60a5fa",borderRadius:8,color:"#e2e8f0",fontSize:15}}>Continue</button>
         </div>
       </div>}

@@ -2,7 +2,8 @@
 // Level is a counter that only goes up. `xp` is the progress toward the next level.
 // Each level costs about (1 + level/4) wins against an evenly matched foe (Nov 29: was 2 + level/5,
 // eased so the first levels come quicker; the two meet around level 20), times the
-// species' growth group, the creature's XP-rate gene (0.85–1.15) and its life stage.
+// species' growth group and the creature's XP-rate gene (0.85–1.15).
+// Young creatures earn bonus XP per win (see STAGE_XP_BONUS).
 import { SPECIES, lifeStage } from "./species.jsx";
 
 export const GROWTH = { fast: 0.75, medium: 1, slow: 1.3, veryslow: 1.6 };
@@ -11,14 +12,15 @@ export const winsPerLevel = L => 1 + L / 4;
 const oldWinsPerLevel = L => 2 + L / 5;
 export const xpRateOf = c => Math.max(0.7, Math.min(1.3, c.dna?.xpRate ?? 1));
 export const growthOf = c => GROWTH[SPECIES[c.species]?.growth] ?? 1;
-// Nov 29: the young learn fastest. What a level costs at each life stage (baby 2× as fast,
-// adolescent 1.5×, adult normal, elder 1.5× slower)
-export const STAGE_XP_COST = { baby: 0.5, adolescent: 0.67, adult: 1, elder: 1.5 };
-export const stageCostOf = c => { if (c.isEgg) return 1; try { return STAGE_XP_COST[lifeStage(c)?.id] ?? 1; } catch { return 1; } };
+// Nov 29: the young learn fastest. Bonus XP by life stage on every win (baby 2×, adolescent 1.5×,
+// adult normal, elder 80%); the level curve itself is the same at every stage
+export const STAGE_XP_BONUS = { baby: 2, adolescent: 1.5, adult: 1, elder: 0.8 };
+export const xpBonusOf = c => { if (c.isEgg) return 1; try { return STAGE_XP_BONUS[lifeStage(c)?.id] ?? 1; } catch { return 1; } };
+export const withBonus = (c, xp) => Math.max(1, Math.round(xp * xpBonusOf(c)));
 // XP a win pays against a foe of this strength
 export const winXp = strength => 20 + 8 * strength;
 export function xpToNext(c, L = c.level || 1) {
-  return Math.max(1, Math.floor(winXp(L) * winsPerLevel(L) * growthOf(c) * xpRateOf(c) * stageCostOf(c)));
+  return Math.max(1, Math.floor(winXp(L) * winsPerLevel(L) * growthOf(c) * xpRateOf(c)));
 }
 // Add experience: levels up as many times as it covers
 export function addXp(c, gained) {

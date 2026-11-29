@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { TICK_MS } from "./config.js";
-import { addXp, migrateLeveling, xpToNext } from "./creatures/leveling.js";
+import { addXp, migrateLeveling, xpToNext, withBonus } from "./creatures/leveling.js";
 import { newId, setNextId } from "./engine/ids.js";
 import { readSave, writeSave, clearSave, timeAgo } from "./engine/save.js";
 import { catchUp, formatDuration } from "./engine/time.js";
@@ -528,7 +528,7 @@ export default function Homebase(){
       const c=applyBattleResults(c0,extra);
       if(i===0) return {...c,hp:leadHp,xp:fp.xp??c.xp,level:fp.level??c.level,moves:fp.moves??c.moves,learned:fp.learned??c.learned};
       let u={...c,hp:Math.max(0.05,Math.min(partyHp(c),c.hp??1))};
-      if(result==="win"&&xpEach&&partIds?.has?.(c.id)) u=giveXp(u,xpEach);
+      if(result==="win"&&xpEach&&partIds?.has?.(c.id)) u=giveXp(u,withBonus(u,xpEach));
       return u;
     });
     settleParty(ups);
