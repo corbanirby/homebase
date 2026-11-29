@@ -69,23 +69,20 @@ export const PLANT_SPECIES = {
 // plant of its kind and size; picking it gives 1–3 pods (more in a better spot) and
 // takes the plant. Left alone, a grown pod plant slowly seeds the ground next to it.
 // Creatures don't eat them.
-export const POD_KINDS = {
-  wetland: { label: "marsh",  wet: [0.55, 0.82, 1.0],  soils: ["rich", "poor", "mineral"] },
-  forest:  { label: "forest", wet: [0.3, 0.55, 0.85],  soils: ["rich", "poor"], shade: true },
-  pine:    { label: "pine",   wet: [0.1, 0.3, 0.6],    soils: ["sandy", "poor"] },
-  stone:   { label: "stone",  wet: [0.0, 0.2, 0.5],    soils: ["mineral", "sandy"] },
+// One kind of pod (Nov 29): there used to be 3 sizes x 4 lands (marsh, forest, pine, stone), which
+// only nudged catch odds. Now every pod is the same and grows on one pod plant, in most land.
+PLANT_SPECIES.pod = {
+  name: "Pod plant", icon: "🫛", pod: true,
+  wet: [0.15, 0.55, 0.95], temp: [0.2, 0.95], soils: ["rich", "poor", "mineral", "sandy"],
+  stageHours: [3, 18, 27], spreadHours: 72, regrowHours: 1e9, wetEffect: 0.02,
 };
-const POD_GROW = { small: [2, 10, 12], medium: [3, 18, 27], large: [4, 30, 62] };
-const POD_SPREAD = { small: 48, medium: 72, large: 120 };
-// Marsh pods keep their old ids so planted ones in older saves still work
-export const podPlantId = (size, biome) => biome === "wetland" ? "pod" + size : biome + "pod" + size;
-for (const [biome, k] of Object.entries(POD_KINDS)) for (const size of ["small", "medium", "large"]) {
-  PLANT_SPECIES[podPlantId(size, biome)] = {
-    name: `${size[0].toUpperCase() + size.slice(1)} ${k.label} pod`, icon: "🫛", pod: size, biome,
-    wet: [k.wet[0], k.wet[1], k.wet[2]], temp: [0.2, 0.95], soils: k.soils, shade: !!k.shade,
-    stageHours: POD_GROW[size], spreadHours: POD_SPREAD[size], regrowHours: 1e9, wetEffect: 0.02,
-  };
+// The old pod plant ids, so plants in older saves still grow (they're switched to "pod" on load)
+export const OLD_POD_IDS = [];
+for (const biome of ["wetland", "forest", "pine", "stone"]) for (const size of ["small", "medium", "large"]) {
+  const id = biome === "wetland" ? "pod" + size : biome + "pod" + size;
+  OLD_POD_IDS.push(id); PLANT_SPECIES[id] = { ...PLANT_SPECIES.pod, hidden: true };
 }
+export const podPlantId = () => "pod";
 export const GATHER_COOLDOWN_MS = 6 * H;
 // How much fullness a plant's food gives (its `food`, or this for remains and anything without one)
 export const GRAZE_YIELD = 0.5;

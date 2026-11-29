@@ -43,9 +43,10 @@ function pace(c) {
 // Can it be let out right now? Returns a reason when it can't.
 export function canForage(state, c) {
   if (state.where !== "out" || !c || c.isEgg) return "Only out in Atlanta";
-  if (state.trip?.forage) return state.trip.forage.id === c.id ? "Out foraging" : `${state.creatures.find(o => o.id === state.trip.forage.id)?.name || "Another"} is already out`;
+  const out = foragersOf(state);
+  if (out.some(f => f.id === c.id)) return "Out foraging";
   if (!(state.vine || []).includes(c.id)) return "Only from your vine";
-  if ((state.vine || []).length <= 1) return "Your last one on the vine stays with you";
+  if ((state.vine || []).filter(id => !out.some(f => f.id === id)).length <= 1) return "Your last one on the vine stays with you";
   if ((c.hp ?? 1) < 0.25) return "Too hurt to go out";
   if ((c.fullness ?? 1) >= 0.95) return "Not hungry";
   const d = dietOf(c);
@@ -57,11 +58,26 @@ export function letOut(state, id, tick) {
   if (why) return { state, why };
   const p = state.trip.player;
   const f = { id, col: p.col + 0.4, row: p.row + 0.2, dcol: 0, drow: 0, phase: "seek", target: null, path: null, R: forageRange(c), home: { col: p.col, row: p.row }, at: tick, eatUntil: 0, fight: null, stuck: 0 };
-  return { state: { ...state, trip: { ...state.trip, forage: f } } };
+  return { state: { ...state, trip: { ...state.trip, forage: undefined, forages: [...foragersOf(state), f] } } };
 }
-export function callBack(state) {
-  const f = state.trip?.forage; if (!f || f.fight) return state;
-  return { ...state, trip: { ...state.trip, forage: { ...f, phase: "return", target: null, path: null, note: "called" } } };
+// Everyone out foraging (older saves kept a single one in trip.forage)
+export const foragersOf = state => state.trip?.forages || (state.trip?.forage ? [state.trip.forage] : []);
+export function callBack(state, id) {
+  return { ...state, trip: { ...state.trip, forage: undefined, forages: foragersOf(state).map(f => f.id !== id || f.fight ? f : { ...f, phase: "return", target: null, path: null, note: "called" }) } };
+}
+// One step for everyone out (each runs stepForage on its own)
+export function stepForages(state, tick, plants, speed = 1) {
+  const list = foragersOf(state); if (!list.length) return { state, events: [] };
+  let s = state; const next = [], events = [];
+  for (const f0 of list) {
+    const f = s.trip.forages ? (s.trip.forages.find(x => x.id === f0.id) || f0) : f0;
+    const r = stepForage({ ...s, trip: { ...s.trip, forage: f } }, tick, plants, speed);
+    s = r.state; if (s.trip.forage) next.push(s.trip.forage); events.push(...r.events);
+  }
+  // Stalkers whose target is back on the vine lose interest
+  const ids = new Set(next.map(f => f.id));
+  const wilds = s.trip.wilds.map(o => o.mood === "stalk" && !ids.has(o.stalkId) ? { ...o, mood: null, stalk: null, stalkId: null } : o);
+  return { state: { ...s, trip: { ...s.trip, forage: undefined, forages: next, wilds } }, events };
 }
 
 // ── Remains out in the world (from battles and hunts), kept in world.remains
@@ -306,13 +322,13 @@ export function stepForage(state, tick, plants, speed = 1) {
       if (o.mood === "stalk" || Math.hypot(o.col - f.col, o.row - f.row) > 5) continue;
       const od = dietOf(o);
       if (od.hunts && o.species !== cur.species && strength(o) >= me * 0.9 && Math.random() < 0.3) {
-        wilds = wilds.map(x => x.id === o.id ? { ...x, mood: "stalk", stalk: "prey" } : x);
+        wilds = wilds.map(x => x.id === o.id ? { ...x, mood: "stalk", stalk: "prey", stalkId: f.id } : x);
         say(`A wild ${speciesOf(o).name} is stalking ${cur.name}!`, "#f87171"); events.push({ type: "trouble" }); break;
       }
       const same = t && ((["graze", "sap", "nectar"].includes(t.type) && (od.graze.includes(t.species) || od.sap.includes(t.species) || od.nectar.includes(t.species)))
         || (t.type === "critters" && t.kinds.some(k => od.critters.includes(k))) || (t.type === "remains" && od.remains));
       if (same && (o.dna?.aggression ?? 0.5) > 0.55 && Math.random() < 0.15) {
-        wilds = wilds.map(x => x.id === o.id ? { ...x, mood: "stalk", stalk: "food" } : x);
+        wilds = wilds.map(x => x.id === o.id ? { ...x, mood: "stalk", stalk: "food", stalkId: f.id } : x);
         say(`A wild ${speciesOf(o).name} wants ${cur.name}'s food!`, "#fca5a5"); events.push({ type: "trouble" }); break;
       }
     }
@@ -321,13 +337,13 @@ export function stepForage(state, tick, plants, speed = 1) {
   if (f && !f.fight) {
     const ff = f;
     wilds = wilds.map(o => {
-      if (o.mood !== "stalk") return o;
+      if (o.mood !== "stalk" || (o.stalkId != null && o.stalkId !== ff.id)) return o;
       const dx = ff.col - o.col, dy = ff.row - o.row, d = Math.hypot(dx, dy) || 1, s = pace(o) * 1.5;
       let col = o.col, row = o.row; const dcol = dx / d * s, drow = dy / d * s;
       if (isPassable(map, col + dcol, row)) col += dcol; if (isPassable(map, col, row + drow)) row += drow;
       return { ...o, col, row, dcol, drow };
     });
-    const att = wilds.find(o => o.mood === "stalk" && Math.hypot(o.col - f.col, o.row - f.row) < 0.7);
+    const att = wilds.find(o => o.mood === "stalk" && (o.stalkId == null || o.stalkId === f.id) && Math.hypot(o.col - f.col, o.row - f.row) < 0.7);
     if (att) {
       wilds = wilds.filter(o => o.id !== att.id);
       f = startFight(f, creatures.find(o => o.id === c.id), att, att.stalk === "prey" ? "prey" : "food", tick);
@@ -340,16 +356,19 @@ export function stepForage(state, tick, plants, speed = 1) {
 
 function startFight(f, c, wild, kind, tick) {
   const A = makeBattler(c), B = makeBattler({ ...wild, wild: true });
-  return { ...f, phase: "fight", dcol: 0, drow: 0, path: null, fight: { kind, wild: { ...wild, mood: null, stalk: null }, A, B, rounds: 0, nextAt: tick + ROUND_TICKS, col: (f.col + wild.col) / 2, row: (f.row + wild.row) / 2, wildPos: { col: wild.col, row: wild.row } } };
+  return { ...f, phase: "fight", dcol: 0, drow: 0, path: null, fight: { kind, wild: { ...wild, mood: null, stalk: null, stalkId: null }, A, B, rounds: 0, nextAt: tick + ROUND_TICKS, col: (f.col + wild.col) / 2, row: (f.row + wild.row) / 2, wildPos: { col: wild.col, row: wild.row } } };
 }
 
 // What to draw: your creature, the one it's fighting, and health bars over both
 export function forageSprites(state) {
-  const f = state.trip?.forage; if (!f) return { creatures: [], bars: [] };
-  const c = state.creatures.find(o => o.id === f.id); if (!c) return { creatures: [], bars: [] };
-  const mine = { ...c, col: f.col, row: f.row, dcol: f.dcol || 0, drow: f.drow || 0, state: f.phase === "eat" ? "eat" : "wander", wild: false };
-  if (!f.fight) return { creatures: [mine], bars: [] };
-  const fi = f.fight, o = { ...fi.wild, col: fi.wildPos.col, row: fi.wildPos.row, dcol: (f.col - fi.wildPos.col) * 0.01, drow: (f.row - fi.wildPos.row) * 0.01 };
-  const me = { ...mine, dcol: (fi.wildPos.col - f.col) * 0.01, drow: (fi.wildPos.row - f.row) * 0.01 };
-  return { creatures: [me, o], bars: [{ col: f.col, row: f.row, v: fi.A.battleHp / fi.A.maxHp, mine: true }, { col: o.col, row: o.row, v: fi.B.battleHp / fi.B.maxHp }] };
+  const out = { creatures: [], bars: [] };
+  for (const f of foragersOf(state)) {
+    const c = state.creatures.find(o => o.id === f.id); if (!c) continue;
+    const mine = { ...c, col: f.col, row: f.row, dcol: f.dcol || 0, drow: f.drow || 0, state: f.phase === "eat" ? "eat" : "wander", wild: false };
+    if (!f.fight) { out.creatures.push(mine); continue; }
+    const fi = f.fight, o = { ...fi.wild, col: fi.wildPos.col, row: fi.wildPos.row, dcol: (f.col - fi.wildPos.col) * 0.01, drow: (f.row - fi.wildPos.row) * 0.01 };
+    out.creatures.push({ ...mine, dcol: (fi.wildPos.col - f.col) * 0.01, drow: (fi.wildPos.row - f.row) * 0.01 }, o);
+    out.bars.push({ col: f.col, row: f.row, v: fi.A.battleHp / fi.A.maxHp, mine: true }, { col: o.col, row: o.row, v: fi.B.battleHp / fi.B.maxHp });
+  }
+  return out;
 }

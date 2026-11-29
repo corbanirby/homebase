@@ -14,7 +14,7 @@ export function makeCreature(col,row,dna=null) {
   dna=dna||randomDNA();
   return { id:newId(), type:"creature", species:"ramtarug", col, row, dna, moves:deriveMoves(dna),
     age:0, maxAge:CREATURE_LIFESPAN_BASE*dna.lifespan,
-    hunger:0.8+Math.random()*0.2, hp:1.0, level:1, xp:0,
+    hunger:0.8+Math.random()*0.2, hp:1.0, level:1, xp:0, levelV:3,
     reproductionCooldown:Math.floor(REPRODUCE_COOLDOWN/(dna.reproRate??1)),
     breedCooldown:BREED_TICKS,
     dcol:(Math.random()-0.5)*0.04, drow:(Math.random()-0.5)*0.04,

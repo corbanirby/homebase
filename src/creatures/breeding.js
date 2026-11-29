@@ -109,7 +109,7 @@ export function hatchEgg(egg, names = [], parentNames = []) {
     col: egg.col, row: egg.row, dna, genome: egg.genome, shown, moves, ...(egg.parts ? { parts: egg.parts } : {}),
     motherId: egg.motherId, fatherId: egg.fatherId, generation: egg.generation, bornAt: null,
     age: 0, maxAge: sp.lifespanDays * DAY * dna.lifespan, stageId: "baby",
-    fullness: 0.7, hp: 1, habitat: 1, level: 1, xp: 0,
+    fullness: 0.7, hp: 1, habitat: 1, level: 1, xp: 0, levelV: 3,
     dcol: 0, drow: 0, wanderTimer: 0, state: "wander", targetId: null, biteTimer: 0, petAt: 0,
   };
   // Species with a move list: its level-1 moves, plus the move it got from each parent (it can know more than 4)

@@ -422,7 +422,7 @@ export function BattleScreen({playerCreature,wildCreature,onEnd,onCapture,battle
               <button key={p.id} onClick={()=>tryCapture(p)} onContextMenu={e=>e.preventDefault()}
                 style={{...btnStyle,display:"flex",justifyContent:"space-between",alignItems:"center",background:"rgba(251,191,36,0.08)",border:"1.5px solid rgba(251,191,36,0.35)",borderRadius:8,padding:"8px 10px",color:"#fde68a",fontSize:12}}>
                 <span>🫛 {p.label}{p.count>1?` ×${p.count}`:""}</span>
-                <span style={{fontSize:11,color:p.fit>=0.75?"#86efac":p.fit>=0.5?"#facc15":"#f87171"}}>{p.fitWord} · {Math.round(podChance(p)*100)}%</span>
+                <span style={{fontSize:11,color:p.fit>=0.75?"#86efac":p.fit>=0.5?"#facc15":"#f87171"}}>{p.fitWord?p.fitWord+" · ":""}{Math.round(podChance(p)*100)}% to catch</span>
               </button>
             ))}
             <button onClick={()=>setShowPods(false)} style={{...btnStyle,background:"transparent",border:"1px solid #334155",borderRadius:8,padding:"6px",color:"#94a3b8",fontSize:11}}>Back</button>
@@ -451,7 +451,7 @@ export function BattleScreen({playerCreature,wildCreature,onEnd,onCapture,battle
             <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:6}}>
               <button onClick={()=>setShowPods(true)} disabled={!canCatch||!pods.length} onContextMenu={e=>e.preventDefault()}
                 style={{...btnStyle,background:"rgba(251,191,36,0.15)",border:"1.5px solid rgba(251,191,36,0.5)",borderRadius:8,padding:"7px 4px",color:"#fbbf24",fontSize:11,opacity:canCatch&&pods.length?1:0.4}}>
-                🫛 OPEN POD<br/><span style={{fontSize:9,opacity:0.8}}>{!canCatch?"(bag full)":!pods.length?"(no empty pods)":`(${pods.length} empty)`}</span>
+                🫛 OPEN POD<br/><span style={{fontSize:9,opacity:0.8}}>{!canCatch?"(bag full)":!pods.length?"(no empty pods)":`(${pods.reduce((t,p)=>t+(p.count||1),0)} empty)`}</span>
               </button>
               <button onClick={()=>setShowSwap(true)} disabled={isTangled(player)} onContextMenu={e=>e.preventDefault()}
                 style={{...btnStyle,background:"rgba(96,165,250,0.15)",border:"1.5px solid rgba(96,165,250,0.4)",borderRadius:8,padding:"7px 4px",color:"#60a5fa",fontSize:11,opacity:isTangled(player)?0.4:1}}>

@@ -1,12 +1,14 @@
 // ─── Levels and experience (decided November 20) ─────────────────────────────
 // Level is a counter that only goes up. `xp` is the progress toward the next level.
-// Each level costs about (2 + level/5) wins against an evenly matched foe, times the
+// Each level costs about (1 + level/4) wins against an evenly matched foe (Nov 29: was 2 + level/5,
+// eased so the first levels come quicker; the two meet around level 20), times the
 // species' growth group and the creature's XP-rate gene (0.85–1.15).
 import { SPECIES } from "./species.jsx";
 
 export const GROWTH = { fast: 0.75, medium: 1, slow: 1.3, veryslow: 1.6 };
 // The one tuning number: how many even wins a level costs (raise or lower to speed everything up or down)
-export const winsPerLevel = L => 2 + L / 5;
+export const winsPerLevel = L => 1 + L / 4;
+const oldWinsPerLevel = L => 2 + L / 5;
 export const xpRateOf = c => Math.max(0.7, Math.min(1.3, c.dna?.xpRate ?? 1));
 export const growthOf = c => GROWTH[SPECIES[c.species]?.growth] ?? 1;
 // XP a win pays against a foe of this strength
@@ -35,8 +37,18 @@ export function xpForWin(foe) {
 // Keep the level and how far it was into it; squeeze the XP-rate gene into 0.85–1.15.
 const squeeze = v => (v == null ? v : 1 + (v - 1) * 0.3);
 export function migrateLeveling(c) {
-  if (c.levelV >= 2) return c;
-  const out = { ...c, levelV: 2 };
+  // Creatures made after Nov 20 weren't always stamped with levelV; their xp is progress within the
+  // level (small), while the old running total was at least ~50 per level gained
+  if (c.levelV == null && !c.isEgg && (c.level || 1) > 1 && (c.xp || 0) < ((c.level || 1) - 1) * 40) c = { ...c, levelV: 2 };
+  if (c.levelV === 2) {
+    // Nov 29: keep how far it was into its level under the new, quicker curve
+    if (c.isEgg) return { ...c, levelV: 3 };
+    const L = c.level || 1, oldNeed = Math.max(1, Math.floor(winXp(L) * oldWinsPerLevel(L) * growthOf(c) * xpRateOf(c)));
+    const frac = Math.max(0, Math.min(0.99, (c.xp || 0) / oldNeed));
+    return { ...c, levelV: 3, xp: Math.floor(frac * xpToNext(c, L)) };
+  }
+  if (c.levelV >= 3) return c;
+  const out = { ...c, levelV: 3 };
   if (c.dna) out.dna = { ...c.dna, xpRate: squeeze(c.dna.xpRate) };
   if (c.genome?.xpRate) out.genome = { ...c.genome, xpRate: c.genome.xpRate.map(squeeze) };
   if (!c.isEgg) {

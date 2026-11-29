@@ -8,7 +8,7 @@ import { incubateCarried, hatchEgg } from "../creatures/breeding.js";
 import { PLANT_SPECIES, podPlantId } from "../plants/plants.js";
 import { tickStatuses, restoreStamina, canHeal } from "../battle/statuses.js";
 import { surfaceOutside, JAR_MAX, jarCount, critterName } from "./critters.js";
-import { HELP_DIST } from "./forage.js";
+import { HELP_DIST, foragersOf } from "./forage.js";
 
 // ─── Life in the shared world ─────────────────────────────────────────────────
 // Each 16×16 area keeps a number for each species, set by how much of the land
@@ -73,7 +73,7 @@ export function regrowPops(world, now = Date.now(), speed = 1) {
     // Predators (Duskhowl) can only be as many as their prey can feed; where there are
     // predators, prey numbers are held a little lower
     const cur0 = sp => world.pops[k]?.[sp] ?? capacity(area, sp);
-    const hunters = ATLANTA_SPECIES.filter(sp => SPECIES[sp].appetite === "large" && sp === "duskhowl"), prey = ATLANTA_SPECIES.filter(sp => !hunters.includes(sp) && SPECIES[sp].appetite !== "large");
+    const hunters = ATLANTA_SPECIES.filter(sp => sp === "duskhowl"), prey = ATLANTA_SPECIES.filter(sp => !hunters.includes(sp) && !["large", "gorger"].includes(SPECIES[sp].appetite));
     const preyN = prey.reduce((t, sp) => t + cur0(sp), 0), preyCap = prey.reduce((t, sp) => t + capacity(area, sp), 0) || 1;
     const huntN = hunters.reduce((t, sp) => t + cur0(sp), 0);
     for (const sp of ATLANTA_SPECIES) {
@@ -285,11 +285,11 @@ export function wildPlantSpots() {
     for (let dr = -1; dr <= 1 && !bank; dr++) for (let dc = -1; dc <= 1; dc++) if (WET.has(w.tiles[r + dr][c + dc])) { bank = true; break; }
     const h = h2(c, r, 41), z = h2(c, r, 43), size = z < 0.55 ? "small" : z < 0.85 ? "medium" : "large";
     let species = null;
-    if (bank) species = h < 0.09 ? "bogmoss" : h < 0.15 ? "cattail" : h < 0.19 ? podPlantId(size, "wetland") : h < 0.23 ? "algae" : null;
-    else if (b === "forest") species = h < 0.018 ? podPlantId(size, "forest") : h < 0.035 ? "oak" : null;
-    else if (b === "pine") species = h < 0.02 ? podPlantId(size, "pine") : h < 0.035 ? "pine" : null;
-    else if (b === "clay") species = h < 0.02 ? podPlantId(size, "pine") : null;
-    else if (b === "granite") species = h < 0.04 ? podPlantId(size, "stone") : null;
+    if (bank) species = h < 0.09 ? "bogmoss" : h < 0.15 ? "cattail" : h < 0.19 ? "pod" : h < 0.23 ? "algae" : null;
+    else if (b === "forest") species = h < 0.018 ? "pod" : h < 0.035 ? "oak" : null;
+    else if (b === "pine") species = h < 0.02 ? "pod" : h < 0.035 ? "pine" : null;
+    else if (b === "clay") species = h < 0.02 ? "pod" : null;
+    else if (b === "granite") species = h < 0.04 ? "pod" : null;
     else if (b === "meadow") species = h < 0.02 ? "wildflower" : null;
     else if (b === "kudzu") species = h < 0.045 ? "kudzu" : null;
     if (species) out.push({ key: c + "," + r, species, col: c + 0.5, row: r + 0.5, stage: 3, energy: 1, health: 1, wild: true });
@@ -309,6 +309,11 @@ export function nearWildPlant(state, now = Date.now()) {
 // Picking a wild plant: food plants give 2–3, pod plants 1–3 pods. It regrows in a few days.
 export function pickWild(world, pl, speed = 1, now = Date.now()) {
   const pod = !!PLANT_SPECIES[pl.species]?.pod;
+  // A tree stays put: you gather what's fallen under it (acorns, cones), and more falls in about a day (Nov 29)
+  if (PLANT_SPECIES[pl.species]?.tree) {
+    const n = 1 + (Math.random() < 0.4 ? 1 : 0);
+    return { world: { ...world, gathered: { ...(world.gathered || {}), [pl.key]: now + DAY / speed } }, n, pod: false };
+  }
   const n = pod ? 1 + Math.floor(Math.random() * 3) : PLANT_SPECIES[pl.species]?.tree ? 1 + (Math.random() < 0.3 ? 1 : 0) : 2 + (Math.random() < 0.5 ? 1 : 0);
   const until = now + WILD_REGROW_MS[pod ? "pod" : "food"] / speed;
   return { world: { ...world, picked: { ...(world.picked || {}), [pl.key]: until } }, n, pod };
@@ -325,12 +330,13 @@ export function spotAt(state) {
 // What Act would do here
 export function outsideAct(state) {
   const p = state.trip.player;
-  const fi = state.trip.forage?.fight;
-  if (fi && Math.hypot(fi.col - p.col, fi.row - p.row) < HELP_DIST) return { kind: "help", label: "Help!" };
+  const fighting = foragersOf(state).find(f => f.fight && Math.hypot(f.fight.col - p.col, f.fight.row - p.row) < HELP_DIST);
+  if (fighting) return { kind: "help", label: "Help!", id: fighting.id };
   const near = state.trip.wilds.map(c => ({ c, d: Math.hypot(c.col - p.col, c.row - p.row) })).filter(x => x.d < 1.6).sort((a, b) => a.d - b.d)[0];
   if (near) return { kind: "battle", label: "Battle", wild: near.c };
   const pl = nearWildPlant(state);
-  if (pl) return { kind: "forage", label: PLANT_SPECIES[pl.species].pod ? "Pick pods" : { oak: "Gather acorns", pine: "Dig a seedling", wildflower: "Gather seeds", kudzu: "Take cuttings", algae: "Scoop algae" }[pl.species] || "Pick " + PLANT_SPECIES[pl.species].name.toLowerCase(), key: pl.key };
+  if (pl && PLANT_SPECIES[pl.species].tree && (state.world.gathered?.[pl.key] || 0) > Date.now()) return { kind: "none", label: pl.species === "pine" ? "No cones yet" : "No acorns yet" };
+  if (pl) return { kind: "forage", label: PLANT_SPECIES[pl.species].pod ? "Pick pods" : { oak: "Gather acorns", pine: "Gather pine cones", wildflower: "Gather seeds", kudzu: "Take cuttings", algae: "Scoop algae" }[pl.species] || "Pick " + PLANT_SPECIES[pl.species].name.toLowerCase(), key: pl.key };
   const spot = spotAt(state);
   if (spot === "door") return { kind: "home", label: "Go home" };
   if (spot) return { kind: "rest", label: "Rest" };

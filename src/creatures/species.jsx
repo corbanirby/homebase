@@ -21,7 +21,8 @@ import { placeholderSprite } from "./placeholderArt.js";
 //   found:        how often it turns up on each land type in Atlanta: 1 common, 0.5 uncommon, 0.25 rare, 0.1 very rare
 //   rarity:       how scarce the species is overall (1 common, 0.7 uncommon, 0.3 rare); minAreaLevel: not found in areas below it
 //   catchK:       how easy it is to catch (1.25 easy, 1 normal, 0.75 hard, 0.45 very hard)
-//   appetite:     how much it eats: small 0.6, medium 1, large 1.5 meals a day (a meal fills half its stomach)
+//   appetite:     how much it eats: small 0.6, medium 1, large 1.5 meals a day (a meal fills half its stomach);
+//                 gorger 0.5 (feast and fast: a full one goes about 4 days)
 //   critters:     the critters it eats (earthworms, leaf beetles, snails, crickets, grubs, ants)
 //   stageStats:   battle stats per life stage, compared with an average adult (1.00): hp, atk, def, ele (Elemental), res (Resistance), spd.
 //                 Species tier and stage strength are built in (decided Nov 20: tiers 0.8 Glimmerwick … 1.3 Duskhowl).
@@ -96,7 +97,7 @@ export const SPECIES = {
     learnset:[ {lv:1,move:"bump"}, {lv:6,move:"brace"}, {lv:11,move:"pounce"}, {lv:17,move:"platebash"},
       {lv:23,stage:"adolescent",move:"dig"}, {lv:35,stage:"adult",move:"grub"}, {lv:41,stage:"adult",move:"heavylanding"},
       {lv:48,stage:"elder",move:"ironhide"} ] },
-  duskhowl: { no:10, name:"Duskhowl", growth:"veryslow", found:{ meadow:0.1, forest:0.1, pine:0.1, clay:0.1, kudzu:0.1 }, rarity:0.15, minAreaLevel:15, catchK:0.45, appetite:"large", stageStats:{ baby:{hp:0.98,atk:0.93,def:0.85,ele:0.79,res:0.79,spd:1.12}, adolescent:{hp:1.15,atk:1.3,def:1.0,ele:0.93,res:0.93,spd:1.32}, adult:{hp:1.39,atk:1.57,def:1.21,ele:1.12,res:1.12,spd:1.39}, elder:{hp:1.31,atk:1.47,def:1.14,ele:1.16,res:1.22,spd:1.11} }, base:{hp:1.15,atk:1.25,def:1.05,ele:1.0,res:1.0,spd:1.15}, fastHours:72, scavenger:true, path:"sprites/duskhowl", palette:{ main:{ hue:20, width:18, minSat:0.55, minVal:0.6, range:45 }, accent:{ hue:15, width:25, minSat:0.2, range:21 } }, types:["Normal","Spirit"], stageTypes:{ baby:["Normal"], adolescent:["Normal"], elder:["Spirit"] }, lifespanDays:40, habitat:{ wet:[0.1,0.4,0.8] }, eats:HOMEFOOD,
+  duskhowl: { no:10, name:"Duskhowl", growth:"veryslow", found:{ meadow:0.1, forest:0.1, pine:0.1, clay:0.1, kudzu:0.1 }, rarity:0.15, minAreaLevel:15, catchK:0.45, appetite:"gorger", stageStats:{ baby:{hp:0.98,atk:0.93,def:0.85,ele:0.79,res:0.79,spd:1.12}, adolescent:{hp:1.15,atk:1.3,def:1.0,ele:0.93,res:0.93,spd:1.32}, adult:{hp:1.39,atk:1.57,def:1.21,ele:1.12,res:1.12,spd:1.39}, elder:{hp:1.31,atk:1.47,def:1.14,ele:1.16,res:1.22,spd:1.11} }, base:{hp:1.15,atk:1.25,def:1.05,ele:1.0,res:1.0,spd:1.15}, fastHours:72, scavenger:true, path:"sprites/duskhowl", palette:{ main:{ hue:20, width:18, minSat:0.55, minVal:0.6, range:45 }, accent:{ hue:15, width:25, minSat:0.2, range:21 } }, types:["Normal","Spirit"], stageTypes:{ baby:["Normal"], adolescent:["Normal"], elder:["Spirit"] }, lifespanDays:40, habitat:{ wet:[0.1,0.4,0.8] }, eats:HOMEFOOD,
     diet:"Hunts smaller creatures", based:"Coyote", biomes:{ meadow:0.3, forest:0.3, pine:0.3, clay:0.3, kudzu:0.2 }, sizeMul:1.3, temper:[0.55,1.0],
     elder:{ atk:0.9, ele:1.1, res:1.1 }, stamina:1.3,
     learnset:[ {lv:1,move:"bite"}, {lv:7,move:"yipcall"}, {lv:13,move:"hamstring"}, {lv:19,move:"stalk"},
