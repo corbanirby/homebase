@@ -511,7 +511,7 @@ Armoured, heavy-clawed, slow; stirs up silt, digs mud chimneys, and flips backwa
 
 ### Glimmerwick (Electric/Bug) — the firefly
 
-Tiny, fast, fragile, all light. Flashes in patterns, and like the predatory firefly that fakes other fireflies' flashes, lures prey in. Signature: **Paralysis**. **New mechanic: a trait** — Afterglow: when it faints, the creature that beat it has a 50% chance of Paralysis. Very short life (14 days), levels fast. Stamina 0.7. Elder: Speed −20%, Elemental +5%.
+Tiny, fast, fragile, all light. Flashes in patterns, and like the predatory firefly that fakes other fireflies' flashes, lures prey in. Signature: **Paralysis**. **New mechanic: a trait** — Afterglow: when it faints, the creature that beat it has a 50% chance of Paralysis. Very short life (14 days), levels fast. Stamina 0.7. Elder: Speed −20%, Elemental +5%. **Life cycle (decided November 30, to build together with the sprites):** like a real firefly, most of its life is the larva. Glowworm (baby) 5 days, **Electric/Earth**: it glows, hunts snails in the soil, and being grounded makes it immune to Electric moves. Pupa (the adolescent stage) 2 days, **Bug/Earth**: sealed in a mud cell, a slow wall, stats HP 0.45, Attack 0.20, Defense 0.95, Elemental 1.02 (unchanged), Resistance 1.05, Speed 0.25. Adult 5 days and elder 2 days, Electric/Bug. Stage ends as shares of its life: 5/14, 7/14, 12/14.
 
 | Level | Stage | Move | Type | Kind | Power | Acc | Stamina | Effect |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
