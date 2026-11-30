@@ -502,7 +502,7 @@ export default function Homebase(){
     if(r.why){ addFloat(r.why,"#facc15",s.trip?.player); return; }
     stateRef.current=r.state; setCardId(null); setPanel(null); refreshUi(); saveNow();
   };
-  fnRef.current={goOut:()=>goOut(),letOutToForage,helpFight,doAct:()=>doAct(),refreshUi,startBattle};
+  fnRef.current={goOut:()=>goOut(),letOutToForage,helpFight,doAct:()=>doAct(),refreshUi,startBattle,openCard:id=>setCardId(id)};
   const callBackForager=id=>{ const s=stateRef.current; if(!s?.trip) return; stateRef.current=callBack(s,id); refreshUi(); };
   const swapToFront=idx=>{
     const p=[...partyRef.current]; const t=p[0]; p[0]=p[idx]; p[idx]=t;
@@ -1378,18 +1378,6 @@ export default function Homebase(){
                     <span style={{color:"#cbd5c0",fontSize:11,width:92,textAlign:"right"}}>{word}</span>
                   </div>
                 ))}
-                {(()=>{ const b=makeBattler(c); return (
-                  <div>
-                    <div style={{color:"#6a7a5a",fontSize:10,letterSpacing:"0.12em",textTransform:"uppercase",marginBottom:4}}>Battle stats · Lv{c.level||1} {st.label.toLowerCase()}</div>
-                    <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:6}}>
-                      {[["HP",b.maxHp],["Attack",b.atk],["Defense",b.def],["Elemental",b.ele],["Resistance",b.res],["Speed",b.spd]].map(([k,v])=>(
-                        <div key={k} style={{background:"#0c110c",border:"1px solid #1c2418",borderRadius:8,padding:"4px 0",textAlign:"center"}}>
-                          <div style={{color:"#e2e8f0",fontSize:15,fontVariantNumeric:"tabular-nums"}}>{v}</div>
-                          <div style={{color:"#5a6a4a",fontSize:9}}>{k}</div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>); })()}
                 {(()=>{ const sts=statusSummary(c), word=staminaWord(c); return (
                   <div style={{display:"flex",flexWrap:"wrap",gap:6,alignItems:"center",fontSize:11}}>
                     <span style={{color:word==="Fresh"?"#86efac":word==="Winded"?"#facc15":"#f87171"}}>Stamina: {word}</span>
@@ -1429,6 +1417,18 @@ export default function Homebase(){
                     </div>
                   </>); })()}
                 {cardTab==="genes"&&<>
+                {(()=>{ const b=makeBattler(c); return (
+                  <div>
+                    <div style={{color:"#6a7a5a",fontSize:10,letterSpacing:"0.12em",textTransform:"uppercase",marginBottom:4}}>Battle stats · Lv{c.level||1} {st.label.toLowerCase()}</div>
+                    <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:6}}>
+                      {[["HP",b.maxHp],["Attack",b.atk],["Defense",b.def],["Elemental",b.ele],["Resistance",b.res],["Speed",b.spd]].map(([k,v])=>(
+                        <div key={k} style={{background:"#0c110c",border:"1px solid #1c2418",borderRadius:8,padding:"4px 0",textAlign:"center"}}>
+                          <div style={{color:"#e2e8f0",fontSize:15,fontVariantNumeric:"tabular-nums"}}>{v}</div>
+                          <div style={{color:"#5a6a4a",fontSize:9}}>{k}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>); })()}
                 {c.parts&&(()=>{ const sh=shownParts(c.parts), hid=hiddenParts(c.parts); return (
                   <div>
                     <div style={{color:"#6a7a5a",fontSize:10,letterSpacing:"0.12em",textTransform:"uppercase",marginBottom:4}}>Appearance</div>
@@ -1476,6 +1476,14 @@ export default function Homebase(){
                       </div>
                     )}
                   </div>); })()}
+                <div>
+                    {uiState.where==="out"&&(confirmRelease===c.id
+                      ?<div style={{display:"flex",gap:6,marginTop:6}}>
+                        <button onClick={()=>releaseCreature(c.id)} style={{...btnBase,flex:1,touchAction:"manipulation",height:34,fontSize:12,background:"rgba(248,113,113,0.14)",border:"1.5px solid rgba(248,113,113,0.5)",color:"#fca5a5"}}>Yes, release {c.name} here</button>
+                        <button onClick={()=>setConfirmRelease(null)} style={{...btnBase,touchAction:"manipulation",height:34,fontSize:12,padding:"0 12px"}}>Keep</button>
+                      </div>
+                      :<button onClick={()=>setConfirmRelease(c.id)} style={{...btnBase,width:"100%",marginTop:6,touchAction:"manipulation",height:32,fontSize:12,color:"#cbd5c0"}}>Release into the wild here</button>)}
+                </div>
                 </>}
                 {cardTab==="care"&&<>
                 {(()=>{ const pod=(uiState.pods||[]).find(p=>p.creatureId===c.id), empties=(uiState.pods||[]).filter(p=>p.creatureId==null).length;
@@ -1505,12 +1513,6 @@ export default function Homebase(){
                       </div>
                     )}
                     {pod&&<div style={{color:"#4a5a3a",fontSize:11,marginTop:3,lineHeight:1.4}}>On your vine it eats packed food by itself when it gets hungry.</div>}
-                    {out&&(confirmRelease===c.id
-                      ?<div style={{display:"flex",gap:6,marginTop:6}}>
-                        <button onClick={()=>releaseCreature(c.id)} style={{...btnBase,flex:1,touchAction:"manipulation",height:34,fontSize:12,background:"rgba(248,113,113,0.14)",border:"1.5px solid rgba(248,113,113,0.5)",color:"#fca5a5"}}>Yes, release {c.name} here</button>
-                        <button onClick={()=>setConfirmRelease(null)} style={{...btnBase,touchAction:"manipulation",height:34,fontSize:12,padding:"0 12px"}}>Keep</button>
-                      </div>
-                      :<button onClick={()=>setConfirmRelease(c.id)} style={{...btnBase,width:"100%",marginTop:6,touchAction:"manipulation",height:32,fontSize:12,color:"#cbd5c0"}}>Release into the wild here</button>)}
                   </div>); })()}
                 {onVine&&(()=>{ const i=vine.indexOf(c.id); return (
                   <div style={{display:"flex",gap:6,alignItems:"center"}}>
