@@ -45,7 +45,7 @@ export const MOVES = {
   woodycrown:     { name: "Woody Crown",        type: "Plant",  kind: "support",  power: 0,  acc: 1.0,  stamina: 15, stat: [{ stat: "def", stages: 2, self: true }, { stat: "res", stages: 2, self: true }], heal: 0.25 },
   // ── Shared moves: plain actions any species can have, each with one small quirk
   bite:          { name: "Bite",            type: "Normal", kind: "physical", power: 40,  acc: 1.0,  stamina: 3,  status: [{ id: "fear", chance: 0.1, turns: 3 }] },
-  pinch:         { name: "Pinch",           type: "Normal", kind: "physical", power: 35,  acc: 1.0,  stamina: 3,  status: [{ id: "bleed", chance: 0.15, turns: 3 }] },
+  pinch:         { name: "Pinch",           type: "Normal", kind: "physical", power: 35,  acc: 1.0,  stamina: 3,  status: [{ id: "bleed", chance: 0.15, turns: 3 }] , claw: true },
   scratch:       { name: "Scratch",         type: "Normal", kind: "physical", power: 35,  acc: 1.0,  stamina: 3,  crit: 0.1, status: [{ id: "bleed", chance: 0.1, turns: 3 }] },
   dig:           { name: "Dig",             type: "Earth",  kind: "physical", power: 80,  acc: 1.0,  stamina: 14, twoTurn: true },
   splash:        { name: "Splash",          type: "Water",  kind: "elemental", power: 45, acc: 1.0,  stamina: 6,  status: [{ id: "wet", chance: 0.6, turns: 6 }] },
@@ -74,12 +74,12 @@ export const MOVES = {
   oldcoal:       { name: "Old Coal",        type: "Fire",   kind: "elemental", power: 100, acc: 0.9, stamina: 24, status: [{ id: "burn", chance: 0.6, turns: 8 }] },
   // Shoalclaw
   siltcloud:     { name: "Silt Cloud",      type: "Water",  kind: "elemental", power: 30, acc: 1.0,  stamina: 4,  status: [{ id: "blind", chance: 0.5, turns: 5 }] },
-  clawclamp:     { name: "Claw Clamp",      type: "Water",  kind: "physical", power: 55,  acc: 0.95, stamina: 9,  status: [{ id: "bleed", chance: 0.5, turns: 5 }] },
+  clawclamp:     { name: "Claw Clamp",      type: "Water",  kind: "physical", power: 55,  acc: 0.95, stamina: 9,  status: [{ id: "bleed", chance: 0.5, turns: 5 }] , claw: true },
   mudfort:       { name: "Mud Fort",        type: "Earth",  kind: "support",  power: 0,   acc: 1.0,  stamina: 8,  stat: [{ stat: "def", stages: 2, self: true }] },
   tailflip:      { name: "Tail Flip",       type: "Water",  kind: "support",  power: 0,   acc: 1.0,  stamina: 8,  special: "tailFlip" },
   riverbedrake:  { name: "Riverbed Rake",   type: "Earth",  kind: "physical", power: 70,  acc: 0.95, stamina: 12, status: [{ id: "knocked", chance: 0.1, turns: 1 }] },
-  crushingclaw:  { name: "Crushing Claw",   type: "Water",  kind: "physical", power: 85,  acc: 0.9,  stamina: 18, crit: 0.25, status: [{ id: "bleed", chance: 0.3, turns: 5 }] },
-  oldpincer:     { name: "Old Pincer",      type: "Normal", kind: "physical", power: 100, acc: 0.85, stamina: 22, status: [{ id: "bleed", chance: 0.4, turns: 6 }] },
+  crushingclaw:  { name: "Crushing Claw",   type: "Water",  kind: "physical", power: 85,  acc: 0.9,  stamina: 18, crit: 0.25, status: [{ id: "bleed", chance: 0.3, turns: 5 }] , claw: true },
+  oldpincer:     { name: "Old Pincer",      type: "Normal", kind: "physical", power: 100, acc: 0.85, stamina: 22, status: [{ id: "bleed", chance: 0.4, turns: 6 }] , claw: true },
   // Glimmerwick
   flashpattern:  { name: "Flash Pattern",   type: "Electric", kind: "support", power: 0,  acc: 0.85, stamina: 4,  status: [{ id: "blind", chance: 1, turns: 4 }] },
   nightswarm:    { name: "Night Swarm",     type: "Bug",    kind: "elemental", power: 20, acc: 0.9,  stamina: 8,  hits: 3 },

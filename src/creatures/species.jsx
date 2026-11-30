@@ -71,7 +71,10 @@ export const SPECIES = {
     learnset:[ {lv:1,move:"flintstrike"}, {lv:5,move:"pushups"}, {lv:10,move:"gritspray"}, {lv:15,move:"bask"},
       {lv:21,stage:"adolescent",move:"hotstone"}, {lv:27,stage:"adolescent",move:"taildrop"}, {lv:33,stage:"adult",move:"flintflash"},
       {lv:38,stage:"adult",move:"hotrocks"}, {lv:44,stage:"adult",move:"graniteslam"}, {lv:50,stage:"elder",move:"oldcoal"} ] },
-  shoalclaw: { no:6, name:"Shoalclaw", growth:"fast", found:{ shoal:1, creek:1, river:0.25 }, rarity:1, catchK:1.25, appetite:"small", critters:["snail"], stageStats:{ baby:{hp:0.6,atk:0.84,def:0.59,ele:0.5,res:0.6,spd:0.65}, adolescent:{hp:0.72,atk:1.02,def:0.91,ele:0.61,res:0.72,spd:0.61}, adult:{hp:0.83,atk:1.17,def:1.17,ele:0.7,res:0.83,spd:0.7}, elder:{hp:0.77,atk:1.36,def:1.09,ele:0.65,res:0.77,spd:0.49} }, base:{hp:0.95,atk:1.2,def:1.2,ele:0.85,res:0.95,spd:0.85}, fastHours:24, art:"shoalclaw", palette:{ main:{ hue:12, width:15, minSat:0.45, range:27 } }, types:["Water","Earth"], lifespanDays:18, habitat:{ wet:[0.5,0.85,1.0] }, eats:[...HOMEFOOD,"algae"],
+  shoalclaw: { no:6, name:"Shoalclaw", growth:"fast", found:{ shoal:1, creek:1, river:0.25 }, rarity:1, catchK:1.25, appetite:"small", critters:["snail"], stageStats:{ baby:{hp:0.6,atk:0.84,def:0.59,ele:0.5,res:0.6,spd:0.65}, adolescent:{hp:0.72,atk:1.02,def:0.91,ele:0.61,res:0.72,spd:0.61}, adult:{hp:0.83,atk:1.17,def:1.17,ele:0.7,res:0.83,spd:0.7}, elder:{hp:0.77,atk:1.36,def:1.09,ele:0.65,res:0.77,spd:0.49} }, base:{hp:0.95,atk:1.2,def:1.2,ele:0.85,res:0.95,spd:0.85}, fastHours:24, path:"sprites/shoalclaw", palette:{ main:{ hue:12, width:15, minSat:0.45, range:27 }, accent:{ hue:55, width:20, minSat:0.25, range:24 } }, types:["Water","Earth"], lifespanDays:18,
+    // Moults (decided Nov 30): baby, then five adult sizes with a few hours' soft moult between each,
+    // then elder (no adolescent). A critical hit can break off its big claw; it grows back at the next moult.
+    stageEnds:[0.107,0.107,0.857], moults:5, clawless:true, habitat:{ wet:[0.5,0.85,1.0] }, eats:[...HOMEFOOD,"algae"],
     diet:"Algae and debris on the riverbed", based:"Chattahoochee crayfish", biomes:{ shoal:1, creek:0.8, river:0.3 }, sizeMul:0.7, temper:[0.4,1.0],
     elder:{ atk:1.1, def:1.1, spd:0.8 }, stamina:1.0,
     learnset:[ {lv:1,move:"pinch"}, {lv:5,move:"siltcloud"}, {lv:9,move:"splash"}, {lv:14,move:"clawclamp"},
@@ -120,10 +123,37 @@ export const STAGES = [
 ];
 // Where each stage ends, as a share of its life. Species can set their own (stageEnds:[baby, adolescent, adult]).
 export const stageEnds=c=>SPECIES[c?.species]?.stageEnds||[STAGES[0].until,STAGES[1].until,STAGES[2].until];
+// ─── Moults (Shoalclaw, decided Nov 30) ───────────────────────────────────────
+// Its adult life is split into sizes (sp.moults); each new size starts with a few hours' moult,
+// soft and pale with very low Defense. Each size is bigger, with more HP.
+export const MOULT_MS=3*3600000;
+export const INSTAR_SCALE=[0.72,0.8,0.87,0.94,1.0], INSTAR_HP=[0.85,0.92,1.0,1.07,1.15];
+// Which adult size it's at (0 = the first); the elder stays at the last; -1 before it's an adult
+export function instarOf(c){
+  const sp=SPECIES[c?.species]; if(!sp?.moults||!c||c.isEgg) return -1;
+  const ends=stageEnds(c), f=(c.age||0)/(c.maxAge||1);
+  if(f<ends[1]) return -1;
+  if(f>=ends[2]) return sp.moults-1;
+  return Math.min(sp.moults-1,Math.floor((f-ends[1])/(ends[2]-ends[1])*sp.moults));
+}
+export function moulting(c){
+  const i=instarOf(c); if(i<1) return false;
+  const sp=SPECIES[c.species], ends=stageEnds(c), f=(c.age||0)/(c.maxAge||1);
+  if(f>=ends[2]) return false;
+  const start=(ends[1]+(ends[2]-ends[1])*i/sp.moults)*(c.maxAge||1);
+  return (c.age||0)-start<MOULT_MS;
+}
+// Its big claw is gone: knocked off at this size, and not yet grown back by a moult (elders don't moult)
+export const clawGone=c=>!!c&&c.clawLost!=null&&!!SPECIES[c.species]?.clawless&&instarOf(c)===c.clawLost;
 const labelled={};
 export function lifeStage(c){
   const f=(c.age||0)/(c.maxAge||1), ends=stageEnds(c);
   const i=ends.findIndex(e=>f<e), st=STAGES[i<0?3:i];
+  // A moulting species: each adult size is drawn bigger; the elder bigger still
+  if(SPECIES[c?.species]?.moults&&(st.id==="adult"||st.id==="elder")){
+    const n=instarOf(c), m=st.id==="adult"&&moulting(c), k=c.species+"/"+st.id+"/"+n+"/"+m;
+    return labelled[k]||(labelled[k]={...st,scale:st.id==="elder"?1.08:INSTAR_SCALE[n],label:m?"Moulting":st.label,instar:n,moulting:m});
+  }
   // Some species call a stage something else (Glimmerwick: Glowworm, Pupa)
   const lab=SPECIES[c?.species]?.stageLabels?.[st.id];
   if(!lab) return st;
@@ -179,11 +209,15 @@ export const setBloomTest=f=>{ bloomTest=f; };
 export function creatureSprite(c,stage,dir){
   const sp0=speciesOf(c);
   if(sp0.bloom&&stage==="adult"&&bloomTest&&bloomTest(c)) stage="bloom";
-  const sp=sp0, base=spriteImage(sp,stage,dir);
-  if(!base||!sp.palette) return base;
-  const [dm,da]=colourShift(c);
-  if(!dm&&!da) return base;
-  const key=`${sp.name}/${stage}/${dir}/${dm}/${da}`;
+  // A Shoalclaw that lost its big claw has its own drawings; a moulting one is drawn soft and pale
+  const folder=sp0.clawless&&(stage==="adult"||stage==="elder")&&clawGone(c)?stage+"-clawless":stage;
+  const soft=!!sp0.moults&&stage==="adult"&&moulting(c);
+  // (until the clawless drawing has loaded, the normal one stands in, without being remembered for it)
+  const sp=sp0, alt=folder!==stage?spriteImage(sp,folder,dir):null, base=alt||spriteImage(sp,stage,dir), used=alt?folder:stage;
+  if(!base||(!sp.palette&&!soft)) return base;
+  const [dm,da]=sp.palette?colourShift(c):[0,0];
+  if(!dm&&!da&&!soft) return base;
+  const key=`${sp.name}/${used}/${dir}/${dm}/${da}/${soft}`;
   let out=tintCache[key];
   if(!out){
     const w=base.naturalWidth||base.width, h=base.naturalHeight||base.height;
@@ -193,9 +227,12 @@ export function creatureSprite(c,stage,dir){
     for(let i=0;i<d.length;i+=4){
       if(d[i+3]<10) continue;
       const [hh,ss,vv]=rgb2hsv(d[i],d[i+1],d[i+2]);
-      const t=inBand(hh,ss,vv,pal.main)?dm:inBand(hh,ss,vv,pal.accent)?da:0;
-      if(!t) continue;
-      const [r,gg,b]=hsv2rgb((hh+t+360)%360,ss,vv); d[i]=r; d[i+1]=gg; d[i+2]=b;
+      const t=pal?(inBand(hh,ss,vv,pal.main)?dm:inBand(hh,ss,vv,pal.accent)?da:0):0;
+      if(!t&&!soft) continue;
+      let H=(hh+t+360)%360, S=ss, V=vv;
+      // Fresh from a moult: soft, pale and a little blue
+      if(soft){ H=200; S=ss*0.3+0.06; V=0.45+vv*0.55; }
+      const [r,gg,b]=hsv2rgb(H,S,V); d[i]=r; d[i+1]=gg; d[i+2]=b;
     }
     g.putImageData(im,0,0);
     out.src=out.toDataURL();

@@ -10,21 +10,22 @@
 // where a species lists it in FOUNDER_HIDDEN, so bird and insect parts never turn up on Ramtarug).
 export const LOCI = {
   head:     { label: "Head",     alleles: { wideflat: { name: "wide, flat head", rank: 3, weight: 3 }, shortmuzzle: { name: "short muzzle", rank: 2, weight: 2 }, pointedsnout: { name: "pale, pointed snout", rank: 2, weight: 0 }, armoreddome: { name: "armoured dome head", rank: 1, weight: 1 }, longsnout: { name: "long armoured snout", rank: 2, weight: 0 } } },
-  eyes:     { label: "Eyes",     alleles: { round: { name: "big round eyes", rank: 3, weight: 3 }, narrowfierce: { name: "narrow, fierce eyes", rank: 2, weight: 2 }, compound: { name: "compound eyes", rank: 1, weight: 1 }, bulgingred: { name: "big bulging red eyes", rank: 3, weight: 0 }, glossyblack: { name: "glossy black eyes", rank: 2, weight: 0 } } },
+  eyes:     { label: "Eyes",     alleles: { round: { name: "big round eyes", rank: 3, weight: 3 }, narrowfierce: { name: "narrow, fierce eyes", rank: 2, weight: 2 }, compound: { name: "compound eyes", rank: 1, weight: 1 }, bulgingred: { name: "big bulging red eyes", rank: 3, weight: 0 }, glossyblack: { name: "glossy black eyes", rank: 2, weight: 0 }, stalk: { name: "beady eyes on stalks", rank: 2, weight: 0 } } },
   pupils:   { label: "Pupils",   alleles: { bar: { name: "bar pupils", rank: 2, weight: 3 }, slit: { name: "slit pupils", rank: 1, weight: 1 }, dot: { name: "dot pupils", rank: 1, weight: 2 } } },
   ears:     { label: "Ears",     alleles: { round: { name: "round ears", rank: 3, weight: 3 }, pointed: { name: "pointed ears", rank: 2, weight: 2 }, none: { name: "no ears", rank: 1, weight: 1 } } },
   crown:    { label: "Crown",    alleles: { curledhorns: { name: "curled horns", rank: 3, weight: 3 }, gem: { name: "forehead gem", rank: 2, weight: 1 }, none: { name: "bare head", rank: 1, weight: 2 }, tuft: { name: "small crest tuft", rank: 1, weight: 0 }, headshield: { name: "red-and-yellow head shield", rank: 2, weight: 0 } } },
   mouth:    { label: "Mouth",    alleles: { smile: { name: "wide smile", rank: 2, weight: 3 }, open: { name: "open mouth", rank: 1, weight: 1 }, curvedbill: { name: "long, curved bill", rank: 3, weight: 0 } } },
   back:     { label: "Back",     alleles: { none: { name: "plain back", rank: 2, weight: 3 }, rockshell: { name: "rock shell", rank: 1, weight: 1 }, wings: { name: "small wings", rank: 1, weight: 1 }, foldedwings: { name: "folded wings with white bars", rank: 3, weight: 0 }, roofwings: { name: "clear veined wings folded like a roof", rank: 3, weight: 0 }, wingcovers: { name: "black wing covers edged in yellow over clear wings", rank: 3, weight: 0 }, embers: { name: "sparks on the spines that catch fire as it grows", rank: 3, weight: 0 } } },
   ridge:    { label: "Ridge",    alleles: { plates: { name: "dorsal plates", rank: 2, weight: 3 }, mane: { name: "mane down the back", rank: 1, weight: 1 }, none: { name: "smooth spine", rank: 1, weight: 1 } } },
-  tail:     { label: "Tail",     alleles: { leaf: { name: "leaf tail", rank: 2, weight: 3 }, stub: { name: "stub tail", rank: 1, weight: 1 }, long: { name: "long tail", rank: 1, weight: 1 }, longupright: { name: "long upright tail", rank: 2, weight: 0 }, barepink: { name: "bare pink tail", rank: 2, weight: 0 }, banded: { name: "long banded tail", rank: 2, weight: 0 } } },
-  covering: { label: "Covering", alleles: { smooth: { name: "smooth skin", rank: 3, weight: 3 }, fur: { name: "short fur", rank: 2, weight: 1 }, scales: { name: "scales", rank: 1, weight: 1 }, feathers: { name: "feathers", rank: 3, weight: 0 }, shell: { name: "hard insect shell", rank: 3, weight: 0 }, ironbands: { name: "banded iron plates that rust with age", rank: 3, weight: 0 }, flintscales: { name: "rough spiny scales like chipped flint", rank: 3, weight: 0 } } },
+  tail:     { label: "Tail",     alleles: { leaf: { name: "leaf tail", rank: 2, weight: 3 }, stub: { name: "stub tail", rank: 1, weight: 1 }, long: { name: "long tail", rank: 1, weight: 1 }, longupright: { name: "long upright tail", rank: 2, weight: 0 }, barepink: { name: "bare pink tail", rank: 2, weight: 0 }, banded: { name: "long banded tail", rank: 2, weight: 0 }, fantail: { name: "fan tail", rank: 2, weight: 0 } } },
+  covering: { label: "Covering", alleles: { smooth: { name: "smooth skin", rank: 3, weight: 3 }, fur: { name: "short fur", rank: 2, weight: 1 }, scales: { name: "scales", rank: 1, weight: 1 }, feathers: { name: "feathers", rank: 3, weight: 0 }, shell: { name: "hard insect shell", rank: 3, weight: 0 }, ironbands: { name: "banded iron plates that rust with age", rank: 3, weight: 0 }, flintscales: { name: "rough spiny scales like chipped flint", rank: 3, weight: 0 }, crayfishshell: { name: "olive-brown crayfish shell that gathers algae with age", rank: 3, weight: 0 } } },
   pattern:  { label: "Pattern",  alleles: { spots: { name: "spots", rank: 2, weight: 3 }, patches: { name: "patches", rank: 1, weight: 1 }, stripes: { name: "stripes", rank: 1, weight: 1 }, finestreaks: { name: "fine streaks", rank: 2, weight: 0 }, darkmarkings: { name: "black markings", rank: 2, weight: 0 }, wavybands: { name: "dark wavy bands", rank: 2, weight: 0 } } },
   feet:     { label: "Feet",     alleles: { padded: { name: "padded paws", rank: 2, weight: 3 }, flat: { name: "flat paws", rank: 1, weight: 1 }, claws: { name: "clawed feet", rank: 1, weight: 1 }, jointedlegs: { name: "six jointed legs", rank: 2, weight: 0 }, diggingforelegs: { name: "big digging forelegs", rank: 1, weight: 0 } } },
   build:    { label: "Build",    alleles: { stocky: { name: "stocky build", rank: 2, weight: 3 }, lean: { name: "lean build", rank: 1, weight: 1 } } },
-  antennae: { label: "Antennae", alleles: { short: { name: "short antennae", rank: 2, weight: 0 }, none: { name: "no antennae", rank: 1, weight: 0 } } },
+  antennae: { label: "Antennae", alleles: { short: { name: "short antennae", rank: 2, weight: 0 }, long: { name: "long antennae", rank: 3, weight: 0 }, none: { name: "no antennae", rank: 1, weight: 0 } } },
   haze:     { label: "Haze",     alleles: { violet: { name: "violet haze clinging to the fur", rank: 2, weight: 0 }, shadow: { name: "shadow and smoke as it ages", rank: 2, weight: 0 }, none: { name: "no haze", rank: 1, weight: 0 } } },
   shimmer:  { label: "Shimmer",  alleles: { paleblue: { name: "pale-blue shimmer on the wing edges", rank: 2, weight: 0 }, none: { name: "no shimmer", rank: 1, weight: 0 } } },
+  claws:    { label: "Claws",    alleles: { crusher: { name: "one big crushing claw and one small one", rank: 2, weight: 0 }, even: { name: "two even claws", rank: 1, weight: 0 } } },
   belly:    { label: "Belly",    alleles: { blue: { name: "bright blue belly patches", rank: 2, weight: 0 }, plain: { name: "plain belly", rank: 1, weight: 0 } } },
   lantern:  { label: "Lantern",  alleles: { glowing: { name: "glowing tail lantern that blinks", rank: 2, weight: 0 }, none: { name: "no lantern", rank: 1, weight: 0 } } },
 };
@@ -38,6 +39,8 @@ export const FOUNDERS = {
   // Firefly: red-and-yellow head shield, yellow-edged black wing covers, a blinking lantern
   // Eastern fence lizard: spiny flint scales, dark wavy bands, blue belly patches, sparks on the spines, long tail it can drop
   flintback: { eyes: "narrowfierce", back: "embers", covering: "flintscales", pattern: "wavybands", belly: "blue", feet: "claws", tail: "long", build: "lean" },
+  // Creek crayfish: stalk eyes, long antennae, mismatched claws, olive shell, fan tail
+  shoalclaw: { eyes: "stalk", antennae: "long", claws: "crusher", covering: "crayfishshell", tail: "fantail", build: "stocky" },
   glimmerwick: { eyes: "compound", crown: "headshield", back: "wingcovers", antennae: "short", covering: "shell", feet: "jointedlegs", build: "lean", lantern: "glowing" },
   thrummet: { eyes: "bulgingred", back: "roofwings", shimmer: "paleblue", antennae: "short", covering: "shell", pattern: "darkmarkings", feet: "jointedlegs" },
   // Opossum: pale pointed snout, glossy black eyes, round ears, bare pink tail, a violet haze on grey-white fur
@@ -54,6 +57,7 @@ export const FOUNDER_HIDDEN = {
   thrummet: { feet: ["diggingforelegs"] },
   glimmerwick: { lantern: ["none"], antennae: ["none"] },
   flintback: { belly: ["plain"], tail: ["stub"] },
+  shoalclaw: { claws: ["even"] },
   possumbra: { ears: ["pointed"], haze: ["none"] },
   duskhowl: { ears: ["round"] },
   clattershell: { tail: ["stub"], build: ["lean"] },

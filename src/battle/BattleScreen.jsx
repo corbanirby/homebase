@@ -191,7 +191,7 @@ export function BattleScreen({playerCreature,wildCreature,onEnd,onCapture,battle
   // What the battle did to everyone you carry: statuses and stamina going back into the world
   function battleResults(active){
     const updates={};
-    const put=b=>{ updates[b.id]={statuses:toWorld(b.fx),stamina:b.maxSta?b.stamina/b.maxSta:1,fatigued:!!b.fatigued,hp:Math.min(1,b.battleHp/b.maxHp)}; };
+    const put=b=>{ updates[b.id]={statuses:toWorld(b.fx),stamina:b.maxSta?b.stamina/b.maxSta:1,fatigued:!!b.fatigued,hp:Math.min(1,b.battleHp/b.maxHp),clawLost:b.clawLost}; };
     if(active) put(active);
     for(const c of battleInventory||[]){
       if(!c||c.id===active?.id||!benchRef.current.has(c.id)) continue;
@@ -370,7 +370,7 @@ export function BattleScreen({playerCreature,wildCreature,onEnd,onCapture,battle
     if(Math.random()<ch){
       const e=enemyRef.current;
       // It comes home with whatever it has (poison and all)
-      const caught={...wildCreature,hp:Math.min(1,e.battleHp/e.maxHp),level:e.level,statuses:toWorld(e.fx),stamina:e.stamina/e.maxSta,fatigued:!!e.fatigued};
+      const caught={...wildCreature,hp:Math.min(1,e.battleHp/e.maxHp),level:e.level,statuses:toWorld(e.fx),stamina:e.stamina/e.maxSta,fatigued:!!e.fatigued,clawLost:e.clawLost};
       const mine={battleHp:player.battleHp,maxHp:player.maxHp};
       const extra=battleResults(playerRef.current);
       afterQueueRef.current=()=>{ setPhase("end"); setTimeout(()=>onCapture(caught,mine,pod.id,extra),1600); };

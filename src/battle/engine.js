@@ -1,6 +1,6 @@
 import { deriveMoves, staminaCost, isLight, masteryTier } from "./moves.js";
 import { STATUS, addStatus, tickTurn, level, has, toBattle, maxStamina, FEAR_CHANCE, BLIND_ACC, CONFUSE_CHANCE, PARALYSIS_CHANCE, BURN_DMG, BURN_ATK, BLEED_DMG, STAMINA_TIRING, STAMINA_BACK, statusText } from "./statuses.js";
-import { lifeStage, speciesOf } from "../creatures/species.jsx";
+import { lifeStage, speciesOf, instarOf, moulting, clawGone, INSTAR_HP } from "../creatures/species.jsx";
 
 // ─── Type chart (from the design doc's 13-type table, attacking side) ─────────
 // Each attack type lists what it hits for 2×, ½ and no effect. Matchups don't have
@@ -63,7 +63,7 @@ export function battleStats(c, biome = null) {
   const k = (staged ? 1 : STAGE_POWER[st] || 1) * conditionFactor(c) * habitatAdvantage(c, biome);
   const base = sp.base || {}, eld = sp.elder || { atk: 0.85, ele: 0.85, spd: 0.85 };
   const b = key => staged ? staged[key] ?? 1 : (base[key] ?? 1) * (st === "elder" ? eld[key] ?? 1 : 1);
-  return {
+  const out = {
     maxHp: Math.max(6, Math.floor((18 + lv * 8) * b("hp") * g(c, "hpRange") * (0.75 + 0.25 * g(c, "size")) * k)),
     atk: Math.max(1, Math.floor((5 + lv * 3) * b("atk") * g(c, "strength") * k)),
     def: Math.max(1, Math.floor((4 + lv * 2.5) * b("def") * g(c, "size") * k)),
@@ -71,6 +71,14 @@ export function battleStats(c, biome = null) {
     res: Math.max(1, Math.floor((4 + lv * 2.5) * b("res") * g(c, "resistance") * k)),
     spd: Math.max(1, Math.floor((4 + lv * 2.5) * b("spd") * g(c, "speed") * k)),
   };
+  // Shoalclaw: each adult size has more HP; a moult leaves it soft (Defense way down); no big claw, less Attack
+  if (sp.moults) {
+    const i = instarOf(c);
+    if (st === "adult" && i >= 0) out.maxHp = Math.max(6, Math.floor(out.maxHp * INSTAR_HP[i]));
+    if (moulting(c)) out.def = Math.max(1, Math.floor(out.def * 0.4));
+    if (clawGone(c)) out.atk = Math.max(1, Math.floor(out.atk * 0.8));
+  }
+  return out;
 }
 // A creature in battle. `carry` is what it had when it was last switched out this battle
 // (stat stages, statuses, stamina stay with it on the bench).
@@ -272,6 +280,7 @@ export function executeBattleMove(atk,def,move,field=null) {
       let power=move.power*(1+0.1*tier);
       if (field?.id==="overgrown" && mt==="Plant") power*=1.25;
       if (move.bonusVs && has(dc.fx,move.bonusVs)) power*=1.5;
+      if (move.claw && clawGone(ac)) power*=0.6; // a claw move with only the small claw left
       if (move.bonusVsSlower && effSpd(dc,field)<effSpd(ac,field)) power*=1.5;
       if (field?.id==="hotrocks" && mt==="Fire") power*=1.25;
       if (mt==="Fire" && has(ac.fx,"wet")) power*=0.75;
@@ -281,6 +290,10 @@ export function executeBattleMove(atk,def,move,field=null) {
       dmg=Math.max(1,Math.floor(dmg));
       const before=dc.battleHp; dc.battleHp=Math.max(0,dc.battleHp-dmg); dealt+=before-dc.battleHp; msgs.push("Hit for "+dmg+"!"); landed++; if (hits>1) hpSteps.push({ at: msgs.length-1, hp: dc.battleHp });
       if (crit) msgs.push("A critical hit!");
+      // A critical hit can break off a Shoalclaw's big claw (not a baby's); it grows back at its next moult
+      if (crit && dc.battleHp>0 && speciesOf(dc).clawless && lifeStage(dc).id!=="baby" && !clawGone(dc)) {
+        dc.clawLost=instarOf(dc); dc.atk=Math.max(1,Math.floor(dc.atk*0.8)); msgs.push(`${dc.label}'s big claw snaps off!`);
+      }
       holdOn(dc,msgs);
       if (has(dc.fx,"asleep") && dc.battleHp>0) { dc.fx=dc.fx.filter(f=>f.id!=="asleep"); msgs.push(`${dc.label} wakes up!`); }
     }

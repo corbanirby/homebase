@@ -526,7 +526,7 @@ export default function Homebase(){
     if(!extra) return c;
     const u=extra.updates?.[c.id];
     if(!u&&extra.cured?.length) c={...c,statuses:(c.statuses||[]).filter(x=>!extra.cured.includes(x.id))};
-    let n=u?{...c,statuses:u.statuses,stamina:u.stamina,fatigued:u.fatigued,hp:u.hp??c.hp}:restoreStamina(tickStatuses(c,(extra.rounds||0)*TURN_MS,1),(extra.rounds||0)*TURN_MS,1);
+    let n=u?{...c,statuses:u.statuses,stamina:u.stamina,fatigued:u.fatigued,hp:u.hp??c.hp,...(u.clawLost!=null?{clawLost:u.clawLost}:{})}:restoreStamina(tickStatuses(c,(extra.rounds||0)*TURN_MS,1),(extra.rounds||0)*TURN_MS,1);
     const uses=extra.uses?.[c.id];
     if(uses){ const m={...(n.mastery||{})}; for(const[k,v] of Object.entries(uses)) m[k]=(m[k]||0)+v; n={...n,mastery:m}; }
     return n;
