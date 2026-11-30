@@ -348,7 +348,8 @@ export function executeBattleMove(atk,def,move,field=null) {
 }
 // End of a round, for each creature in the fight: poison hurts, every status counts down a turn,
 // and a creature that didn't attack gets a little stamina back
-// Leech: the leecher (if it's the one fighting it now) drains 3% of the victim's max health a round
+// Leech: the leecher drains 3% of the victim's max health a round (here when it's the one fighting;
+// a leecher of yours resting on the bench keeps drinking too, in BattleScreen)
 export function leechDrain(victim, other) {
   if (victim.battleHp<=0 || other.battleHp<=0 || !victim.fx?.some(f=>f.id==="leech"&&f.src===other.id)) return {victim,other,msgs:[]};
   const d=Math.max(1,Math.floor(victim.maxHp*0.03)), v={...victim,battleHp:Math.max(0,victim.battleHp-d)}, msgs=[`🩸 ${other.label} drains ${d} HP from ${victim.label}`];

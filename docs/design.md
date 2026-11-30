@@ -321,7 +321,7 @@ Action-stealers roll **in succession**, in this order, and the first that trigge
 | Tangle | can't flee or swap, Speed −20/35%; level 3 **Bound**: can't dodge or use physical moves | 4 | Plant, Bug |
 | Frost | Speed −40/60%, can't dodge; level 3 **Frozen**: loses 1 action, then back to Frost 1 | 6 | Ice |
 | Wet | its Fire moves −25%; Paralysis and Frost twice as likely to land | 6 | Water (later also creeks, rain) |
-| Leech | loses 3% a turn to the leecher while it's still fighting | ends with battle | Plant, Bug |
+| Leech | loses 3% a turn to the leecher, which keeps drinking even resting on the bench (the vine stays connected; decided Nov 30), as long as the leecher hasn't fainted and the victim is the one fighting | ends with battle | Plant, Bug |
 | Knocked down | loses next action, +25% damage taken until up; can't be knocked down again for 2 turns | 1 | Earth, Normal, Metal |
 | Confusion | 33/45/55% to hit itself | 4 | Air, Spirit |
 | Mute | no elemental moves | 3 | Normal, Air |
@@ -450,7 +450,7 @@ Sprite (when PixelLab is connected): baby a fluffy nestling with a stubby tail; 
 | 48 | Adult | Deep Crown | Plant | Support | — | — | 15 | 3 turns: survives one knockout at 1 HP; heals 5% a turn |
 | 54 | Elder | Woody Crown | Plant | Support | — | — | 15 | Defense and Resistance up 2; heals 25% |
 
-Statuses it brought: Tangle (can't flee or swap, Speed −20/35%; Bound at 3: no physical moves, can't dodge), Leech (the leecher drains 3% a round while it's fighting), Drowsy (Speed −20%; asleep after 2/1/0 rounds), Asleep (loses 1–2 actions; wakes when hit).
+Statuses it brought: Tangle (can't flee or swap, Speed −20/35%; Bound at 3: no physical moves, can't dodge), Leech (the leecher drains 3% a round, even from the bench), Drowsy (Speed −20%; asleep after 2/1/0 rounds), Asleep (loses 1–2 actions; wakes when hit).
 
 For the diet stage: at home it enriches poor soil but smothers nearby plants if unchecked.
 

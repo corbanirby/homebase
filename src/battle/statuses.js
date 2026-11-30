@@ -25,7 +25,7 @@ export const STATUS = {
   awake:     { name: "Wide awake",   icon: "🌅", color: "#fcd34d", stack: 1, extend: true, lingers: false, self: true },
   // Can't flee or swap out; Speed −20/−35%; at 3 it's Bound: can't dodge or use physical moves
   tangle:    { name: "Tangle",       icon: "🌿", color: "#65a30d", stack: 3, lingers: true },
-  // Loses 3% of its max health a round to the creature that leeched it, while that one is still fighting
+  // Loses 3% of its max health a round to the creature that leeched it, even while that one rests on the bench
   leech:     { name: "Leech",        icon: "🩸", color: "#16a34a", stack: 1, extend: true, lingers: false },
   // Speed −20%; falls asleep after 2 rounds (1 at level 2, at once at level 3)
   drowsy:    { name: "Drowsy",       icon: "😪", color: "#a78bfa", stack: 3, lingers: true },

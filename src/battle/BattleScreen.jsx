@@ -282,6 +282,21 @@ export function BattleScreen({playerCreature,wildCreature,onEnd,onCapture,battle
     const l1=leechDrain(p,e); p=l1.victim; e=l1.other;
     const l2=leechDrain(e,p); e=l2.victim; p=l2.other;
     for(const m of [...l1.msgs,...l2.msgs]) items.push({msg:m});
+    // The vine stays connected: a leecher of yours resting on the bench keeps drinking (decided Nov 30)
+    const lf=(e.fx||[]).find(f=>f.id==="leech");
+    if(lf&&lf.src!==p.id&&e.battleHp>0){
+      const idx=(battleInventory||[]).findIndex(c=>c&&c.id===lf.src);
+      if(idx>=0&&benchRef.current.has(lf.src)){
+        // Its saved health (no bench catch-up, so poison on the bench isn't counted twice)
+        const lb=makeBattler(battleInventory[idx],biome), saved=benchRef.current.get(lf.src);
+        if(lb.battleHp>0){
+          const d=Math.max(1,Math.floor(e.maxHp*0.03));
+          e={...e,battleHp:Math.max(0,e.battleHp-d)};
+          if(!(saved.fx||[]).some(f=>f.id==="festering")) onSaveBattleHp(idx,Math.min(lb.maxHp,lb.battleHp+d),lb.maxHp);
+          items.push({msg:`🩸 ${lb.label} drains ${d} HP from ${e.label} from the bench`});
+        }
+      }
+    }
     const rp=endOfRound(p), re=endOfRound(e);
     const f=fieldRef.current;
     if(f){ const t=f.turns-1; if(t<=0){ items.push({msg:f.id==="hotrocks"?"The rocks cool down.":"The vines on the ground wither back.",applyState:()=>setField(null)}); fieldRef.current=null; } else setField({...f,turns:t}); }
