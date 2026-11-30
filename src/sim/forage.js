@@ -12,7 +12,7 @@
 import { newId } from "../engine/ids.js";
 import { isPassable } from "../world/tiles.js";
 import { atlanta } from "../world/atlanta.js";
-import { SPECIES, lifeStage, speciesOf } from "../creatures/species.jsx";
+import { SPECIES, lifeStage, speciesOf, isPupa } from "../creatures/species.jsx";
 import { dietOf } from "../creatures/diet.js";
 import { PLANT_SPECIES } from "../plants/plants.js";
 import { ATL_CRITTERS, critterName, PER_CRITTER, CRITTERS } from "./critters.js";
@@ -46,6 +46,7 @@ export function canForage(state, c) {
   const out = foragersOf(state);
   if (out.some(f => f.id === c.id)) return "Out foraging";
   if (!(state.vine || []).includes(c.id)) return "Only from your vine";
+  if (isPupa(c)) return "A pupa can't move";
   if ((state.vine || []).filter(id => !out.some(f => f.id === id)).length <= 1) return "Your last one on the vine stays with you";
   if ((c.hp ?? 1) < 0.25) return "Too hurt to go out";
   if ((c.fullness ?? 1) >= 0.95) return "Not hungry";

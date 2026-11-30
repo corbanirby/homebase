@@ -24,7 +24,7 @@ export function movePlayer(player, input, creatures, map) {
 export function softCollide(creatures, player, map) {
   const { col: pc, row: pr } = player;
   const crowd = creatures.map(c => {
-    if (c.dead || c.isEgg) return c;
+    if (c.dead || c.isEgg || c.pupaCell) return c; // eggs and pupae stay where they are
     let { col, row } = c;
     const dx = col - pc, dy = row - pr, d = Math.hypot(dx, dy);
     if (d < 0.7 && d > 0.0001) {
@@ -41,7 +41,7 @@ export function softCollide(creatures, player, map) {
     return col === c.col && row === c.row ? c : { ...c, col, row };
   });
   for (let i = 0; i < crowd.length; i++) for (let j = i + 1; j < crowd.length; j++) {
-    const a = crowd[i], b = crowd[j]; if (a.dead || b.dead || a.isEgg || b.isEgg) continue;
+    const a = crowd[i], b = crowd[j]; if (a.dead || b.dead || a.isEgg || b.isEgg || a.pupaCell || b.pupaCell) continue;
     const dx = b.col - a.col, dy = b.row - a.row, d = Math.hypot(dx, dy);
     if (d < 0.5 && d > 0.0001) {
       const k = (0.5 - d) * 0.25, ux = dx / d * k, uy = dy / d * k;

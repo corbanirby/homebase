@@ -1,7 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { addXp, xpForWin, xpToNext, withBonus } from "../creatures/leveling.js";
 import { BattleBackdrop } from "./backdrops.jsx";
-import { lifeStage, speciesOf, creatureSprite, useSpritesLoaded, CreatureIcon } from "../creatures/species.jsx";
+import { lifeStage, speciesOf, creatureSprite, useSpritesLoaded, CreatureIcon, glowLevel, drawGlowing } from "../creatures/species.jsx";
 import { typeBg, typeEdge } from "../creatures/typeTint.js";
 import { levelUpMoves, TYPE_COLORS } from "./moves.js";
 import { moveEffectText, FIELDS } from "./movelist.js";
@@ -9,16 +9,33 @@ import { makeBattler, battleStats, executeBattleMove, endOfRound, aiPickMove, go
 import { STATUS, toWorld, toBattle } from "./statuses.js";
 
 // ─── Battle components ────────────────────────────────────────────────────────
-export function BattleSprite({creature,size=90,flipped=false,shake=false}){
+export function BattleSprite({creature,size=90,flipped=false,shake=false,burst=0}){
   useSpritesLoaded();
   // Wild foe faces the player (front three-quarter); yours is seen from behind
   const st=lifeStage(creature), sp=speciesOf(creature);
   const img=creatureSprite(creature,st.id,flipped?"south-west":"north-east");
   const px=Math.round(size*Math.min(1.25,Math.max(0.75,creature.dna.size))*(0.55+0.45*st.scale));
+  const style={imageRendering:"pixelated",position:"relative",filter:shake?"brightness(1.6) saturate(1.5)":"none",transition:"filter 0.08s"};
   return <div style={{width:size,height:size,display:"flex",alignItems:"flex-end",justifyContent:"center",position:"relative"}}>
     <div style={{position:"absolute",bottom:2,width:px*0.7,height:px*0.16,borderRadius:"50%",background:"rgba(0,0,0,0.25)"}}/>
-    {img?<img src={img.src} alt={sp.name} width={px} height={px} style={{imageRendering:"pixelated",position:"relative",filter:shake?"brightness(1.6) saturate(1.5)":"none",transition:"filter 0.08s"}}/>:null}
+    {img?(sp.glow?<GlowSprite img={img} creature={creature} stage={st.id} px={px} style={style} burst={burst}/>:<img src={img.src} alt={sp.name} width={px} height={px} style={style}/>):null}
   </div>;
+}
+// A glowing creature (Glimmerwick) in battle: its lantern blinks, drawn on a canvas every frame
+function GlowSprite({img,creature,stage,px,style,burst}){
+  const ref=useRef(null), live=useRef({img,creature,stage,burst});
+  live.current={img,creature,stage,burst};
+  useEffect(()=>{
+    let raf=0; const cv=ref.current, g=cv.getContext("2d"), pad=0.35, W=cv.width;
+    const draw=()=>{ const {img,creature,stage,burst}=live.current;
+      g.clearRect(0,0,W,W); g.imageSmoothingEnabled=false;
+      const s=W/(1+pad*2); drawGlowing(g,img,glowLevel(creature,stage,performance.now(),burst),W*pad/(1+pad*2),W*pad/(1+pad*2),s,s);
+      raf=requestAnimationFrame(draw); };
+    draw(); return ()=>cancelAnimationFrame(raf);
+  },[]);
+  // The canvas is a bit bigger than the sprite so the halo has room
+  const big=Math.round(px*1.7);
+  return <canvas ref={ref} width={163} height={163} aria-label={speciesOf(creature).name} style={{...style,width:big,height:big,margin:`0 ${-(big-px)/2}px ${-(big-px)/2}px`}}/>;
 }
 
 // ♀ pink, ♂ blue, next to the name
@@ -74,6 +91,8 @@ export function BattleScreen({playerCreature,wildCreature,onEnd,onCapture,battle
   });
   const[shakeP,setShakeP]=useState(false);
   const[shakeE,setShakeE]=useState(false);
+  // Flash Pattern sets off a burst of quick flashes on a glowing creature
+  const[burstP,setBurstP]=useState(0), [burstE,setBurstE]=useState(0);
   const[pending,setPending]=useState(null);
   const[showSwap,setShowSwap]=useState(false);
   const[participantIds,setParticipantIds]=useState(new Set([playerCreature.id])); // for XP split
@@ -280,6 +299,7 @@ export function BattleScreen({playerCreature,wildCreature,onEnd,onCapture,battle
   function doEnemyTurn(currentEnemy, currentPlayer, extraMsgs=[], then=null, endsRound=true) {
     const em=aiPickMove(currentEnemy,currentPlayer);
     const r=executeBattleMove(currentEnemy,currentPlayer,em,fieldRef.current);
+    if(em?.id==="flashpattern") setBurstE(performance.now()+1800);
     if(r.field!==fieldRef.current) setField(r.field);
     const items=extraMsgs.map(m=>typeof m==='string'?{msg:m}:m);
     queueMove(items,r,currentPlayer,false);
@@ -308,6 +328,7 @@ export function BattleScreen({playerCreature,wildCreature,onEnd,onCapture,battle
   }
   function playerAct(move,player,enemy,thenFoe){
     const r1=executeBattleMove(player,enemy,move,fieldRef.current);
+    if(move?.id==="flashpattern") setBurstP(performance.now()+1800);
     if(r1.newAttacker.foeLeaves) r1.msgs.push(`The wild ${speciesOf(wildCreature).name} loses interest and wanders off.`);
     if(r1.field!==fieldRef.current) setField(r1.field);
     const items=[];
@@ -408,12 +429,12 @@ export function BattleScreen({playerCreature,wildCreature,onEnd,onCapture,battle
             <StatusBadges b={enemy}/>
             <HpBar current={enemy.battleHp} max={enemy.maxHp} label={"Wild "+speciesOf(wildCreature).name} level={enemy.level} sex={wildCreature.sex}/>
           </div>
-          <BattleSprite creature={wildCreature} size={120} flipped={true} shake={shakeE}/>
+          <BattleSprite creature={wildCreature} size={120} flipped={true} shake={shakeE} burst={burstE}/>
         </div>
         {field&&FIELDS[field.id]?<div style={{textAlign:"center",color:"#a3e635",fontSize:12}} title={FIELDS[field.id].text}>{FIELDS[field.id].icon} {FIELDS[field.id].name} · {field.turns} {field.turns===1?"turn":"turns"}<div style={{fontSize:10,color:"#65a30d"}}>{FIELDS[field.id].text}</div></div>
           :<div style={{textAlign:"center",color:"rgba(255,255,255,0.07)",fontSize:26,letterSpacing:8}}>— vs —</div>}
         <div style={{display:"flex",justifyContent:"flex-start",alignItems:"flex-end",gap:12}}>
-          <BattleSprite creature={activeCreature} size={120} shake={shakeP}/>
+          <BattleSprite creature={activeCreature} size={120} shake={shakeP} burst={burstP}/>
           <div style={{display:"flex",flexDirection:"column",gap:4}}>
             <StatusBadges b={player}/>
             <HpBar current={player.battleHp} max={player.maxHp} label={activeCreature.name||"Yours"} level={player.level} sex={activeCreature.sex} xp={{xp:player.xp||0,need:xpToNext(player)}}/>

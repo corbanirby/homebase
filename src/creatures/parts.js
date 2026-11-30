@@ -13,9 +13,9 @@ export const LOCI = {
   eyes:     { label: "Eyes",     alleles: { round: { name: "big round eyes", rank: 3, weight: 3 }, narrowfierce: { name: "narrow, fierce eyes", rank: 2, weight: 2 }, compound: { name: "compound eyes", rank: 1, weight: 1 }, bulgingred: { name: "big bulging red eyes", rank: 3, weight: 0 }, glossyblack: { name: "glossy black eyes", rank: 2, weight: 0 } } },
   pupils:   { label: "Pupils",   alleles: { bar: { name: "bar pupils", rank: 2, weight: 3 }, slit: { name: "slit pupils", rank: 1, weight: 1 }, dot: { name: "dot pupils", rank: 1, weight: 2 } } },
   ears:     { label: "Ears",     alleles: { round: { name: "round ears", rank: 3, weight: 3 }, pointed: { name: "pointed ears", rank: 2, weight: 2 }, none: { name: "no ears", rank: 1, weight: 1 } } },
-  crown:    { label: "Crown",    alleles: { curledhorns: { name: "curled horns", rank: 3, weight: 3 }, gem: { name: "forehead gem", rank: 2, weight: 1 }, none: { name: "bare head", rank: 1, weight: 2 }, tuft: { name: "small crest tuft", rank: 1, weight: 0 } } },
+  crown:    { label: "Crown",    alleles: { curledhorns: { name: "curled horns", rank: 3, weight: 3 }, gem: { name: "forehead gem", rank: 2, weight: 1 }, none: { name: "bare head", rank: 1, weight: 2 }, tuft: { name: "small crest tuft", rank: 1, weight: 0 }, headshield: { name: "red-and-yellow head shield", rank: 2, weight: 0 } } },
   mouth:    { label: "Mouth",    alleles: { smile: { name: "wide smile", rank: 2, weight: 3 }, open: { name: "open mouth", rank: 1, weight: 1 }, curvedbill: { name: "long, curved bill", rank: 3, weight: 0 } } },
-  back:     { label: "Back",     alleles: { none: { name: "plain back", rank: 2, weight: 3 }, rockshell: { name: "rock shell", rank: 1, weight: 1 }, wings: { name: "small wings", rank: 1, weight: 1 }, foldedwings: { name: "folded wings with white bars", rank: 3, weight: 0 }, roofwings: { name: "clear veined wings folded like a roof", rank: 3, weight: 0 } } },
+  back:     { label: "Back",     alleles: { none: { name: "plain back", rank: 2, weight: 3 }, rockshell: { name: "rock shell", rank: 1, weight: 1 }, wings: { name: "small wings", rank: 1, weight: 1 }, foldedwings: { name: "folded wings with white bars", rank: 3, weight: 0 }, roofwings: { name: "clear veined wings folded like a roof", rank: 3, weight: 0 }, wingcovers: { name: "black wing covers edged in yellow over clear wings", rank: 3, weight: 0 } } },
   ridge:    { label: "Ridge",    alleles: { plates: { name: "dorsal plates", rank: 2, weight: 3 }, mane: { name: "mane down the back", rank: 1, weight: 1 }, none: { name: "smooth spine", rank: 1, weight: 1 } } },
   tail:     { label: "Tail",     alleles: { leaf: { name: "leaf tail", rank: 2, weight: 3 }, stub: { name: "stub tail", rank: 1, weight: 1 }, long: { name: "long tail", rank: 1, weight: 1 }, longupright: { name: "long upright tail", rank: 2, weight: 0 }, barepink: { name: "bare pink tail", rank: 2, weight: 0 }, banded: { name: "long banded tail", rank: 2, weight: 0 } } },
   covering: { label: "Covering", alleles: { smooth: { name: "smooth skin", rank: 3, weight: 3 }, fur: { name: "short fur", rank: 2, weight: 1 }, scales: { name: "scales", rank: 1, weight: 1 }, feathers: { name: "feathers", rank: 3, weight: 0 }, shell: { name: "hard insect shell", rank: 3, weight: 0 }, ironbands: { name: "banded iron plates that rust with age", rank: 3, weight: 0 } } },
@@ -25,6 +25,7 @@ export const LOCI = {
   antennae: { label: "Antennae", alleles: { short: { name: "short antennae", rank: 2, weight: 0 }, none: { name: "no antennae", rank: 1, weight: 0 } } },
   haze:     { label: "Haze",     alleles: { violet: { name: "violet haze clinging to the fur", rank: 2, weight: 0 }, shadow: { name: "shadow and smoke as it ages", rank: 2, weight: 0 }, none: { name: "no haze", rank: 1, weight: 0 } } },
   shimmer:  { label: "Shimmer",  alleles: { paleblue: { name: "pale-blue shimmer on the wing edges", rank: 2, weight: 0 }, none: { name: "no shimmer", rank: 1, weight: 0 } } },
+  lantern:  { label: "Lantern",  alleles: { glowing: { name: "glowing tail lantern that blinks", rank: 2, weight: 0 }, none: { name: "no lantern", rank: 1, weight: 0 } } },
 };
 // Founder parts per species, written from its finished sprite. Species without one have no part genes yet.
 export const FOUNDERS = {
@@ -33,6 +34,8 @@ export const FOUNDERS = {
   // Brown thrasher: long curved bill, narrow fierce eyes, fine streaks on the breast
   scuffinch: { eyes: "narrowfierce", crown: "none", mouth: "curvedbill", back: "foldedwings", tail: "longupright", covering: "feathers", pattern: "finestreaks" },
   // Dog-day cicada: bulging red eyes, clear roofed wings with a pale-blue shimmer, olive shell with black markings
+  // Firefly: red-and-yellow head shield, yellow-edged black wing covers, a blinking lantern
+  glimmerwick: { eyes: "compound", crown: "headshield", back: "wingcovers", antennae: "short", covering: "shell", feet: "jointedlegs", build: "lean", lantern: "glowing" },
   thrummet: { eyes: "bulgingred", back: "roofwings", shimmer: "paleblue", antennae: "short", covering: "shell", pattern: "darkmarkings", feet: "jointedlegs" },
   // Opossum: pale pointed snout, glossy black eyes, round ears, bare pink tail, a violet haze on grey-white fur
   possumbra: { head: "pointedsnout", eyes: "glossyblack", ears: "round", tail: "barepink", covering: "fur", feet: "claws", haze: "violet" },
@@ -46,6 +49,7 @@ export const FOUNDERS = {
 export const FOUNDER_HIDDEN = {
   scuffinch: { crown: ["tuft"], pattern: ["spots"] },
   thrummet: { feet: ["diggingforelegs"] },
+  glimmerwick: { lantern: ["none"], antennae: ["none"] },
   possumbra: { ears: ["pointed"], haze: ["none"] },
   duskhowl: { ears: ["round"] },
   clattershell: { tail: ["stub"], build: ["lean"] },

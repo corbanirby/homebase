@@ -77,7 +77,10 @@ export const SPECIES = {
     learnset:[ {lv:1,move:"pinch"}, {lv:5,move:"siltcloud"}, {lv:9,move:"splash"}, {lv:14,move:"clawclamp"},
       {lv:19,stage:"adolescent",move:"mudfort"}, {lv:24,stage:"adolescent",move:"tailflip"}, {lv:29,stage:"adult",move:"riverbedrake"},
       {lv:34,stage:"adult",move:"crushingclaw"}, {lv:40,stage:"elder",move:"oldpincer"} ] },
-  glimmerwick: { no:7, name:"Glimmerwick", growth:"fast", found:{ meadow:1, creek:0.5, forest:0.25 }, rarity:1, catchK:1.25, appetite:"small", critters:["snail"], stageStats:{ baby:{hp:0.49,atk:0.34,def:0.39,ele:0.85,res:0.62,spd:0.66}, adolescent:{hp:0.42,atk:0.37,def:0.42,ele:1.02,res:0.67,spd:1.17}, adult:{hp:0.52,atk:0.45,def:0.52,ele:1.25,res:0.82,spd:1.25}, elder:{hp:0.51,atk:0.45,def:0.51,ele:1.05,res:0.93,spd:1.11} }, base:{hp:0.75,atk:0.7,def:0.75,ele:1.35,res:1.0,spd:1.35}, fastHours:12, art:"glimmerwick", palette:{ main:{ hue:57, width:18, minSat:0.4, range:45 }, accent:{ hue:0, width:15, minSat:0.5, range:30 } }, types:["Electric","Bug"], lifespanDays:14, habitat:{ wet:[0.3,0.6,0.95] }, eats:HOMEFOOD,
+  glimmerwick: { no:7, name:"Glimmerwick", growth:"fast", found:{ meadow:1, creek:0.5, forest:0.25 }, rarity:1, catchK:1.25, appetite:"small", critters:["snail"], stageStats:{ baby:{hp:0.49,atk:0.34,def:0.39,ele:0.85,res:0.62,spd:0.66}, adolescent:{hp:0.45,atk:0.20,def:0.95,ele:1.02,res:1.05,spd:0.25}, adult:{hp:0.52,atk:0.45,def:0.52,ele:1.25,res:0.82,spd:1.25}, elder:{hp:0.51,atk:0.45,def:0.51,ele:1.05,res:0.93,spd:1.11} }, base:{hp:0.75,atk:0.7,def:0.75,ele:1.35,res:1.0,spd:1.35}, fastHours:12, path:"sprites/glimmerwick", palette:{ main:{ hue:57, width:18, minSat:0.4, range:45 }, accent:{ hue:0, width:15, minSat:0.5, range:30 } }, types:["Electric","Bug"], lifespanDays:14,
+    // Life cycle like a real firefly (decided Nov 30): glowworm 5 days (Electric/Earth, grounded), pupa 2 days
+    // (Bug/Earth; doesn't move or eat, a slow wall), adult 5 and elder 2 (Electric/Bug). Its lantern glows (glow:true).
+    stageEnds:[5/14,7/14,12/14], stageTypes:{ baby:["Electric","Earth"], adolescent:["Bug","Earth"] }, stageLabels:{ baby:"Glowworm", adolescent:"Pupa" }, pupa:true, glow:true, habitat:{ wet:[0.3,0.6,0.95] }, eats:HOMEFOOD,
     diet:"Nectar and dew", based:"Firefly", biomes:{ meadow:0.9, creek:0.7, forest:0.3 }, sizeMul:0.5, temper:[0.1,0.5],
     // Afterglow: whatever knocks it out may be left paralyzed
     trait:"afterglow", elder:{ spd:0.8, ele:1.05 }, stamina:0.7,
@@ -117,11 +120,19 @@ export const STAGES = [
 ];
 // Where each stage ends, as a share of its life. Species can set their own (stageEnds:[baby, adolescent, adult]).
 export const stageEnds=c=>SPECIES[c?.species]?.stageEnds||[STAGES[0].until,STAGES[1].until,STAGES[2].until];
+const labelled={};
 export function lifeStage(c){
   const f=(c.age||0)/(c.maxAge||1), ends=stageEnds(c);
-  const i=ends.findIndex(e=>f<e);
-  return STAGES[i<0?3:i];
+  const i=ends.findIndex(e=>f<e), st=STAGES[i<0?3:i];
+  // Some species call a stage something else (Glimmerwick: Glowworm, Pupa)
+  const lab=SPECIES[c?.species]?.stageLabels?.[st.id];
+  if(!lab) return st;
+  const k=c.species+"/"+st.id; return labelled[k]||(labelled[k]={...st,label:lab});
 }
+// "a" or "an" before a stage's name
+export const aStage=st=>(/^[aeiou]/i.test(st.label)?"an ":"a ")+st.label.toLowerCase();
+// A pupa (Glimmerwick's adolescent stage) doesn't move or eat: it lies in its cell until it hatches
+export const isPupa=c=>!!c&&!c.isEgg&&!!SPECIES[c.species]?.pupa&&lifeStage(c).id==="adolescent";
 export function speciesOf(c){ return SPECIES[c.species]||SPECIES.ramtarug; }
 const spriteCache={};
 const spriteListeners=new Set();
@@ -191,6 +202,69 @@ export function creatureSprite(c,stage,dir){
     tintCache[key]=out;
   }
   return out;
+}
+// ─── Glow: Glimmerwick's lantern (decided Nov 30) ─────────────────────────────
+// The game finds the lantern's yellow-green pixels in each sprite, and blinks them like a
+// real firefly: a half-second flash every 5–6 seconds, each one a little out of step.
+// Glowworm a steady faint glow, pupa very dim, elder weak and flickering, Flash Pattern a burst.
+const lanternCache=new WeakMap();
+export function lanternOf(img){
+  if(!img) return null;
+  let L=lanternCache.get(img); if(L!==undefined) return L;
+  const w=img.naturalWidth||img.width, h=img.naturalHeight||img.height;
+  const cv=document.createElement("canvas"); cv.width=w; cv.height=h;
+  const g=cv.getContext("2d"); g.imageSmoothingEnabled=false; g.drawImage(img,0,0,w,h);
+  const im=g.getImageData(0,0,w,h), d=im.data, lit=new Uint8Array(w*h);
+  for(let i=0;i<w*h;i++){ const o=i*4; if(d[o+3]<10) continue;
+    const [hh,ss,vv]=rgb2hsv(d[o],d[o+1],d[o+2]);
+    if(hh>=50&&hh<=112&&ss>=0.15&&vv>=0.4) lit[i]=1; }
+  // The near-white heart of a bright lantern
+  for(let y=0;y<h;y++) for(let x=0;x<w;x++){ const i=y*w+x, o=i*4; if(lit[i]||d[o+3]<10||Math.min(d[o],d[o+1],d[o+2])<200) continue;
+    let n=0; for(let dy=-2;dy<=2;dy++) for(let dx=-2;dx<=2;dx++){ const xx=x+dx, yy=y+dy; if(xx>=0&&yy>=0&&xx<w&&yy<h&&lit[yy*w+xx]===1) n++; }
+    if(n>=3) lit[i]=2; }
+  // Drop stray specks (a yellow wing edge): keep clumps of 3 or more
+  const seen=new Uint8Array(w*h);
+  for(let i=0;i<w*h;i++){ if(!lit[i]||seen[i]) continue; const st=[i], comp=[]; seen[i]=1;
+    while(st.length){ const j=st.pop(); comp.push(j); const x=j%w, y=(j/w)|0;
+      for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ const xx=x+dx, yy=y+dy, k=yy*w+xx; if(xx>=0&&yy>=0&&xx<w&&yy<h&&lit[k]&&!seen[k]){ seen[k]=1; st.push(k); } } }
+    if(comp.length<3) for(const j of comp) lit[j]=0; }
+  let n=0, sx=0, sy=0, sr=0, sg=0, sb=0;
+  for(let i=0;i<w*h;i++){ if(!lit[i]) continue; const o=i*4; n++; sx+=i%w; sy+=(i/w)|0; sr+=d[o]; sg+=d[o+1]; sb+=d[o+2];
+    // Unlit: the lantern goes a dull olive
+    const [hh,ss,vv]=rgb2hsv(d[o],d[o+1],d[o+2]); const [r,gg,b]=hsv2rgb(lit[i]===2?70:hh,Math.max(ss,0.35)*0.6,vv*0.38); d[o]=r; d[o+1]=gg; d[o+2]=b; }
+  if(!n){ lanternCache.set(img,null); return null; }
+  g.putImageData(im,0,0);
+  L={ dim:cv, cx:sx/n, cy:sy/n, r:Math.sqrt(n)*0.9+3, w, color:[Math.round(sr/n),Math.round(sg/n),Math.round(sb/n)] };
+  lanternCache.set(img,L); return L;
+}
+const noise=k=>{ let x=Math.sin(k*12.9898+78.233)*43758.5453; return x-Math.floor(x); };
+// How bright its lantern is right now (0 dark … 1 full flash)
+export function glowLevel(c,stage,now=performance.now(),burstUntil=0){
+  const id=(c.id|0)+1;
+  if(burstUntil>now) return Math.floor(now/130)%2?1:0.1;            // Flash Pattern: a quick burst
+  if(stage==="baby") return 0.5+0.08*Math.sin(now/900+id);            // glowworm: a steady faint glow
+  if(stage==="adolescent") return 0.22+0.05*Math.sin(now/1600+id);   // pupa: very dim, through its skin
+  const P=5200+(id*977)%900, t=now+id*1337, cyc=Math.floor(t/P), ph=t-cyc*P, dur=550;
+  if(stage==="elder"){
+    if(noise(cyc+id)<0.3||ph>=dur) return 0.08;                       // weak, sometimes missed
+    return 0.08+0.5*Math.sin(Math.PI*ph/dur)*(0.45+0.55*noise(Math.floor(now/70)+id));
+  }
+  return ph<dur?0.12+0.88*Math.sin(Math.PI*ph/dur):0.12;
+}
+// Draw a glowing creature: the dim sprite, the lit one over it by how bright it is, and a halo
+export function drawGlowing(ctx,img,level,x,y,w,h){
+  const L=lanternOf(img);
+  if(!L){ ctx.drawImage(img,x,y,w,h); return; }
+  const a0=ctx.globalAlpha;
+  ctx.drawImage(L.dim,x,y,w,h);
+  ctx.globalAlpha=a0*Math.max(0,Math.min(1,level)); ctx.drawImage(img,x,y,w,h); ctx.globalAlpha=a0;
+  drawHalo(ctx,x+L.cx*w/L.w,y+L.cy*h/L.w,L.r*w/L.w*2.4,level,L.color);
+}
+export function drawHalo(ctx,gx,gy,R,level,color=[200,240,90]){
+  if(level<0.1||R<1) return;
+  const [r,g,b]=color, gr=ctx.createRadialGradient(gx,gy,0,gx,gy,R);
+  gr.addColorStop(0,`rgba(${r},${g},${b},${0.55*level})`); gr.addColorStop(0.45,`rgba(${r},${g},${b},${0.22*level})`); gr.addColorStop(1,`rgba(${r},${g},${b},0)`);
+  ctx.save(); ctx.globalCompositeOperation="lighter"; ctx.fillStyle=gr; ctx.beginPath(); ctx.arc(gx,gy,R,0,Math.PI*2); ctx.fill(); ctx.restore();
 }
 // Preload every stage and direction so sprites never pop in mid-game
 Object.values(SPECIES).filter(sp=>!sp.art).forEach(sp=>[...STAGES.map(st=>st.id),...(sp.bloom?["bloom"]:[])].forEach(st=>DIRS8.forEach(d=>spriteImage(sp,st,d))));

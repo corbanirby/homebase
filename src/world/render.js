@@ -1,7 +1,8 @@
 import { TS } from "../config.js";
 import { PLANT_SPECIES } from "../plants/plants.js";
 import { TILES } from "./tiles.js";
-import { lifeStage, speciesOf, creatureSprite, facingOf } from "../creatures/species.jsx";
+import { lifeStage, speciesOf, creatureSprite, facingOf, glowLevel, drawGlowing, drawHalo } from "../creatures/species.jsx";
+import { hiddenPupa } from "../sim/pupa.js";
 import { dnaColor } from "../creatures/dna.js";
 
 // ─── Low top-down renderer ────────────────────────────────────────────────────
@@ -427,6 +428,8 @@ function drawCreature(ctx, c, tick, cam, focused) {
   if (c.isEgg) return drawEgg(ctx, c, tick, cam, focused);
   const x = c.col * TS - cam.x, footY = c.row * TS - cam.y + 6;
   const st = lifeStage(c), sp = speciesOf(c);
+  // A buried pupa shows only as a faint glow through the soil (yours too, like a wild one)
+  if (hiddenPupa(c)) { drawHalo(ctx, x, footY - 2, 9, Math.min(1, glowLevel(c, st.id) * 3)); return; }
   const img = creatureSprite(c, st.id, facingOf(c));
   const h = 50 * c.dna.size * st.scale * (sp.sizeMul || 1), r = h * 0.3;
   if (focused) { // the creature the Act button would reach
@@ -440,7 +443,8 @@ function drawCreature(ctx, c, tick, cam, focused) {
   const top = footY - h + bob * (c.state === "eat" ? 1 : -1);
   if (img) {
     if (weak) ctx.globalAlpha = 0.75;
-    ctx.drawImage(img, Math.round(x - h / 2), Math.round(top), Math.round(h), Math.round(h));
+    if (sp.glow) drawGlowing(ctx, img, glowLevel(c, st.id), Math.round(x - h / 2), Math.round(top), Math.round(h), Math.round(h));
+    else ctx.drawImage(img, Math.round(x - h / 2), Math.round(top), Math.round(h), Math.round(h));
     ctx.globalAlpha = 1;
   } else { ctx.fillStyle = dnaColor(c.dna, 55); ctx.beginPath(); ctx.arc(x, footY - r, r, 0, Math.PI * 2); ctx.fill(); }
   // Name under its feet, and a bubble when it's hungry or weak

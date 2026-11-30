@@ -3,7 +3,8 @@ import { growPlants, eatPlant } from "../plants/plants.js";
 import { growCritters, eatCritters, countOn } from "../sim/critters.js";
 import { dietOf, SCROUNGE, SCROUNGE_YIELD } from "../creatures/diet.js";
 import { sunGain } from "../sim/home.js";
-import { SPECIES, lifeStage } from "../creatures/species.jsx";
+import { SPECIES, lifeStage, aStage, isPupa } from "../creatures/species.jsx";
+import { pupaCellAt } from "../sim/pupa.js";
 import { HOUR, HUNGRY_AT, WEAK_AT, habitatFit, hungerRate } from "../creatures/resident.js";
 import { stepBreeding, nestFinder } from "../creatures/breeding.js";
 import { stepMortality, applyDeaths, stepRemains } from "../creatures/death.js";
@@ -37,7 +38,7 @@ export function catchUp(state, land, ms) {
       if (c.isEgg) continue;
       c.age += slice;
       const st = lifeStage(c);
-      if (st.id !== c.stageId) { c.stageId = st.id; grew.push(`${c.name} grew into ${st.id === "baby" ? "a" : "an"} ${st.label.toLowerCase()}`); }
+      if (st.id !== c.stageId) { c.stageId = st.id; grew.push(`${c.name} grew into ${aStage(st)}`); if (isPupa(c)) c.pupaCell = pupaCellAt(land, c); }
       c.fullness = Math.max(0, c.fullness - slice * hungerRate(c));
       if (c.hp < 1 && canHeal(c)) c.hp = Math.min(1, c.hp + slice / (3 * HOUR));
       if (c.statuses?.length) Object.assign(c, tickStatuses(c, slice, 2, { home: true }));
@@ -46,8 +47,8 @@ export function catchUp(state, land, ms) {
       // what they eat; others graze, drink sap or sip nectar at the nearest plant they eat;
       // with nothing they eat at home, they scrounge moss or cattail at half the value
       const dt = dietOf(c);
-      if (dt.sun) c.fullness = Math.min(1, c.fullness + slice * sunGain(land?.cells[Math.floor(c.row)]?.[Math.floor(c.col)]));
-      if (c.fullness < HUNGRY_AT && dt.critters.length) {
+      if (dt.sun && !isPupa(c)) c.fullness = Math.min(1, c.fullness + slice * sunGain(land?.cells[Math.floor(c.row)]?.[Math.floor(c.col)]));
+      if (!isPupa(c) && c.fullness < HUNGRY_AT && dt.critters.length) {
         let bk = null, bd = Infinity;
         for (const key of Object.keys(critters)) { if (countOn(critters, key, dt.critters) < 3) continue; const [x, y] = key.split(",").map(Number), d = Math.hypot(x + 0.5 - c.col, y + 0.5 - c.row); if (d < bd) { bd = d; bk = key; } }
         if (bk) {
@@ -58,7 +59,7 @@ export function catchUp(state, land, ms) {
           }
         }
       }
-      if (c.fullness < HUNGRY_AT && !dt.sun) {
+      if (!isPupa(c) && c.fullness < HUNGRY_AT && !dt.sun) {
         const howOf = (p, scrounge) => {
           if (p.dead || p.stage < 2) return null;
           if (dt.sap.includes(p.species)) return p.stage === 3 && p.energy > 0.2 ? "sap" : null;

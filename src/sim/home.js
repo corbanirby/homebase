@@ -1,7 +1,8 @@
 import { COLS, ROWS } from "../config.js";
 import { newId } from "../engine/ids.js";
 import { isPassable } from "../world/tiles.js";
-import { SPECIES, lifeStage } from "../creatures/species.jsx";
+import { SPECIES, lifeStage, aStage, isPupa } from "../creatures/species.jsx";
+import { pupaCellAt, canReachPupa, eatsBugs } from "./pupa.js";
 import { HOUR, HUNGRY_AT, WEAK_AT, habitatFit, hungerRate } from "../creatures/resident.js";
 import { eatPlant, PLANT_SPECIES } from "../plants/plants.js";
 import { addXp, strengthOf } from "../creatures/leveling.js";
@@ -81,11 +82,17 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
     // Growing up
     age += dtMs;
     const st = lifeStage({ age, maxAge: c.maxAge, species: c.species });
+    // A Glimmerwick pupa stays where the glowworm was, buried or in a mud dome; one that
+    // became a pupa somewhere else (carried, caught) lies exposed
+    const pupa = isPupa({ ...c, age });
+    let pupaCell = pupa ? c.pupaCell : undefined;
     if (st.id !== stageId) {
       stageId = st.id;
-      newFloats.push({ id: newId(), col, row, text: `${c.name} is now an ${st.label.toLowerCase()}!`, color: "#fde68a", tick });
+      if (pupa) pupaCell = pupaCellAt(land, c);
+      newFloats.push({ id: newId(), col, row, text: `${c.name} is now ${aStage(st)}!${pupa ? (pupaCell === "dome" ? " It walls itself into a mud dome." : " It digs into the soil.") : ""}`, color: "#fde68a", tick });
       newEvents.push({ type: "grew", id: c.id, stage: st.id, tick });
     }
+    if (pupa && !pupaCell) pupaCell = "exposed";
     // Getting hungry, healing, settling into the patch it's on
     fullness = Math.max(0, fullness - dtMs * hungerRate(c));
     if (SPECIES[c.species]?.appetite && dietOf(c).sun) {
@@ -106,7 +113,7 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
 
     // Hungry: find the nearest plant it eats that it can walk to (looked up again every few seconds)
     // (It walks around the patch you're standing on, and plans again if it gets stuck.)
-    if (cs !== "eat" && fullness < HUNGRY_AT && (cs !== "seek" || stall > 15 || (tick + c.id) % 100 === 0)) {
+    if (!pupa && cs !== "eat" && fullness < HUNGRY_AT && (cs !== "seek" || stall > 15 || (tick + c.id) % 100 === 0)) {
       stall = 0;
       const me = { ...c, col, row, _clock: clock, _diet: dietOf(c) }, avoid = Math.floor(player.col) + "," + Math.floor(player.row);
       // (hunters only scrounge when nearly starving: hunger is what sends them hunting)
@@ -162,6 +169,8 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
         wanderTimer = 40 + Math.random() * 100;
       }
     }
+    // A pupa doesn't move at all
+    if (pupa) { dcol = 0; drow = 0; cs = "wander"; targetId = null; path = null; wanderTimer = 999; }
     // Step, turning back at water, trees and the edge of the homebase
     if (dcol || drow) {
       // A plant's own patch counts as walkable for the one going to eat it (reeds and wet ground)
@@ -173,6 +182,7 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
       col = Math.max(0.5, Math.min(COLS - 0.5, col)); row = Math.max(0.5, Math.min(ROWS - 0.5, row));
     }
     let out = { ...c, col, row, dcol, drow, path, stall, lastCol, lastRow, age, fullness, hp, habitat, wanderTimer, state: cs, targetId, biteTimer, stageId };
+    if (pupa) out.pupaCell = pupaCell; else if (c.pupaCell) delete out.pupaCell;
     // Resting at home, statuses wear off and stamina comes back twice as fast, and poison can't kill
     if (c.statuses?.length) out = tickStatuses(out, dtMs, 2, { home: true });
     if ((c.stamina ?? 1) < 1 || c.fatigued) out = restoreStamina(out, dtMs, 2);
@@ -299,7 +309,8 @@ export function predation(creatures, plants, remains, clock, tick, floats, event
   for (const c0 of creatures) {
     if (c0.isEgg || gone.has(c0.id)) continue;
     const c = cur(c0), d = dietOf(c), eggEater = c.species === "possumbra";
-    if (!d.hunts && !eggEater) continue;
+    // Bug-eaters can dig up (or just pick up) a Glimmerwick pupa they can reach
+    if (!d.hunts && !eggEater && !eatsBugs(c)) continue;
     if (c.fullness >= VERY_HUNGRY || (c.huntRest || 0) > clock) { if (c.stalk) changed.set(c.id, { ...c, stalk: null }); continue; }
     if ((tick + c.id) % 40 !== 0 && !c.stalk) continue;          // looks around now and then
     if (hasOtherFood(c, d)) { if (c.stalk) changed.set(c.id, { ...c, stalk: null }); continue; }
@@ -308,18 +319,28 @@ export function predation(creatures, plants, remains, clock, tick, floats, event
     if (!prey) {
       const me = strength(c);
       const options = creatures.map(cur).filter(o => o.id !== c.id && !gone.has(o.id) && !o.diedOf &&
-        (d.hunts ? !o.isEgg && o.species !== c.species && strength(o) <= me : eggEater && o.isEgg));
+        (canReachPupa(c, o) || (d.hunts ? !o.isEgg && o.species !== c.species && strength(o) <= me : eggEater && o.isEgg)));
       prey = options.sort((a, b) => Math.hypot(a.col - c.col, a.row - c.row) - Math.hypot(b.col - c.col, b.row - c.row))[0];
       if (!prey) continue;
       changed.set(c.id, { ...c, stalk: { id: prey.id, at: clock } });
-      const what = prey.isEgg ? "an egg" : prey.name;
-      const text = `${c.name} is eyeing ${what}…`;
+      const what = prey.isEgg ? "an egg" : isPupa(prey) ? `${prey.name} (a pupa)` : prey.name;
+      const text = `${c.name} is ${isPupa(prey) && (prey.pupaCell === "buried" || prey.pupaCell === "litter") ? "sniffing at the ground over" : "eyeing"} ${what}…`;
       floats.push({ id: newId(), col: c.col, row: c.row - 0.8, text, color: "#fca5a5", tick });
       events.push({ type: "stalk", text, tick });
       continue;
     }
     if (clock - c.stalk.at < EYE_MS) continue;
     // The attack
+    if (isPupa(prey)) {
+      // A pupa can't run or fight back: if the hunter can still reach it, it's eaten
+      if (!canReachPupa(c, prey)) { changed.set(c.id, { ...c, stalk: null }); continue; }
+      gone.add(prey.id);
+      changed.set(c.id, { ...c, stalk: null, fullness: Math.min(1, c.fullness + 0.5), state: "wander", targetId: null });
+      changed.set(prey.id, { ...prey, hp: 0, diedOfPoison: true, diedOf: "hunted", killedBy: c.name });
+      const text = `${c.name} ${prey.pupaCell === "buried" || prey.pupaCell === "litter" ? "dug up and ate" : "ate"} ${prey.name}`;
+      floats.push({ id: newId(), col: prey.col, row: prey.row - 0.6, text, color: "#f87171", tick }); events.push({ type: "hunted", text, tick });
+      continue;
+    }
     if (prey.isEgg) {
       gone.add(prey.id);
       changed.set(c.id, { ...c, stalk: null, fullness: Math.min(1, c.fullness + 0.5), state: "wander", targetId: null });

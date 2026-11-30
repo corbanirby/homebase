@@ -1,7 +1,8 @@
 import { newId } from "../engine/ids.js";
 import { isPassable, isCover } from "../world/tiles.js";
 import { atlanta, areaKey, AREA, WORLD_V } from "../world/atlanta.js";
-import { SPECIES, ATLANTA_SPECIES, lifeStage } from "../creatures/species.jsx";
+import { SPECIES, ATLANTA_SPECIES, lifeStage, aStage, isPupa } from "../creatures/species.jsx";
+import { wildPupaCell } from "./pupa.js";
 import { makeWild, DAY, HOUR, hungerRate } from "../creatures/resident.js";
 import { movePlayer } from "./movement.js";
 import { incubateCarried, hatchEgg } from "../creatures/breeding.js";
@@ -130,13 +131,15 @@ export function ageCarried(c, ms, inBag = false, all = []) {
     return hatchEgg(e, all.filter(o => !o.isEgg).map(o => o.name), [e.motherId, e.fatherId].map(id => all.find(o => o.id === id)?.name));
   }
   // Statuses and stamina run on the same clock: half speed asleep in the bag, normal on the vine
-  if (inBag) { const age = c.age + ms * BAG_AGING; return restoreStamina(tickStatuses({ ...c, age, stageId: lifeStage({ age, maxAge: c.maxAge, species: c.species }).id }, ms, 0.5), ms, 0.5); }
+  // A pupa that's carried is out of its cell: when set down it lies exposed
+  const outOfCell = n => isPupa(n) ? { ...n, pupaCell: "exposed" } : n.pupaCell ? (({ pupaCell, ...r }) => r)(n) : n;
+  if (inBag) { const age = c.age + ms * BAG_AGING; return outOfCell(restoreStamina(tickStatuses({ ...c, age, stageId: lifeStage({ age, maxAge: c.maxAge, species: c.species }).id }, ms, 0.5), ms, 0.5)); }
   const age = c.age + ms, st = lifeStage({ age, maxAge: c.maxAge, species: c.species });
   const rate = hungerRate(c) * VINE_HUNGER, empty = rate > 0 ? c.fullness / rate : Infinity;
   const fullness = Math.max(0, c.fullness - ms * rate);
   const starving = ms > empty ? (c.fullness > 0 ? ms - empty : (c.starving || 0) + ms) : 0;
   const heal = c.hp < 1 && c.hp > 0.05 && canHeal(c); // vine heals fully in ~12 h (not while festering)
-  return restoreStamina(tickStatuses({ ...c, age, stageId: st.id, fullness, starving, hp: heal ? Math.min(1, c.hp + ms / (12 * HOUR)) : c.hp }, ms, 1), ms, 1);
+  return outOfCell(restoreStamina(tickStatuses({ ...c, age, stageId: st.id, fullness, starving, hp: heal ? Math.min(1, c.hp + ms / (12 * HOUR)) : c.hp }, ms, 1), ms, 1));
 }
 
 function randomCoverNear(map, col, row, rad) {
@@ -178,7 +181,7 @@ export function simulateOutside(state, tick, input, dtMs) {
       if (pod && pod.food > 0) { n = { ...n, fullness: Math.min(1, n.fullness + 0.3), hp: n.hp > 0 ? Math.min(1, n.hp + 0.15) : n.hp, starving: 0 }; pods = pods.map(p => p === pod ? { ...p, food: p.food - 1 } : p); }
     }
     if (c.isEgg && !n.isEgg) { floats.push({ id: newId(), col: pc, row: pr - 0.6, text: `An egg hatched in your bag! Meet ${n.name}`, color: "#fde68a", tick }); return n; }
-    if (!c.isEgg && n.stageId !== c.stageId) floats.push({ id: newId(), col: pc, row: pr - 0.6, text: `${c.name} is now an ${lifeStage(n).label.toLowerCase()}!`, color: "#fde68a", tick });
+    if (!c.isEgg && n.stageId !== c.stageId) floats.push({ id: newId(), col: pc, row: pr - 0.6, text: `${c.name} is now ${aStage(lifeStage(n))}!`, color: "#fde68a", tick });
     return n;
   });
 
@@ -197,12 +200,14 @@ export function simulateOutside(state, tick, input, dtMs) {
   if (tick % 60 === 0 && wilds.length < MAX_WILDS && Math.random() < 0.25 + 0.5 * density(world, areaKey(pc, pr))) {
     const a = Math.random() * Math.PI * 2, d = 8 + Math.random() * 5;
     const c = pc + Math.cos(a) * d, r = pr + Math.sin(a) * d;
-    if (isPassable(map, c, r) && !isCover(map, c, r) && distFromDoor(c, r) > 4) { const wd = wildAt(world, c, r); if (wd) wilds = [...wilds, { ...wd, mood: null }]; }
+    if (isPassable(map, c, r) && !isCover(map, c, r) && distFromDoor(c, r) > 4) { const wd = wildAt(world, c, r); if (wd) wilds = [...wilds, { ...wd, mood: null, ...(isPupa(wd) ? { pupaCell: wildPupaCell(atlanta().tiles[Math.floor(r)]?.[Math.floor(c)]), dcol: 0, drow: 0 } : {}) }]; }
   }
   wilds = wilds.map(c => {
     if (c.mood === "stalk") return c; // closing in on your foraging creature (moved in forage.js)
     let { col, row, dcol, drow, wanderTimer, mood } = c;
     const dx = pc - col, dy = pr - row, d = Math.hypot(dx, dy);
+    // A wild pupa lies still in its cell (buried ones you only find by stepping on them)
+    if (c.pupaCell) { if (d < 0.55) events.push({ type: "encounter", wild: c, how: "found" }); return d > 18 ? null : c; }
     const st = lifeStage(c);
     const spd = c.dna.speed * (SPECIES[c.species]?.base?.spd ?? 1) * 0.03 * (st.id === "baby" ? 0.6 : st.id === "adolescent" ? 0.85 : 1);
     // Close enough to notice you: each decides once, by its temper

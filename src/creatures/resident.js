@@ -2,7 +2,7 @@ import { newId } from "../engine/ids.js";
 import { randomDNA } from "./dna.js";
 import { deriveMoves, levelUpMoves, initLearnset, hasLearnset } from "../battle/moves.js";
 import { ensureParts } from "./parts.js";
-import { SPECIES, STAGES, lifeStage, stageEnds } from "./species.jsx";
+import { SPECIES, STAGES, lifeStage, stageEnds, isPupa } from "./species.jsx";
 
 // ─── Creatures that live in your homebase ─────────────────────────────────────
 // Everything here runs on real time: age, hunger and health are in milliseconds
@@ -22,7 +22,8 @@ export function migrateDiet(c) {
   if (c.genome?.metabolism) out.genome = { ...c.genome, metabolism: c.genome.metabolism.map(squeezeMeta) };
   return out;
 }
-export const hungerRate = c => (APPETITE[SPECIES[c.species]?.appetite] ?? 1) * (c.dna?.metabolism ?? 1) / STARVE_MS;
+// A pupa doesn't eat, and doesn't get hungry
+export const hungerRate = c => isPupa(c) ? 0 : (APPETITE[SPECIES[c.species]?.appetite] ?? 1) * (c.dna?.metabolism ?? 1) / STARVE_MS;
 export const HUNGRY_AT = 0.6;         // below this it goes looking for food
 export const WEAK_AT = 0.15;          // below this it's too weak to do much
 export const VINE_MAX = 6;

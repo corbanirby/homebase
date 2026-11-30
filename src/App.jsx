@@ -12,7 +12,7 @@ import { typeBg, typeEdge } from "./creatures/typeTint.js";
 import { makePlayer } from "./creatures/factory.js";
 import { makeResident, pickName, uniqueNames, migrateDiet, raiseToLevel, STARTER_LEVEL, DAY, VINE_MAX, HUNGRY_AT, WEAK_AT, conditionOf, conditionWord, fullnessWord, habitatWord, nextStageIn } from "./creatures/resident.js";
 import { PLANT_SPECIES, fitOf, fitWord, makeSeedling, plantKey, startingPlants, plantEffects, growPlants } from "./plants/plants.js";
-import { speciesOf, lifeStage, CreatureIcon, SPECIES, setBloomTest } from "./creatures/species.jsx";
+import { speciesOf, lifeStage, CreatureIcon, SPECIES, setBloomTest, stageEnds } from "./creatures/species.jsx";
 import { stepBreeding, nestFinder, breedStatus, ensureGenome, breedParams, eggClimate, readyToBloom } from "./creatures/breeding.js";
 import { podName, podFit, fitLabel, bestPod, podsFromPlant, makePod, starterPods, podSeedsToPods, POD_FOOD_MAX } from "./creatures/pods.js";
 import { stepMortality, applyDeaths, stepRemains, inLastDays, fastMs, causeText, countDescendants } from "./creatures/death.js";
@@ -20,6 +20,7 @@ import { simulateHome } from "./sim/home.js";
 import { dietWords, itemFoods, dietOf } from "./creatures/diet.js";
 import { seedCritters, growCritters, critterFit, critterName, CRITTERS, CRITTER_CAP, PER_CRITTER, JAR_MAX, jarCount } from "./sim/critters.js";
 import { HELP_DIST as HELP_DIST_UI, letOut, callBack, stepForages, foragersOf, forageSprites, wildFromFight, fromBattler, addWildRemains, stepWildRemains, canForage } from "./sim/forage.js";
+import { hiddenPupa } from "./sim/pupa.js";
 import { simulateOutside, outsideAct, atSwapSpot, spotAt, makePops, regrowPops, newTrip, ageCarried, takeFromPop, wildPlants, pickWild, wildPlantSpots, areaLevel, disturbArea } from "./sim/outside.js";
 import { atlanta, areaKey, BIOME_NAMES, WORLD_V } from "./world/atlanta.js";
 import { deriveMoves, levelUpMoves, initLearnset, refreshMoves, hasLearnset, moveById, masteryTier, MASTERY, TYPE_COLORS } from "./battle/moves.js";
@@ -101,7 +102,16 @@ const freshWorld=s=>{ if(s.world?.v===WORLD_V) return s;
 const rarerNov25=s=>{ if(!s.world?.pops||s.world.rareV>=1) return s;
   const pops=Object.fromEntries(Object.entries(s.world.pops).map(([k,a])=>[k,{...a,possumbra:(a.possumbra||0)*0.5,duskhowl:(a.duskhowl||0)*0.5}]));
   return {...s,world:{...s.world,pops,rareV:1}}; };
-const withTripFields=s0=>{ const s=seedsToFood(podSeedsToPods(withPods(rarerNov25(freshWorld({...s0,creatures:uniqueNames((s0.creatures||[]).map(c=>migrateDiet(migrateLeveling(ensureMoves(ensureGenome(c))))))}))))); return liftStarters({...s,where:s.where||"home",trip:s.trip||null,world:s.world||makePops(),food:s.food||{bogmoss:2,cattail:1},
+// Nov 30: Glimmerwick's stages moved (glowworm 5 days, pupa 2, adult 5, elder 2). One that
+// would land in an earlier stage than it was in is aged just enough to stay where it was.
+const STAGE_ORDER=["baby","adolescent","adult","elder"];
+const keepStage=c=>{
+  if(c.isEgg||!c.stageId||!SPECIES[c.species]?.stageEnds) return c;
+  const was=STAGE_ORDER.indexOf(c.stageId), now=STAGE_ORDER.indexOf(lifeStage(c).id);
+  if(was<=now||was<1) return c;
+  return {...c,age:Math.ceil(c.maxAge*stageEnds(c)[was-1])+1};
+};
+const withTripFields=s0=>{ const s=seedsToFood(podSeedsToPods(withPods(rarerNov25(freshWorld({...s0,creatures:uniqueNames((s0.creatures||[]).map(c=>keepStage(migrateDiet(migrateLeveling(ensureMoves(ensureGenome(c)))))))}))))); return liftStarters({...s,where:s.where||"home",trip:s.trip||null,world:s.world||makePops(),food:s.food||{bogmoss:2,cattail:1},
   pack:s.pack||[],holding:s.holding??null,remembered:s.remembered||[],remains:s.remains||[]}); };
 // Saves hit by the old catch-up bug can have two creatures sharing an id: the later ones get new ids
 // (the vine, bag and pods keep pointing at the first)
@@ -301,7 +311,7 @@ export default function Homebase(){
   const nearestCreature=()=>{
     const s=stateRef.current; if(!s) return null;
     let best=null, bd=ACT_DIST;
-    for(const c of s.creatures){ if(c.id===s.holding) continue; const d=Math.hypot(c.col-s.player.col,c.row-s.player.row); if(d<bd){bd=d;best=c;} }
+    for(const c of s.creatures){ if(c.id===s.holding||hiddenPupa(c)) continue; const d=Math.hypot(c.col-s.player.col,c.row-s.player.row); if(d<bd){bd=d;best=c;} } // a buried pupa is hidden
     return best;
   };
   // The mother plant is your door to the shared world
@@ -426,7 +436,10 @@ export default function Homebase(){
     const now=Date.now();
     const packed=[...new Set([...(s.pack||[]),...(s.holding!=null?[s.holding]:[])])].filter(id=>s.creatures.some(c=>c.id===id)&&!vine.includes(id)).slice(0,BAG_MAX);
     const trip={...newTrip(now),bag:packed};
-    stateRef.current={...s,where:"out",vine,pack:[],holding:null,trip,world:regrowPops(s.world||makePops(),now,speedRef.current),floats:[]};
+    // A pupa you take along leaves its cell, and a pupa can't dig: from now on it lies exposed
+    const leaving=new Set([...vine,...packed]);
+    const creatures=s.creatures.map(c=>leaving.has(c.id)&&c.pupaCell&&c.pupaCell!=="exposed"?{...c,pupaCell:"exposed"}:c);
+    stateRef.current={...s,creatures,where:"out",vine,pack:[],holding:null,trip,world:regrowPops(s.world||makePops(),now,speedRef.current),floats:[]};
     if(!outGroundRef.current) outGroundRef.current=buildGround(atlanta().tiles);
     addFloat("Atlanta","#c8e6a0",stateRef.current.trip.player);
     setPanel(null); setCardId(null); refreshUi(); saveNow();
@@ -1558,7 +1571,7 @@ export default function Homebase(){
         <BattleScreen key={battle.key}
           playerCreature={party[0]}
           wildCreature={battle.wild}
-          intro={battle.how==="help"?`You jump in to help ${party[0]?.name}!`:battle.how==="charge"?`A wild ${speciesOf(battle.wild).name} charges at you!`:battle.how==="rustle"?`A wild ${speciesOf(battle.wild).name} jumps out of the cover!`:null}
+          intro={battle.how==="help"?`You jump in to help ${party[0]?.name}!`:battle.how==="charge"?`A wild ${speciesOf(battle.wild).name} charges at you!`:battle.how==="rustle"?`A wild ${speciesOf(battle.wild).name} jumps out of the cover!`:battle.how==="found"?`You uncover a wild ${speciesOf(battle.wild).name} pupa!`:null}
           canCatch={vine.length<VINE_MAX||(uiState.bag||[]).length<BAG_MAX}
           pods={(()=>{ const empty=(uiState.pods||[]).filter(p=>p.creatureId==null); return empty.length?[{id:empty[0].id,label:"Pod",count:empty.length,fit:1,fitWord:""}]:[]; })()}
           onPodBroken={breakPod}
