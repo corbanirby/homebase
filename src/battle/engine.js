@@ -1,6 +1,6 @@
 import { deriveMoves, staminaCost, isLight, masteryTier } from "./moves.js";
 import { STATUS, addStatus, tickTurn, level, has, toBattle, maxStamina, FEAR_CHANCE, BLIND_ACC, CONFUSE_CHANCE, PARALYSIS_CHANCE, BURN_DMG, BURN_ATK, BLEED_DMG, STAMINA_TIRING, STAMINA_BACK, statusText } from "./statuses.js";
-import { lifeStage, speciesOf, instarOf, moulting, clawGone, INSTAR_HP } from "../creatures/species.jsx";
+import { lifeStage, speciesOf, instarOf, moulting, clawGone, INSTAR_HP, EXTRA_MOULTS_MAX, EXTRA_HP } from "../creatures/species.jsx";
 
 // ─── Type chart (from the design doc's 13-type table, attacking side) ─────────
 // Each attack type lists what it hits for 2×, ½ and no effect. Matchups don't have
@@ -75,6 +75,8 @@ export function battleStats(c, biome = null) {
   if (sp.moults) {
     const i = instarOf(c);
     if (st === "adult" && i >= 0) out.maxHp = Math.max(6, Math.floor(out.maxHp * INSTAR_HP[i]));
+    const x = Math.min(EXTRA_MOULTS_MAX, c.extraMoults || 0);
+    if (x) out.maxHp = Math.max(6, Math.floor(out.maxHp * (1 + EXTRA_HP * x)));
     if (moulting(c)) out.def = Math.max(1, Math.floor(out.def * 0.4));
     if (clawGone(c)) out.atk = Math.max(1, Math.floor(out.atk * 0.8));
   }
@@ -327,6 +329,19 @@ export function executeBattleMove(atk,def,move,field=null) {
     for (const k of Object.keys(ac.statMods)) if (ac.statMods[k]<0) ac.statMods[k]=0;
     msgs.push(`${ac.label} splits its old skin and steps out fresh!`);
   }
+  // New Shell: it moults on the spot (not while it's still soft from a moult)
+  if (move.special==="newShell") {
+    if (moulting(ac)) msgs.push(`${ac.label} is still soft from moulting.`);
+    else {
+      ac.fx=ac.fx.filter(f=>STATUS[f.id]?.self); ac.status=null;
+      for (const k of Object.keys(ac.statMods)) if (ac.statMods[k]<0) ac.statMods[k]=0;
+      if (clawGone(ac)) { ac.atk=Math.floor(ac.atk/0.8); msgs.push(`${ac.label}'s big claw grows back!`); }
+      ac.clawLost=null; ac.clawLostAt=null;
+      ac.extraMoults=Math.min(EXTRA_MOULTS_MAX,(ac.extraMoults||0)+1); ac.forcedMoultAt=ac.age||0;
+      const s2=battleStats(ac); ac.maxHp=s2.maxHp; ac.battleHp=ac.maxHp; ac.def=s2.def;
+      msgs.push(`${ac.label} cracks out of its old shell, fully healed, but soft!`);
+    }
+  }
   if (move.special==="tailDrop") {
     if (ac.tailDropped) msgs.push(`${ac.label} has no tail left to drop!`);
     else { ac.tailDropped=true; ac.fx.push({id:"decoy",turns:5}); msgs.push(`${ac.label} drops its tail! It wriggles on the ground.`); }
@@ -406,6 +421,7 @@ export function applyEndOfTurn(b) { const r=endOfRound(b); return {b:r.b,msg:r.m
 // Moves it can use right now (a Fatigued creature only manages light ones)
 export function usableMoves(b) {
   let mvs=b.moves||[];
+  if (moulting(b)) { const hard=mvs.filter(m=>m.special!=="newShell"); if (hard.length) mvs=hard; } // can't moult while soft
   if (b.charging) { const m=mvs.find(x=>x.id===b.charging); if (m) return [m]; }
   if (has(b.fx,"mute")) { const loud=mvs.filter(m=>!isElemental(m)); if (loud.length) mvs=loud; }
   if (isBound(b)) { const still=mvs.filter(m=>!(isPhysical(m)&&m.power>0)); if (still.length) mvs=still; }

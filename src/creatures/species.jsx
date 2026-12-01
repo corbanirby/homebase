@@ -78,7 +78,7 @@ export const SPECIES = {
     diet:"Algae and debris on the riverbed", based:"Chattahoochee crayfish", biomes:{ shoal:1, creek:0.8, river:0.3 }, sizeMul:0.7, temper:[0.4,1.0],
     elder:{ atk:1.1, def:1.1, spd:0.8 }, stamina:1.0,
     learnset:[ {lv:1,move:"pinch"}, {lv:5,move:"siltcloud"}, {lv:9,move:"splash"}, {lv:14,move:"clawclamp"},
-      {lv:19,stage:"adolescent",move:"mudfort"}, {lv:24,stage:"adolescent",move:"tailflip"}, {lv:29,stage:"adult",move:"riverbedrake"},
+      {lv:19,stage:"adolescent",move:"mudfort"}, {lv:24,stage:"adolescent",move:"tailflip"}, {lv:26,stage:"adult",move:"newshell"}, {lv:29,stage:"adult",move:"riverbedrake"},
       {lv:34,stage:"adult",move:"crushingclaw"}, {lv:40,stage:"elder",move:"oldpincer"} ] },
   glimmerwick: { no:7, name:"Glimmerwick", growth:"fast", found:{ meadow:1, creek:0.5, forest:0.25 }, rarity:1, catchK:1.25, appetite:"small", critters:["snail"], stageStats:{ baby:{hp:0.49,atk:0.34,def:0.39,ele:0.85,res:0.62,spd:0.66}, adolescent:{hp:0.45,atk:0.20,def:0.95,ele:1.02,res:1.05,spd:0.25}, adult:{hp:0.52,atk:0.45,def:0.52,ele:1.25,res:0.82,spd:1.25}, elder:{hp:0.51,atk:0.45,def:0.51,ele:1.05,res:0.93,spd:1.11} }, base:{hp:0.75,atk:0.7,def:0.75,ele:1.35,res:1.0,spd:1.35}, fastHours:12, path:"sprites/glimmerwick", palette:{ main:{ hue:57, width:18, minSat:0.4, range:45 }, accent:{ hue:0, width:15, minSat:0.5, range:30 } }, types:["Electric","Bug"], lifespanDays:14,
     // Life cycle like a real firefly (decided Nov 30): glowworm 5 days (Electric/Earth, grounded), pupa 2 days
@@ -139,7 +139,11 @@ export function instarOf(c){
 // An elder that lost its claw still moults, just rarely: once, a day after losing it (decided Nov 30)
 export const ELDER_REGROW_MS=24*3600000;
 const elderRegrowAt=c=>c.clawLost!=null&&c.clawLostAt!=null&&instarOf(c)===c.clawLost&&c.clawLost===SPECIES[c.species]?.moults?c.clawLostAt+ELDER_REGROW_MS:null;
+// New Shell (a move, decided Nov 30): it moults on the spot. Each one makes it a little bigger and
+// tougher for good, on top of its natural sizes, up to EXTRA_MOULTS_MAX.
+export const EXTRA_MOULTS_MAX=10, EXTRA_HP=0.03, EXTRA_SCALE=0.02;
 export function moulting(c){
+  if(c?.forcedMoultAt!=null&&(c.age||0)>=c.forcedMoultAt&&(c.age||0)-c.forcedMoultAt<MOULT_MS) return true;
   const i=instarOf(c); if(i<1) return false;
   const sp=SPECIES[c.species], ends=stageEnds(c), age=c.age||0;
   // Each new size, and becoming an elder, starts with a moult
@@ -159,8 +163,8 @@ export function lifeStage(c){
   const i=ends.findIndex(e=>f<e), st=STAGES[i<0?3:i];
   // A moulting species: each adult size is drawn bigger; the elder bigger still
   if(SPECIES[c?.species]?.moults&&(st.id==="adult"||st.id==="elder")){
-    const n=instarOf(c), m=moulting(c), k=c.species+"/"+st.id+"/"+n+"/"+m;
-    return labelled[k]||(labelled[k]={...st,scale:st.id==="elder"?1.08:INSTAR_SCALE[n],label:m?"Moulting":st.label,instar:n,moulting:m});
+    const n=instarOf(c), m=moulting(c), x=Math.min(EXTRA_MOULTS_MAX,c.extraMoults||0), k=c.species+"/"+st.id+"/"+n+"/"+m+"/"+x;
+    return labelled[k]||(labelled[k]={...st,scale:(st.id==="elder"?1.08:INSTAR_SCALE[n])*(1+EXTRA_SCALE*x),label:m?"Moulting":st.label,instar:n,moulting:m});
   }
   // Some species call a stage something else (Glimmerwick: Glowworm, Pupa)
   const lab=SPECIES[c?.species]?.stageLabels?.[st.id];

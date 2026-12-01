@@ -343,6 +343,9 @@ export default function Homebase(){
     if(pl.stage<3) return `${sp.name}: ${stage.toLowerCase()}. ${sp.pod?"Pods ripe":"Grown"} in about ${formatDuration(ms)}. ${spot}.`;
     return `${sp.name}: ${sp.pod?"pods ripe":"grown"}. ${spot}.`;
   };
+  // Anyone on your vine (or in your pack) not at full health, stamina or free of statuses
+  const teamIds=s=>new Set([...(s.vine||[]),...(s.pack||[])]);
+  const teamHurt=s=>{ const ids=teamIds(s); return s.creatures.some(c=>ids.has(c.id)&&!c.isEgg&&((c.hp??1)<0.999||(c.statuses||[]).length||(c.stamina??1)<0.99||c.fatigued)); };
   const actHint=()=>{
     const s=stateRef.current; if(!s) return null;
     if(s.where==="out") return outsideAct(s);
@@ -351,7 +354,8 @@ export default function Homebase(){
     const c=nearestCreature();
     const look=c&&(c.isEgg?{kind:"pet",label:"Look at egg",id:c.id}:{kind:"pet",label:"Pet "+c.name,id:c.id});
     if(c&&!c.isEgg&&Math.hypot(c.col-s.player.col,c.row-s.player.row)<1) return look;
-    if(nearMother()) return {kind:"out",label:"Go out"};
+    // The mother plant heals your team fully (Nov 30); then it's the door out
+    if(nearMother()) return teamHurt(s)?{kind:"heal",label:"Heal at the mother plant"}:{kind:"out",label:"Go out"};
     if(c) return look;
     if(pickable()) return {kind:"pick",label:"Pick pods"};
     // Standing right on a plant you can't harvest (a seed, a sprout, a growing pod plant): look at it
@@ -395,6 +399,12 @@ export default function Homebase(){
       return;
     }
     if(hint?.kind==="out"){ goOut(); return; }
+    if(hint?.kind==="heal"){
+      const s=stateRef.current, ids=teamIds(s); let n=0;
+      const creatures=s.creatures.map(c=>{ if(!ids.has(c.id)||c.isEgg) return c; n++; const {battleHp,fainted,...r}=c; return {...r,hp:1,statuses:[],stamina:1,fatigued:false}; });
+      stateRef.current={...s,creatures}; refreshUi?.();
+      addFloat(`The mother plant heals your team (${n})`,"#86efac"); return;
+    }
     if(hint?.kind==="pick"){
       const pl=pickable(); if(!pl) return;
       const got=podsFromPlant(pl,landRef.current?.cells[Math.floor(pl.row)]?.[Math.floor(pl.col)]);
@@ -526,7 +536,7 @@ export default function Homebase(){
     if(!extra) return c;
     const u=extra.updates?.[c.id];
     if(!u&&extra.cured?.length) c={...c,statuses:(c.statuses||[]).filter(x=>!extra.cured.includes(x.id))};
-    let n=u?{...c,statuses:u.statuses,stamina:u.stamina,fatigued:u.fatigued,hp:u.hp??c.hp,...(u.clawLost!=null?{clawLost:u.clawLost,clawLostAt:u.clawLostAt}:{})}:restoreStamina(tickStatuses(c,(extra.rounds||0)*TURN_MS,1),(extra.rounds||0)*TURN_MS,1);
+    let n=u?{...c,statuses:u.statuses,stamina:u.stamina,fatigued:u.fatigued,hp:u.hp??c.hp,...(u.clawLost!==undefined?{clawLost:u.clawLost,clawLostAt:u.clawLostAt}:{}),...(u.forcedMoultAt!=null?{extraMoults:u.extraMoults,forcedMoultAt:u.forcedMoultAt}:{})}:restoreStamina(tickStatuses(c,(extra.rounds||0)*TURN_MS,1),(extra.rounds||0)*TURN_MS,1);
     const uses=extra.uses?.[c.id];
     if(uses){ const m={...(n.mastery||{})}; for(const[k,v] of Object.entries(uses)) m[k]=(m[k]||0)+v; n={...n,mastery:m}; }
     return n;

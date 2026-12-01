@@ -59,7 +59,7 @@ The decisions made so far, topic by topic. Current progress and what's next are 
 **Pods**
 
 - Pods are **miniature worlds**, grown from plants at your homebase. Baseball-sized on the outside, roomy inside. Creatures feel safe in them, like a dog in a crate.
-- **Your homebase pod is the mother plant.** You carry a living vine grown from it across your chest, and awake pods root into it.
+- **Your homebase pod is the mother plant.** You carry a living vine grown from it across your chest, and awake pods root into it. **It heals your team (Nov 30):** standing at the mother plant, the Act button reads "Heal at the mother plant" whenever anyone on your vine or in your pack is hurt, poisoned, tired or carrying a status; one press restores full health and stamina and clears every status. Otherwise the button is "Go out".
 - **Inside space** depends on the plant and how well it was grown: small, medium, large or huge. Any creature fits any pod, but **size fit and biome fit affect the catch rate.**
 - A pod that catches a creature becomes its own. It **grows with its creature**, so there's nothing to manage.
 - **Pods are reusable.** Only a pod attacked during a catch is destroyed. When a creature dies or is released, its pod returns to a dormant seed and can be given to another creature.
@@ -505,6 +505,7 @@ Armoured, heavy-clawed, slow; stirs up silt, digs mud chimneys, and flips backwa
 | 14 | — | Claw Clamp | Water | Physical | 55 | 95% | 9 | 30% Bleed, 4 turns |
 | 19 | Adolescent | Mud Chimney | Earth | Support | — | — | 8 | Defense up 2 |
 | 24 | Adolescent | Tail Flip | Water | Support | — | — | 8 | Swaps out at once, even if tangled; the next creature comes in free |
+| 26 | Adult | New Shell | Water | Support | — | — | 0 | Moults on the spot (Nov 30): full health, clears statuses and stat drops, regrows a lost claw, and makes it a little bigger for good (+3% HP and +2% size each time, up to 10); then it is soft (Moulting, Defense ×0.4) for 3 hours. Can't be used while still soft. Doesn't change its natural adult sizes. Named so it isn't confused with Scuffinch's Molt. |
 | 29 | Adult | Riverbed Rake | Earth | Physical | 70 | 95% | 12 | 10% Knocked down |
 | 34 | Adult | Crushing Claw | Water | Physical | 85 | 90% | 18 | 25% crit; 30% Bleed, 5 turns |
 | 40 | Elder | Old Pincer | Normal | Physical | 100 | 85% | 22 | 40% Bleed, 6 turns |
