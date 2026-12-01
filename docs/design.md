@@ -614,7 +614,7 @@ A dedicated pass on creature numbers, before or alongside building the remaining
 
 **Part 1, Day and night (decided and built Nov 30; `src/world/sky.js`):**
 - **Real time with Atlanta's real sun and moon.** Out in Atlanta it's Atlanta's sky now; at home it's Atlanta's sky at the same time on your own clock (your 9pm looks like Atlanta's 9pm).
-- **Darkness follows the moon:** a dark blue layer, from about 0.7 on a full moon to 0.86 with no moon (a floor: shapes still show faintly). Dusk and dawn fade in and out between the sun 6° up and 12° down. Battles darken a little too.
+- **Darkness follows the moon:** a dark blue layer, from about 0.5 on a full moon (0.68 a half moon; made brighter Nov 30 since the moon isn't up all night) to 0.86 with no moon (a floor: shapes still show faintly). Dusk and dawn fade in and out between the sun 6° up and 12° down. Battles darken a little too.
 - **Headlamp:** a short warm yellow beam (about 3 tiles) the way you face, plus a little light on yourself.
 - **Glowing creatures give light:** a Glimmerwick's lantern (blinking), an adult Flintback's flames, an elder's red coal, a buried pupa's faint glow.
 - **Eyeshine:** a nocturnal creature (Possumbra, Duskhowl) out in the dark, within about 8 tiles, shows two glowing eyes on the side it faces.
