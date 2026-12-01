@@ -223,7 +223,11 @@ export function drawWorld(ctx, W, H, state, map, ground, tick, overlay = null, l
     if (t === "mother") items.push({ y: r + 0.95, draw: () => drawMother(ctx, c, r, cam, tick) });
     // At night the mother plant lights the homebase: bright close by, fading to dark about 15 tiles out
     if (t === "mother") worldLights.push({ x: c * TS + TS / 2 - cam.x, y: r * TS + TS * 0.2 - cam.y, r: TS * 15, k: 0.85 + Math.sin(tick * 0.03) * 0.04, col: [160, 255, 185], soft: true });
-    else if (t === "door") items.push({ y: r + 0.95, draw: () => drawDoor(ctx, c, r, cam, tick) });
+    else if (t === "door") {
+      items.push({ y: r + 0.95, draw: () => drawDoor(ctx, c, r, cam, tick) });
+      // Your doorway home shines out into the dark, about 3 tiles, fading to dark
+      worldLights.push({ x: c * TS + TS / 2 - cam.x, y: r * TS + TS / 2 - cam.y, r: TS * 3, k: 0.9, col: [170, 255, 190], fade: true });
+    }
     else if (t === "spring") items.push({ y: r + 0.3, draw: () => drawSpring(ctx, c, r, cam, tick) });
     else if (t === "pine") items.push({ y: r + 0.95, draw: () => drawPine(ctx, c, r, cam) });
     else if (t === "edge") items.push({ y: r + 0.95, draw: () => drawHedge(ctx, c, r, cam) });
@@ -301,7 +305,7 @@ function drawNight(ctx, W, H, cam, state, worldLights = []) {
   const pl = state.player, px = pl.col * TS - cam.x, py = pl.row * TS - cam.y;
   // The headlamp: a short beam where you face, and a little light on yourself
   lights.push({ x: px, y: py - 14, r: TS * 1.0, k: 0.75, col: [255, 200, 115] });
-  lights.push({ x: px, y: py - 6, r: TS * 3.1, k: 1, col: [255, 200, 115], cone: FACE_ANGLE[pl.facing] ?? Math.PI / 2 });
+  lights.push({ x: px, y: py - 6, r: TS * 5, k: 1, col: [255, 200, 115], cone: FACE_ANGLE[pl.facing] ?? Math.PI / 2, fade: true }); // about 5 tiles, fading to dark
   lights.push(...worldLights);
   const eyes = [];
   for (const c of state.creatures) {
@@ -315,7 +319,8 @@ function drawNight(ctx, W, H, cam, state, worldLights = []) {
   g.globalCompositeOperation = "destination-out";
   for (const L of lights) {
     const gr = g.createRadialGradient(L.x, L.y, 0, L.x, L.y, L.r);
-    if (L.soft) { gr.addColorStop(0, `rgba(0,0,0,${L.k})`); gr.addColorStop(0.15, `rgba(0,0,0,${L.k * 0.8})`); gr.addColorStop(0.5, `rgba(0,0,0,${L.k * 0.35})`); gr.addColorStop(1, "rgba(0,0,0,0)"); }
+    if (L.fade) { gr.addColorStop(0, `rgba(0,0,0,${L.k})`); gr.addColorStop(0.3, `rgba(0,0,0,${L.k * 0.85})`); gr.addColorStop(0.65, `rgba(0,0,0,${L.k * 0.4})`); gr.addColorStop(1, "rgba(0,0,0,0)"); }
+    else if (L.soft) { gr.addColorStop(0, `rgba(0,0,0,${L.k})`); gr.addColorStop(0.15, `rgba(0,0,0,${L.k * 0.8})`); gr.addColorStop(0.5, `rgba(0,0,0,${L.k * 0.35})`); gr.addColorStop(1, "rgba(0,0,0,0)"); }
     else { gr.addColorStop(0, `rgba(0,0,0,${L.k})`); gr.addColorStop(0.55, `rgba(0,0,0,${L.k * 0.6})`); gr.addColorStop(1, "rgba(0,0,0,0)"); }
     g.fillStyle = gr; g.beginPath();
     if (L.cone != null) { g.moveTo(L.x, L.y); g.arc(L.x, L.y, L.r, L.cone - 0.5, L.cone + 0.5); g.closePath(); }
