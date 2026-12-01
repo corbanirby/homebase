@@ -146,9 +146,9 @@ export function wildAt(world, col, row, sp = null) {
 export function distFromDoor(col, row) { const { door } = atlanta(); return Math.hypot(col - (door.c + 0.5), row - (door.r + 0.5)); }
 // ─── Creatures you release (decided Dec 1) ────────────────────────────────────
 // A released creature lives on where you let it go, as itself (name, level, look), and
-// adds one to its kind's number there. It grows old and dies of old age in time. It
-// remembers you: it doesn't run or hide, it comes over when it sees you, and its name
-// shows over its head. You can catch it again; beat it in battle and it's gone.
+// adds one to its kind's number there. It grows old and dies of old age in time. It acts
+// like any wild creature, but its name shows over its head. You can catch it again; beat
+// it in battle and it's gone.
 export function releaseToWild(world, c, col, row, now = Date.now()) {
   const k = areaKey(col, row);
   const r = { ...c, wild: true, released: true, col, row, homeCol: col, homeRow: row, releasedAt: now, mood: null, state: null, targetId: null, path: null, dcol: 0, drow: 0, wanderTimer: 30, battleHp: null, maxHp: undefined, pupaCell: undefined };
@@ -251,8 +251,8 @@ export function simulateOutside(state, tick, input, dtMs) {
   }
   // Creatures you released, when you come near where they live
   for (const r of world.released || []) {
-    if (wilds.some(x => x.id === r.id)) continue;
-    if (Math.hypot(r.col - pc, r.row - pr) < 13) wilds = [...wilds, { ...r, mood: "friend", greeted: false, dcol: 0, drow: 0 }];
+    if (wilds.some(x => x.id === r.id) || rustles.some(x => x.wild?.id === r.id)) continue; // (or hiding in cover)
+    if (Math.hypot(r.col - pc, r.row - pr) < 13) wilds = [...wilds, { ...r, mood: null, dcol: 0, drow: 0 }];
   }
   const leftBehind = [];
   wilds = wilds.map(c => {
@@ -262,25 +262,6 @@ export function simulateOutside(state, tick, input, dtMs) {
     // A wild pupa lies still in its cell (buried ones you only find by stepping on them)
     if (c.pupaCell) { if (d < 0.55) events.push({ type: "encounter", wild: c, how: "found" }); return d > 18 ? null : c; }
     const st = lifeStage(c);
-    if (c.released) {
-      // It knows you: it comes over once when it sees you, then potters about near home
-      const spd0 = isPupa(c) ? 0 : c.dna.speed * (SPECIES[c.species]?.base?.spd ?? 1) * 0.03 * (st.id === "baby" ? 0.6 : st.id === "adolescent" ? 0.85 : 1);
-      let greeted = c.greeted;
-      if (!greeted && d < 7 && d > 1.2) { dcol = dx / d * spd0 * 1.2; drow = dy / d * spd0 * 1.2; }
-      else {
-        if (!greeted && d <= 1.2) { greeted = true; floats.push({ id: newId(), col, row: row - 0.3, text: "♥", color: "#fda4af", tick }); dcol = 0; drow = 0; wanderTimer = 60; }
-        if (--wanderTimer <= 0) {
-          const hx = (c.homeCol ?? col) - col, hy = (c.homeRow ?? row) - row, hd = Math.hypot(hx, hy);
-          if (hd > 4) { dcol = hx / hd * spd0; drow = hy / hd * spd0; }
-          else if (Math.random() < 0.5) { dcol = 0; drow = 0; } else { const a = Math.random() * Math.PI * 2; dcol = Math.cos(a) * spd0; drow = Math.sin(a) * spd0; }
-          wanderTimer = 40 + Math.random() * 100;
-        }
-      }
-      if (isPassable(map, col + dcol, row)) col += dcol; else { dcol = -dcol; wanderTimer = 0; }
-      if (isPassable(map, col, row + drow)) row += drow; else { drow = -drow; wanderTimer = 0; }
-      if (Math.hypot(pc - col, pr - row) > 18) { leftBehind.push({ id: c.id, col, row }); return null; }
-      return { ...c, col, row, dcol, drow, wanderTimer, greeted };
-    }
     const spd = c.dna.speed * (SPECIES[c.species]?.base?.spd ?? 1) * 0.03 * (st.id === "baby" ? 0.6 : st.id === "adolescent" ? 0.85 : 1);
     // Close enough to notice you: each decides once, by its temper
     if (!mood && d < 4) {
@@ -304,7 +285,7 @@ export function simulateOutside(state, tick, input, dtMs) {
     }
     if (isPassable(map, col + dcol, row)) col += dcol; else { dcol = -dcol; wanderTimer = 0; }
     if (isPassable(map, col, row + drow)) row += drow; else { drow = -drow; wanderTimer = 0; }
-    if (Math.hypot(pc - col, pr - row) > 18) return null; // wandered off
+    if (Math.hypot(pc - col, pr - row) > 18) { if (c.released) leftBehind.push({ id: c.id, col, row }); return null; } // wandered off (one you released stays out there)
     return { ...c, col, row, dcol, drow, wanderTimer, mood };
   }).filter(Boolean);
   // (a released creature you walked away from stays where it was)
