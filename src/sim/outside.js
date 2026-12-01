@@ -252,7 +252,8 @@ export function simulateOutside(state, tick, input, dtMs) {
   // Creatures you released, when you come near where they live
   for (const r of world.released || []) {
     if (wilds.some(x => x.id === r.id) || rustles.some(x => x.wild?.id === r.id)) continue; // (or hiding in cover)
-    if (Math.hypot(r.col - pc, r.row - pr) < 13) wilds = [...wilds, { ...r, mood: null, dcol: 0, drow: 0 }];
+    const rd = Math.hypot(r.col - pc, r.row - pr);
+    if (rd > 8 && rd < 13) wilds = [...wilds, { ...r, mood: null, dcol: 0, drow: 0 }];
   }
   const leftBehind = [];
   wilds = wilds.map(c => {

@@ -630,7 +630,9 @@ export default function Homebase(){
     const tp=s.trip.player;
     // It lives on out here as itself, and joins the local numbers (they only last if the land suits its kind)
     const world=releaseToWild(s.world,c,tp.col,tp.row);
-    stateRef.current={...d.state,world};
+    // It runs off from you rather than turning round to fight
+    const rel=world.released.find(r=>r.id===c.id);
+    stateRef.current={...d.state,world,trip:{...d.state.trip,wilds:[...d.state.trip.wilds.filter(w=>w.id!==c.id),{...rel,col:rel.col+(Math.random()<0.5?-0.7:0.7),row:rel.row+0.3,mood:"flee",dcol:0,drow:0}]}};
     addFloat(`${c.name} heads off into the wild. It'll remember you. Its pod is empty again.`,"#cbd5c0",tp);
     setCardId(null); setConfirmRelease(null); refreshUi(); saveNow();
   };
