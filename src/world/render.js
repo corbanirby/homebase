@@ -252,7 +252,100 @@ export function drawWorld(ctx, W, H, state, map, ground, tick, overlay = null, l
     ctx.fillStyle = v > 0.5 ? "#4ade80" : v > 0.2 ? "#facc15" : "#f87171"; ctx.fillRect(x, y, Math.round(28 * v), 4);
     if (b.mine) { ctx.strokeStyle = "#a7f3d0"; ctx.lineWidth = 1; ctx.strokeRect(x - 1.5, y - 1.5, 31, 7); }
   }
+  if (state.sky && state.sky.dark > 0.02) drawNight(ctx, W, H, cam, state);
   drawFloats(ctx, state.floats, tick, cam);
+}
+
+// ─── Night (decided Nov 30) ───────────────────────────────────────────────────
+// A dark blue layer, as dark as the moon allows, with holes cut where there's light: a short
+// headlamp beam the way you face, a little light around you, and light from creatures (a
+// Glimmerwick's lantern, a Flintback's fire; much more from one following you with its
+// light-the-way move). Nocturnal creatures out in the dark show eyeshine.
+const NOCTURNAL = new Set(["possumbra", "duskhowl"]);
+const drawnAt = new Map(); // where each creature was drawn this frame (for eyeshine)
+const FACE_ANGLE = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 };
+let nightCv = null;
+function creatureLight(c, follow, tick) {
+  const sp = c.species, st = lifeStage(c).id, lead = follow && follow.id === c.id && follow.light;
+  if (sp === "glimmerwick") {
+    const lv = glowLevel(c, st);
+    if (hiddenPupa(c)) return { r: 0.7, k: 0.35 + 0.3 * lv, col: [200, 255, 110] };
+    if (lead) return { r: 4 * (0.75 + 0.25 * lv), k: 0.95, col: [200, 255, 100] };
+    return { r: 1.3 * lv + 0.4, k: 0.5 + 0.5 * lv, col: [200, 255, 100] };
+  }
+  if (sp === "flintback") {
+    const fl = 0.9 + 0.1 * Math.sin(tick * 0.37 + c.id) * Math.sin(tick * 0.13);
+    const by = { baby: [1.4, [255, 140, 45]], adolescent: [2.2, [255, 125, 35]], adult: [3.6, [255, 110, 25]], elder: [1.8, [230, 70, 35]] }[st] || [1.4, [255, 150, 55]];
+    if (lead) return { r: by[0] * fl, k: 0.95, col: by[1] };
+    if (st === "adult") return { r: 1.3 * fl, k: 0.7, col: by[1] };           // on fire anyway
+    if (st === "elder") return { r: 0.7, k: 0.45, col: by[1] };               // a red coal
+  }
+  return null;
+}
+function drawNight(ctx, W, H, cam, state) {
+  const sk = state.sky, a = sk.dark, tick = state.tick || 0;
+  if (!nightCv) nightCv = document.createElement("canvas");
+  if (nightCv.width !== Math.ceil(W) || nightCv.height !== Math.ceil(H)) { nightCv.width = Math.ceil(W); nightCv.height = Math.ceil(H); }
+  const g = nightCv.getContext("2d");
+  g.globalCompositeOperation = "source-over"; g.clearRect(0, 0, W, H);
+  g.fillStyle = `rgba(8,14,34,${a})`; g.fillRect(0, 0, W, H); // a dark blue layer
+  const lights = [];
+  const pl = state.player, px = pl.col * TS - cam.x, py = pl.row * TS - cam.y;
+  // The headlamp: a short beam where you face, and a little light on yourself
+  lights.push({ x: px, y: py - 14, r: TS * 1.0, k: 0.75, col: [255, 200, 115] });
+  lights.push({ x: px, y: py - 6, r: TS * 3.1, k: 1, col: [255, 200, 115], cone: FACE_ANGLE[pl.facing] ?? Math.PI / 2 });
+  const eyes = [];
+  for (const c of state.creatures) {
+    if (c.isEgg) continue;
+    const x = c.col * TS - cam.x, y = c.row * TS - cam.y;
+    if (x < -TS * 6 || x > W + TS * 6 || y < -TS * 6 || y > H + TS * 6) continue;
+    const L = creatureLight(c, state.follow, tick);
+    if (L) lights.push({ x, y: y - TS * 0.6, r: TS * L.r, k: L.k, col: L.col });
+    if (NOCTURNAL.has(c.species) && c.wild !== false && Math.hypot(c.col - pl.col, c.row - pl.row) < 8) eyes.push(c);
+  }
+  g.globalCompositeOperation = "destination-out";
+  for (const L of lights) {
+    const gr = g.createRadialGradient(L.x, L.y, 0, L.x, L.y, L.r);
+    gr.addColorStop(0, `rgba(0,0,0,${L.k})`); gr.addColorStop(0.55, `rgba(0,0,0,${L.k * 0.6})`); gr.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = gr; g.beginPath();
+    if (L.cone != null) { g.moveTo(L.x, L.y); g.arc(L.x, L.y, L.r, L.cone - 0.5, L.cone + 0.5); g.closePath(); }
+    else g.arc(L.x, L.y, L.r, 0, Math.PI * 2);
+    g.fill();
+  }
+  ctx.drawImage(nightCv, 0, 0, W, H);
+  // Light has a colour: the headlamp warm yellow, a Glimmerwick green-yellow, fire orange
+  ctx.save(); ctx.globalCompositeOperation = "overlay";
+  for (const L of lights) {
+    const [r, gg, b] = L.col, gr = ctx.createRadialGradient(L.x, L.y, 0, L.x, L.y, L.r);
+    gr.addColorStop(0, `rgba(${r},${gg},${b},${0.55 * L.k * a})`); gr.addColorStop(1, `rgba(${r},${gg},${b},0)`);
+    ctx.fillStyle = gr; ctx.beginPath();
+    if (L.cone != null) { ctx.moveTo(L.x, L.y); ctx.arc(L.x, L.y, L.r, L.cone - 0.5, L.cone + 0.5); ctx.closePath(); }
+    else ctx.arc(L.x, L.y, L.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // …and a soft wash of the light's own colour, so fire reads orange and a Glimmerwick green
+  ctx.globalCompositeOperation = "screen";
+  for (const L of lights) {
+    if (L.cone != null) continue;
+    const [r, gg, b] = L.col, gr = ctx.createRadialGradient(L.x, L.y, 0, L.x, L.y, L.r * 0.8);
+    gr.addColorStop(0, `rgba(${r},${gg},${b},${0.22 * L.k * a})`); gr.addColorStop(1, `rgba(${r},${gg},${b},0)`);
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(L.x, L.y, L.r * 0.8, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+  // Eyeshine: a nocturnal creature in the dark shows two glowing eyes
+  if (a > 0.35) for (const c of eyes) {
+    const at = drawnAt.get(c.id); if (!at) continue;
+    const x = at.x, y = at.top + at.h * 0.5;
+    let litHere = 0;
+    for (const L of lights) { const d = Math.hypot(x - L.x, y - L.y); if (d < L.r * 0.6) litHere = 1; }
+    if (litHere) continue;
+    // Its eyes, toward the side it faces (a head-on one shows both)
+    const f = facingOf(c), side = /west/.test(f) ? -1 : /east/.test(f) ? 1 : 0, back = /north/.test(f) && !side;
+    if (back) continue;
+    const hx = x + side * at.h * 0.3, hy = at.top + at.h * (side ? 0.5 : 0.42), gap = Math.max(2, at.h * 0.06);
+    ctx.fillStyle = "rgba(255,236,150,0.95)";
+    for (const dx of side ? [0, side * gap] : [-gap, gap]) ctx.fillRect(Math.round(hx + dx - 1), Math.round(hy - 1), 2, 2);
+  }
 }
 
 function drawTree(ctx, c, r, cam) {
@@ -441,6 +534,7 @@ function drawCreature(ctx, c, tick, cam, focused) {
   const weak = (c.fullness ?? 1) < 0.15;
   const bob = moving ? Math.round(Math.abs(Math.sin(tick * 0.25 + c.id)) * 1.5) : c.state === "eat" ? Math.round(Math.abs(Math.sin(tick * 0.12)) * 2) : 0;
   const top = footY - h + bob * (c.state === "eat" ? 1 : -1);
+  drawnAt.set(c.id, { x, top, h });
   if (img) {
     if (weak) ctx.globalAlpha = 0.75;
     if (sp.glow) drawGlowing(ctx, img, glowLevel(c, st.id), Math.round(x - h / 2), Math.round(top), Math.round(h), Math.round(h));

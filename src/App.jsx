@@ -21,6 +21,7 @@ import { dietWords, itemFoods, dietOf } from "./creatures/diet.js";
 import { seedCritters, growCritters, critterFit, critterName, CRITTERS, CRITTER_CAP, PER_CRITTER, JAR_MAX, jarCount } from "./sim/critters.js";
 import { HELP_DIST as HELP_DIST_UI, letOut, callBack, stepForages, foragersOf, forageSprites, wildFromFight, fromBattler, addWildRemains, stepWildRemains, canForage } from "./sim/forage.js";
 import { hiddenPupa } from "./sim/pupa.js";
+import { sky } from "./world/sky.js";
 import { simulateOutside, outsideAct, atSwapSpot, spotAt, makePops, regrowPops, newTrip, ageCarried, takeFromPop, wildPlants, pickWild, wildPlantSpots, areaLevel, disturbArea } from "./sim/outside.js";
 import { atlanta, areaKey, BIOME_NAMES, WORLD_V } from "./world/atlanta.js";
 import { deriveMoves, levelUpMoves, initLearnset, refreshMoves, hasLearnset, moveById, masteryTier, MASTERY, TYPE_COLORS } from "./battle/moves.js";
@@ -510,9 +511,23 @@ export default function Homebase(){
     const s=stateRef.current; if(!s) return;
     const r=letOut(s,id,tickRef.current);
     if(r.why){ addFloat(r.why,"#facc15",s.trip?.player); return; }
-    stateRef.current=r.state; setCardId(null); setPanel(null); refreshUi(); saveNow();
+    const t=r.state.trip; stateRef.current=t?.follow?.id===id?{...r.state,trip:{...t,follow:null}}:r.state;
+    setCardId(null); setPanel(null); refreshUi(); saveNow();
   };
-  fnRef.current={goOut:()=>goOut(),letOutToForage,helpFight,doAct:()=>doAct(),refreshUi,startBattle,openCard:id=>setCardId(id)};
+  // Follow me (Nov 30): out in Atlanta, a creature on your vine comes out of its pod and walks beside you.
+  // With a light-the-way field move (Glimmerwick's Flash Pattern, Flintback's Flint Strike) it lights the dark.
+  // It still counts as on your vine (it fights with you). One at a time.
+  const FIELD_LIGHT={glimmerwick:"flashpattern",flintback:"flintstrike"};
+  const knowsMove=(c,id)=>(c.learned||[]).includes(id)||(c.moves||[]).some(m=>m.id===id);
+  const lightMoveOf=c=>{ const id=FIELD_LIGHT[c?.species]; return id&&knowsMove(c,id)?id:null; };
+  const followMe=(id,light)=>{
+    const s=stateRef.current; if(!s?.trip) return;
+    const p=s.trip.player;
+    stateRef.current={...s,trip:{...s.trip,follow:{id,light:!!light},followPos:{col:p.col-0.6,row:p.row+0.4,dcol:0,drow:1}}};
+    setCardId(null); refreshUi(); saveNow();
+  };
+  const stopFollow=()=>{ const s=stateRef.current; if(!s?.trip) return; stateRef.current={...s,trip:{...s.trip,follow:null}}; refreshUi(); saveNow(); };
+  fnRef.current={goOut:()=>goOut(),letOutToForage,followMe,stopFollow,helpFight,doAct:()=>doAct(),refreshUi,startBattle,openCard:id=>setCardId(id)};
   const callBackForager=id=>{ const s=stateRef.current; if(!s?.trip) return; stateRef.current=callBack(s,id); refreshUi(); };
   const swapToFront=idx=>{
     const p=[...partyRef.current]; const t=p[0]; p[0]=p[idx]; p[idx]=t;
@@ -881,7 +896,18 @@ export default function Homebase(){
         if(!outGroundRef.current) outGroundRef.current=buildGround(atlanta().tiles);
         ctx.setTransform(dpr*z,0,0,dpr*z,0,0);
         const fsp=forageSprites(sO);
-        drawWorld(ctx,dims.W/z,dims.H/z,{player:sO.trip.player,creatures:[...sO.trip.wilds,...fsp.creatures],bars:fsp.bars,remains:sO.world?.remains||[],clock:sO.clock||0,plants:wildPlants(sO.world),floats:sO.floats||[],rustles:sO.trip.rustles,surfaced:sO.trip.surfaced},atlanta().tiles,outGroundRef.current,tickRef.current,null,null,null,focusRef.current);
+        // The one following you walks a step behind, off to the side
+        const fol=sO.trip.follow, fc=fol&&sO.creatures.find(c=>c.id===fol.id), extra=[];
+        if(fc&&(sO.vine||[]).includes(fc.id)){
+          const p=sO.trip.player, [fx,fy]={up:[0,1],down:[0,-1],left:[1,0],right:[-1,0]}[p.facing]||[0,-1];
+          const fp=sO.trip.followPos||{col:p.col,row:p.row}, tx=p.col+fx*0.9+(fy?0.55:0), ty=p.row+fy*0.9+(fx?0.35:0);
+          const dx=tx-fp.col, dy=ty-fp.row, d=Math.hypot(dx,dy), st=Math.min(d,Math.max(0.035,d*0.08));
+          const np=d>0.05?{col:fp.col+dx/d*st,row:fp.row+dy/d*st,dcol:dx/d,drow:dy/d}:{...fp};
+          if(d>6) Object.assign(np,{col:tx,row:ty});
+          sO.trip.followPos=np;
+          extra.push({...fc,col:np.col,row:np.row,dcol:np.dcol,drow:np.drow,state:d>0.05?"walk":"wander"});
+        }
+        drawWorld(ctx,dims.W/z,dims.H/z,{sky:sky("out"),tick:tickRef.current,follow:fol,player:sO.trip.player,creatures:[...sO.trip.wilds,...fsp.creatures,...extra],bars:fsp.bars,remains:sO.world?.remains||[],clock:sO.clock||0,plants:wildPlants(sO.world),floats:sO.floats||[],rustles:sO.trip.rustles,surfaced:sO.trip.surfaced},atlanta().tiles,outGroundRef.current,tickRef.current,null,null,null,focusRef.current);
         return;
       }
       if(landDirtyRef.current&&ts-lastGroundRef.current>400){
@@ -891,7 +917,7 @@ export default function Homebase(){
       }
       const z=zoomRef.current;
       ctx.setTransform(dpr*z,0,0,dpr*z,0,0);
-      drawWorld(ctx,dims.W/z,dims.H/z,stateRef.current,mapRef.current,groundRef.current,tickRef.current,overlayRef.current,landRef.current,showSeedsRef.current?targetTile():null,focusRef.current);
+      drawWorld(ctx,dims.W/z,dims.H/z,{...stateRef.current,sky:sky("home"),tick:tickRef.current},mapRef.current,groundRef.current,tickRef.current,overlayRef.current,landRef.current,showSeedsRef.current?targetTile():null,focusRef.current);
     };
     animRef.current=requestAnimationFrame(loop);
     return()=>cancelAnimationFrame(animRef.current);
@@ -1553,9 +1579,17 @@ export default function Homebase(){
                     style={{...btnBase,touchAction:"manipulation",height:40,fontSize:13,opacity:out.fight||out.phase==="return"?0.45:1}}>
                     {out.fight?"⚠ In a fight! Go help it":out.phase==="return"?"Coming back to you…":"🐾 Out foraging · call it back"}</button>;
                   const why=sNow?canForage(sNow,c):"";
-                  return <button onClick={()=>letOutToForage(c.id)} disabled={!!why}
+                  const fol=sNow?.trip?.follow, following=fol?.id===c.id, lm=lightMoveOf(c);
+                  return <>
+                  {following?<button onClick={stopFollow} style={{...btnBase,touchAction:"manipulation",height:40,fontSize:13,border:"1.5px solid rgba(253,230,138,0.45)",color:"#fde68a"}}>
+                    {fol.light?"✨ Lighting the way":"👣 Following you"} · back in its pod</button>
+                  :<div style={{display:"flex",gap:6}}>
+                    <button onClick={()=>followMe(c.id,false)} style={{...btnBase,touchAction:"manipulation",flex:1,height:40,fontSize:13}}>👣 Follow me</button>
+                    {lm&&<button onClick={()=>followMe(c.id,true)} style={{...btnBase,touchAction:"manipulation",flex:1.4,height:40,fontSize:13,border:"1.5px solid rgba(253,230,138,0.45)",color:"#fde68a"}}>✨ Light the way ({moveById(lm).name})</button>}
+                  </div>}
+                  <button onClick={()=>letOutToForage(c.id)} disabled={!!why}
                     style={{...btnBase,touchAction:"manipulation",height:40,fontSize:13,opacity:why?0.45:1,border:"1.5px solid rgba(167,243,208,0.45)",color:"#a7f3d0"}}>
-                    🐾 {why?`Let out to forage · ${why.toLowerCase()}`:"Let out to forage"}</button>; })()}
+                    🐾 {why?`Let out to forage · ${why.toLowerCase()}`:"Let out to forage"}</button></>; })()}
                 {uiState.where==="out"?(()=>{ const inBag=(uiState.bag||[]).includes(c.id);
                   const blocked=!uiState.atSwap||(inBag?vine.length>=VINE_MAX:((uiState.bag||[]).length>=BAG_MAX||vine.length<=1));
                   return <button onClick={()=>moveBetween(c.id)} disabled={blocked}

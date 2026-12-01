@@ -610,6 +610,18 @@ A dedicated pass on creature numbers, before or alongside building the remaining
 
 ## Behavior stage (planned; merges with Diets and food web)
 
+**Behavior stage plan (Nov 30), in small parts:** 1 Day and night · 2 Daily rhythms (who is active when; nocturnal species and night-only encounters) · 3 Resting and shelter · 4 Flyers at home · 5 Flyers in the wild (flushing) · 6 Reacting to you (approach, freeze, flee, hide, charge; real escapes: playing dead, push-ups and tail drop, startle leap, tail flip, stalking) · 7 Signature habits at home (digging, mud chimneys, push-ups, song, drone) · 8 Family and groups · 9 Signs in the world (tracks, rustling, ripples, song, eyeshine, glow). Then diet shaping stats.
+
+**Part 1, Day and night (decided and built Nov 30; `src/world/sky.js`):**
+- **Real time with Atlanta's real sun and moon.** Out in Atlanta it's Atlanta's sky now; at home it's Atlanta's sky at the same time on your own clock (your 9pm looks like Atlanta's 9pm).
+- **Darkness follows the moon:** a dark blue layer, from about 0.7 on a full moon to 0.86 with no moon (a floor: shapes still show faintly). Dusk and dawn fade in and out between the sun 6° up and 12° down. Battles darken a little too.
+- **Headlamp:** a short warm yellow beam (about 3 tiles) the way you face, plus a little light on yourself.
+- **Glowing creatures give light:** a Glimmerwick's lantern (blinking), an adult Flintback's flames, an elder's red coal, a buried pupa's faint glow.
+- **Eyeshine:** a nocturnal creature (Possumbra, Duskhowl) out in the dark, within about 8 tiles, shows two glowing eyes on the side it faces.
+- **Follow me:** out in Atlanta, a creature's card has **Follow me**: it comes out of its pod and walks a step behind you, off to the side. It still counts as on your vine (it fights with you); one at a time; tap again to send it back in its pod. Letting it out to forage ends it.
+- **Field moves:** moves a creature can use outside battle whether or not they're among its 4. For now: **Light the way**, with Glimmerwick's **Flash Pattern** (a big yellow-green light, blinking) or Flintback's **Flint Strike** (warm firelight that grows with it: small sparks as a baby, bigger as an adolescent, a big blaze as an adult, a dim red coal as an elder).
+- Testing: `?sky=22:30` sets Atlanta's clock time, `?moon=0..1` the moonlight.
+
 How each species moves, rests, forages, hides and reacts to you, built after the Stats pass. Includes real diets, whole-plant eating and predation (from the Diets and food web plans), plus:
 
 - **Flying and perching (decided November 18):** flyers move between trees and perches instead of walking. Perched, they're drawn up in the tree; flying, they cast a shadow on the ground below. Water and thickets don't block them.

@@ -1,5 +1,6 @@
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { addXp, xpForWin, xpToNext, withBonus } from "../creatures/leveling.js";
+import { sky } from "../world/sky.js";
 import { BattleBackdrop } from "./backdrops.jsx";
 import { lifeStage, speciesOf, creatureSprite, useSpritesLoaded, CreatureIcon, glowLevel, drawGlowing } from "../creatures/species.jsx";
 import { typeBg, typeEdge } from "../creatures/typeTint.js";
@@ -439,6 +440,8 @@ export function BattleScreen({playerCreature,wildCreature,onEnd,onCapture,battle
       {/* Battle field */}
       <div style={{flex:1,display:"flex",flexDirection:"column",justifyContent:"space-around",padding:"8px 16px",position:"relative",isolation:"isolate"}}>
         <BattleBackdrop biome={biome}/>
+        {/* Night: the field darkens with the real sky (the creatures stay easy to see) */}
+        {(()=>{ const d=sky("out").dark; return d>0.02?<div style={{position:"absolute",inset:0,zIndex:-1,pointerEvents:"none",background:`rgba(8,14,34,${(d*0.75).toFixed(3)})`}}/>:null; })()}
         <div style={{display:"flex",justifyContent:"flex-end",alignItems:"flex-end",gap:12}}>
           <div style={{display:"flex",flexDirection:"column",gap:4}}>
             <StatusBadges b={enemy}/>
