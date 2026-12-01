@@ -505,7 +505,7 @@ Armoured, heavy-clawed, slow; stirs up silt, digs mud chimneys, and flips backwa
 | 14 | — | Claw Clamp | Water | Physical | 55 | 95% | 9 | 30% Bleed, 4 turns |
 | 19 | Adolescent | Mud Chimney | Earth | Support | — | — | 8 | Defense up 2 |
 | 24 | Adolescent | Tail Flip | Water | Support | — | — | 8 | Swaps out at once, even if tangled; the next creature comes in free |
-| 26 | Adult | New Shell | Water | Support | — | — | 0 | Moults on the spot (Nov 30): full health, clears statuses and stat drops, regrows a lost claw, and makes it a little bigger for good (+3% HP and +2% size each time, up to 10); then it is soft (Moulting, Defense ×0.4) for 3 hours. Can't be used while still soft. Doesn't change its natural adult sizes. Named so it isn't confused with Scuffinch's Molt. |
+| 26 | Adult | New Shell | Water | Support | — | — | 0 | Moults on the spot (Nov 30): full health, clears statuses and stat drops, regrows a lost claw, and makes it a little bigger for good (+1% HP and +1% size each time, no limit); then it is soft (Moulting, Defense ×0.4) for 3 hours. Can't be used while still soft. Doesn't change its natural adult sizes. Named so it isn't confused with Scuffinch's Molt. |
 | 29 | Adult | Riverbed Rake | Earth | Physical | 70 | 95% | 12 | 10% Knocked down |
 | 34 | Adult | Crushing Claw | Water | Physical | 85 | 90% | 18 | 25% crit; 30% Bleed, 5 turns |
 | 40 | Elder | Old Pincer | Normal | Physical | 100 | 85% | 22 | 40% Bleed, 6 turns |

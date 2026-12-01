@@ -139,9 +139,9 @@ export function instarOf(c){
 // An elder that lost its claw still moults, just rarely: once, a day after losing it (decided Nov 30)
 export const ELDER_REGROW_MS=24*3600000;
 const elderRegrowAt=c=>c.clawLost!=null&&c.clawLostAt!=null&&instarOf(c)===c.clawLost&&c.clawLost===SPECIES[c.species]?.moults?c.clawLostAt+ELDER_REGROW_MS:null;
-// New Shell (a move, decided Nov 30): it moults on the spot. Each one makes it a little bigger and
-// tougher for good, on top of its natural sizes, up to EXTRA_MOULTS_MAX.
-export const EXTRA_MOULTS_MAX=10, EXTRA_HP=0.03, EXTRA_SCALE=0.02;
+// New Shell (a move, decided Nov 30): it moults on the spot. Each one makes it 1% bigger and gives
+// 1% more HP for good, on top of its natural sizes, with no limit.
+export const EXTRA_MOULTS_MAX=Infinity, EXTRA_HP=0.01, EXTRA_SCALE=0.01;
 export function moulting(c){
   if(c?.forcedMoultAt!=null&&(c.age||0)>=c.forcedMoultAt&&(c.age||0)-c.forcedMoultAt<MOULT_MS) return true;
   const i=instarOf(c); if(i<1) return false;

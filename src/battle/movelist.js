@@ -141,7 +141,7 @@ export function moveEffectText(m) {
   if (m.field) parts.push(`overgrows the field (${m.field.turns} turns)`);
   if (m.bonusVs) parts.unshift(`×1.5 power if the foe has ${SNAME[m.bonusVs] || m.bonusVs}`);
   if (m.special === "molt") parts.push("clears all its statuses and stat drops");
-  if (m.special === "newShell") parts.push("moults on the spot: full health, no statuses or stat drops, claw regrown, a little bigger for good; then soft (Defense way down) for 3 hours");
+  if (m.special === "newShell") parts.push("moults on the spot: full health, no statuses or stat drops, claw regrown, 1% more HP and 1% bigger for good each time; then soft (Defense way down) for 3 hours");
   if (m.special === "tailDrop") parts.push("once a battle: the dropped tail takes the next hit, and it can flee even if tangled");
   if (m.special === "tailFlip") parts.push("swaps out at once, even if tangled; the next one comes in free");
   if (m.special === "playDead") parts.push("the foe's next attack misses; stamina back; foe's Attack down; a wild foe may wander off");
