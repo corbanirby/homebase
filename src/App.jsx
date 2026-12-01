@@ -22,7 +22,7 @@ import { seedCritters, growCritters, critterFit, critterName, CRITTERS, CRITTER_
 import { HELP_DIST as HELP_DIST_UI, letOut, callBack, stepForages, foragersOf, forageSprites, wildFromFight, fromBattler, addWildRemains, stepWildRemains, canForage } from "./sim/forage.js";
 import { hiddenPupa } from "./sim/pupa.js";
 import { sky } from "./world/sky.js";
-import { simulateOutside, outsideAct, atSwapSpot, spotAt, makePops, regrowPops, newTrip, ageCarried, takeFromPop, wildPlants, pickWild, wildPlantSpots, areaLevel, disturbArea } from "./sim/outside.js";
+import { simulateOutside, outsideAct, atSwapSpot, spotAt, makePops, regrowPops, newTrip, ageCarried, takeFromPop, releaseToWild, dropReleased, wildPlants, pickWild, wildPlantSpots, areaLevel, disturbArea } from "./sim/outside.js";
 import { atlanta, areaKey, BIOME_NAMES, WORLD_V } from "./world/atlanta.js";
 import { deriveMoves, levelUpMoves, initLearnset, refreshMoves, hasLearnset, moveById, masteryTier, MASTERY, TYPE_COLORS } from "./battle/moves.js";
 import { moveEffectText } from "./battle/movelist.js";
@@ -112,6 +112,8 @@ const keepStage=c=>{
   if(was<=now||was<1) return c;
   return {...c,age:Math.ceil(c.maxAge*stageEnds(c)[was-1])+1};
 };
+// A creature you released has died out in the wild: its family record says so
+const releasedGone=(remembered,gone)=>(remembered||[]).map(r=>{ const g=gone.find(x=>x.id===r.id); return g?{...r,dead:true,released:false,cause:g.cause}:r; });
 const withTripFields=s0=>{ const s=seedsToFood(podSeedsToPods(withPods(rarerNov25(freshWorld({...s0,creatures:uniqueNames((s0.creatures||[]).map(c=>keepStage(migrateDiet(migrateLeveling(ensureMoves(ensureGenome(c)))))))}))))); return liftStarters({...s,where:s.where||"home",trip:s.trip||null,world:s.world||makePops(),food:s.food||{bogmoss:2,cattail:1},
   pack:s.pack||[],holding:s.holding??null,remembered:s.remembered||[],remains:s.remains||[]}); };
 // Saves hit by the old catch-up bug can have two creatures sharing an id: the later ones get new ids
@@ -450,7 +452,9 @@ export default function Homebase(){
     // A pupa you take along leaves its cell, and a pupa can't dig: from now on it lies exposed
     const leaving=new Set([...vine,...packed]);
     const creatures=s.creatures.map(c=>leaving.has(c.id)&&c.pupaCell&&c.pupaCell!=="exposed"?{...c,pupaCell:"exposed"}:c);
-    stateRef.current={...s,creatures,where:"out",vine,pack:[],holding:null,trip,world:regrowPops(s.world||makePops(),now,speedRef.current),floats:[]};
+    // (creatures you released may have died of old age while you were away)
+    const world0=regrowPops(s.world||makePops(),now,speedRef.current), gone=world0.releasedGone||[];
+    stateRef.current={...s,creatures,where:"out",vine,pack:[],holding:null,trip,world:{...world0,releasedGone:[]},remembered:gone.length?releasedGone(s.remembered,gone):s.remembered,floats:[]};
     if(!outGroundRef.current) outGroundRef.current=buildGround(atlanta().tiles);
     addFloat("Atlanta","#c8e6a0",stateRef.current.trip.player);
     setPanel(null); setCardId(null); refreshUi(); saveNow();
@@ -576,7 +580,7 @@ export default function Homebase(){
       goHome(true); return;
     }
     // A wild creature that faints in battle dies: one fewer of its kind in this area
-    if(wild&&result==="win"){ stateRef.current={...s,world:addWildRemains(disturbArea(takeFromPop(s.world,wild.col,wild.row,wild.species),wild.col,wild.row),wild,wild.col,wild.row,s.clock||0)}; addFloat(`The wild ${speciesOf(wild).name} fainted and didn't survive`,"#cbd5c0",s.trip.player); }
+    if(wild&&result==="win"){ stateRef.current={...s,world:addWildRemains(disturbArea(dropReleased(takeFromPop(s.world,wild.col,wild.row,wild.species),wild.id),wild.col,wild.row),wild,wild.col,wild.row,s.clock||0),remembered:wild.released?releasedGone(s.remembered,[{id:wild.id,cause:"battle"}]):s.remembered}; addFloat(wild.released?`${wild.name} fainted and didn't survive`:`The wild ${speciesOf(wild).name} fainted and didn't survive`,"#cbd5c0",s.trip.player); }
     else if(wild) addFloat("You got away","#cbd5c0",s.trip.player);
     refreshUi(); saveNow();
   };
@@ -587,8 +591,10 @@ export default function Homebase(){
     const leadHp=mine?.battleHp!=null&&mine?.maxHp?Math.min(1,Math.max(0.05,mine.battleHp/mine.maxHp)):p[0]?.hp??1;
     settleParty(p.map((c0,i)=>{ const c=applyBattleResults(c0,extra); return {...c,hp:i===0?leadHp:Math.max(0.05,Math.min(partyHp(c),c.hp??1))}; }));
     const s=stateRef.current;
-    const name=pickName(s.creatures.map(c=>c.name),[],caught.dna);
-    const pet={...caught,wild:false,name,mood:null,state:"wander",targetId:null,path:null,dcol:0,drow:0,battleHp:null,maxHp:undefined,
+    // One you released before comes back as itself
+    const back=!!caught.released;
+    const name=back?caught.name:pickName(s.creatures.map(c=>c.name),[],caught.dna);
+    const pet={...caught,wild:false,released:undefined,homeCol:undefined,homeRow:undefined,releasedAt:undefined,greeted:undefined,name,mood:null,state:"wander",targetId:null,path:null,dcol:0,drow:0,battleHp:null,maxHp:undefined,
       moves:caught.moves||deriveMoves(caught.dna,speciesOf(caught).types),habitat:1,petAt:0};
     if(hasLearnset(pet)) Object.assign(pet,initLearnset(pet));
     const toVine=(s.vine||[]).length<6;
@@ -596,9 +602,10 @@ export default function Homebase(){
     // The pod it stepped into becomes its own (or one just like it, if that one is gone)
     const chosen=(s.pods||[]).find(p=>p.id===podId&&p.creatureId==null), any=(s.pods||[]).find(p=>p.creatureId==null);
     const want=chosen||(s.pods||[]).find(p=>p.creatureId==null&&p.size===chosen?.size)||any;
-    stateRef.current={...s,creatures:[...s.creatures,pet],vine:toVine?[...s.vine,pet.id]:s.vine,trip,world:disturbArea(takeFromPop(s.world,caught.col,caught.row,caught.species),caught.col,caught.row),
+    stateRef.current={...s,creatures:[...s.creatures,pet],vine:toVine?[...s.vine,pet.id]:s.vine,trip,world:disturbArea(dropReleased(takeFromPop(s.world,caught.col,caught.row,caught.species),caught.id),caught.col,caught.row),
+      remembered:back?(s.remembered||[]).filter(r=>r.id!==caught.id):s.remembered,
       pods:(s.pods||[]).map(p=>p.id===want?.id?{...p,creatureId:pet.id}:p)};
-    addFloat(`Caught a ${speciesOf(pet).name}! Meet ${name}${toVine?"":" (in your bag)"}`,"#86efac",s.trip.player);
+    addFloat(back?`${name} is back with you!${toVine?"":" (in your bag)"}`:`Caught a ${speciesOf(pet).name}! Meet ${name}${toVine?"":" (in your bag)"}`,"#86efac",s.trip.player);
     refreshUi(); saveNow();
   };
 
@@ -621,10 +628,10 @@ export default function Homebase(){
     if((s.vine||[]).length<=1&&(s.vine||[]).includes(id)){ addFloat("You need at least one creature on your vine","#facc15",s.trip.player); return; }
     const d=applyDeaths(s,[{c,cause:"released"}],s.clock||0,{leaveRemains:false});
     const tp=s.trip.player;
-    // In Atlanta it joins the local numbers (it only lasts there if the land suits it)
-    const world=SPECIES[c.species]?.biomes?{...s.world,pops:{...s.world.pops,[areaKey(tp.col,tp.row)]:{...s.world.pops[areaKey(tp.col,tp.row)],[c.species]:(s.world.pops[areaKey(tp.col,tp.row)]?.[c.species]||0)+1}}}:s.world;
+    // It lives on out here as itself, and joins the local numbers (they only last if the land suits its kind)
+    const world=releaseToWild(s.world,c,tp.col,tp.row);
     stateRef.current={...d.state,world};
-    addFloat(`${c.name} runs off into the wild. Its pod is empty again.`,"#cbd5c0",tp);
+    addFloat(`${c.name} heads off into the wild. It'll remember you. Its pod is empty again.`,"#cbd5c0",tp);
     setCardId(null); setConfirmRelease(null); refreshUi(); saveNow();
   };
 
@@ -803,7 +810,7 @@ export default function Homebase(){
               const fr=stepForages(stateRef.current,tickRef.current,wildPlants(stateRef.current.world),speedRef.current);
               stateRef.current=fr.state;
               for(const e of fr.events){
-                if(e.type==="wildKilled"){ const sk=stateRef.current; stateRef.current={...sk,world:takeFromPop(sk.world,e.wild.col,e.wild.row,e.wild.species)}; saveNow(); }
+                if(e.type==="wildKilled"){ const sk=stateRef.current; stateRef.current={...sk,world:dropReleased(takeFromPop(sk.world,e.wild.col,e.wild.row,e.wild.species),e.wild.id),remembered:e.wild.released?releasedGone(sk.remembered,[{id:e.wild.id,cause:"battle"}]):sk.remembered}; saveNow(); }
                 if(e.type==="fight"||e.type==="trouble"){ try{navigator.vibrate?.(e.type==="fight"?[120,60,120]:60);}catch{} }
                 if(e.type==="forageDied"){
                   const sD=stateRef.current, dc=sD.creatures.find(c=>c.id===e.id);

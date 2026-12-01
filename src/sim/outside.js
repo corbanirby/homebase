@@ -21,7 +21,8 @@ const REGROW = 0.35;    // share of the gap to full numbers that refills per day
 const MAX_RUSTLES = 4, MAX_WILDS = 5;
 
 // How often a species turns up on a land type (its rarity tier there)
-const landTier = (sp, b) => (SPECIES[sp].found || SPECIES[sp].biomes || {})[b] || 0;
+// (a species from elsewhere, like Ramtarug, uses wildLand: the land it could live on if released here)
+const landTier = (sp, b) => (SPECIES[sp].found || SPECIES[sp].biomes || SPECIES[sp].wildLand || {})[b] || 0;
 function capacity(area, sp) {
   const s = SPECIES[sp]; let cap = 0;
   for (const [b, n] of Object.entries(area)) cap += n * landTier(sp, b);
@@ -64,44 +65,75 @@ export function disturbArea(world, col, row) {
   const k = areaKey(col, row), L = areaLevel(world, k);
   return { ...world, lv: { ...(world.lv || {}), [k]: Math.max(1, L - (1 + 0.03 * L)) } };
 }
-// Numbers recover toward what the land can hold while you're away
-export function regrowPops(world, now = Date.now(), speed = 1) {
-  const w = atlanta(), days = Math.max(0, (now - (world.popsAt || now)) * speed / DAY);
-  if (days <= 0) return world;
-  const pops = {}, lv = {};
+// ─── Numbers over time (decided Dec 1) ───────────────────────────────────────
+// Each species' number in an area grows toward what the land there can hold, faster the
+// more there are (it takes parents), and a little moves in from the areas next door. Land
+// that doesn't suit a species can't hold it, and its number there dies away. If a number
+// hits zero, that species is gone from the area until some move back in from next door
+// (or you release one there). So beating or catching too many can wipe a species out locally.
+const GROW = 1.0;      // breeding: at half of what the land holds, it adds a quarter of that a day
+const MOVE_IN = 0.12;  // each day, about this share of the neighbours' average moves in (where the land suits)
+const DIE_OFF = 0.5;   // on land that can't hold it, this share dies away a day
+const GONE = 0.03;     // below this, there are none left
+const allSpecies = world => { const set = new Set(ATLANTA_SPECIES); for (const a of Object.values(world.pops || {})) for (const sp in a) set.add(sp); return [...set]; };
+const neighbours = k => { const [x, y] = k.split(",").map(Number); return [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => (x + dx) + "," + (y + dy)); };
+function stepPops(world, pops, dt) {
+  const w = atlanta(), next = {}, spAll = allSpecies(world);
+  const cur0 = (k, sp) => pops[k]?.[sp] ?? (ATLANTA_SPECIES.includes(sp) && !world.popsV2 ? capacity(w.areas[k] || {}, sp) : 0);
   for (const [k, area] of Object.entries(w.areas)) {
-    pops[k] = {};
+    next[k] = {};
     // Predators (Duskhowl) can only be as many as their prey can feed; where there are
     // predators, prey numbers are held a little lower
-    const cur0 = sp => world.pops[k]?.[sp] ?? capacity(area, sp);
-    const hunters = ATLANTA_SPECIES.filter(sp => sp === "duskhowl"), prey = ATLANTA_SPECIES.filter(sp => !hunters.includes(sp) && !["large", "gorger"].includes(SPECIES[sp].appetite));
-    const preyN = prey.reduce((t, sp) => t + cur0(sp), 0), preyCap = prey.reduce((t, sp) => t + capacity(area, sp), 0) || 1;
-    const huntN = hunters.reduce((t, sp) => t + cur0(sp), 0);
-    for (const sp of ATLANTA_SPECIES) {
+    const hunters = spAll.filter(sp => sp === "duskhowl"), prey = spAll.filter(sp => !hunters.includes(sp) && !["large", "gorger"].includes(SPECIES[sp]?.appetite));
+    const preyN = prey.reduce((t, sp) => t + cur0(k, sp), 0), preyCap = prey.reduce((t, sp) => t + capacity(area, sp), 0) || 1;
+    const huntN = hunters.reduce((t, sp) => t + cur0(k, sp), 0);
+    for (const sp of spAll) {
+      if (!SPECIES[sp]) continue;
       let cap = capacity(area, sp);
       if (hunters.includes(sp)) cap *= Math.max(0.2, Math.min(1.3, preyN / preyCap));
       else if (prey.includes(sp)) cap *= Math.max(0.75, 1 - 0.08 * huntN);
-      const cur = cur0(sp); pops[k][sp] = cur + (cap - cur) * Math.min(1, days * REGROW);
+      const n = cur0(k, sp);
+      let dn;
+      if (cap < 0.01) dn = -DIE_OFF * n;
+      else {
+        const nb = neighbours(k).filter(j => w.areas[j]).map(j => cur0(j, sp)), nbAvg = nb.length ? nb.reduce((a, x) => a + x, 0) / nb.length : 0;
+        dn = GROW * n * (1 - n / cap) + MOVE_IN * nbAvg * Math.max(0, 1 - n / cap);
+      }
+      const v = n + dn * dt;
+      if (v >= GONE) next[k][sp] = v; else if (pops[k]?.[sp] != null || ATLANTA_SPECIES.includes(sp)) next[k][sp] = 0;
     }
-    lv[k] = growLevel(areaLevel(world, k), areaPotential(k), days);
   }
-  return { ...world, pops, popsAt: now, lv };
+  return next;
+}
+// While you're away: numbers change, area levels grow, and creatures you released grow older
+export function regrowPops(world, now = Date.now(), speed = 1) {
+  const w = atlanta(), days = Math.max(0, (now - (world.popsAt || now)) * speed / DAY);
+  if (days <= 0) return world;
+  let pops = world.pops;
+  for (let t = Math.min(days, 60); t > 0; t -= 0.25) pops = stepPops({ ...world, pops }, pops, Math.min(0.25, t));
+  const lv = {};
+  for (const k of Object.keys(w.areas)) lv[k] = growLevel(areaLevel(world, k), areaPotential(k), days);
+  const gone = [], released = [];
+  for (const r of world.released || []) { const age = r.age + days * DAY; if (age >= r.maxAge) gone.push({ id: r.id, cause: "old age" }); else released.push({ ...r, age, stageId: lifeStage({ ...r, age }).id }); }
+  return { ...world, pops, popsAt: now, popsV2: true, lv, released, releasedGone: [...(world.releasedGone || []), ...gone] };
 }
 function density(world, k) {
   const area = atlanta().areas[k]; if (!area) return 0;
   let have = 0, cap = 0;
-  for (const sp of ATLANTA_SPECIES) { have += world.pops[k]?.[sp] || 0; cap += capacity(area, sp); }
+  for (const sp of ATLANTA_SPECIES) cap += capacity(area, sp);
+  for (const sp in world.pops[k] || {}) have += world.pops[k][sp] || 0;
   return cap > 0 ? Math.min(1, have / cap) : 0;
 }
 // Which species you'd meet on this tile, weighted by how many live in the area and how well the tile suits each
 function pickSpecies(world, col, row) {
   const w = atlanta(), k = areaKey(col, row), b = w.biome[Math.floor(row)]?.[Math.floor(col)];
   const L = areaLevel(world, k);
-  const weights = ATLANTA_SPECIES.map(sp => L < (SPECIES[sp].minAreaLevel || 0) ? 0 : (world.pops[k]?.[sp] || 0) * (landTier(sp, b) > 0 ? 1 + 2 * landTier(sp, b) : 0.15));
+  const list = allSpecies(world);
+  const weights = list.map(sp => L < (SPECIES[sp].minAreaLevel || 0) ? 0 : (world.pops[k]?.[sp] || 0) * (landTier(sp, b) > 0 ? 1 + 2 * landTier(sp, b) : 0.15));
   const total = weights.reduce((a, x) => a + x, 0); if (total < 0.3) return null;
   let r = Math.random() * total;
-  for (let i = 0; i < weights.length; i++) { r -= weights[i]; if (r <= 0) return ATLANTA_SPECIES[i]; }
-  return ATLANTA_SPECIES[ATLANTA_SPECIES.length - 1];
+  for (let i = 0; i < weights.length; i++) { r -= weights[i]; if (r <= 0) return list[i]; }
+  return list[list.length - 1];
 }
 // A wild creature here: its level spreads around the area's level (young ones lower, old ones higher)
 export function wildAt(world, col, row, sp = null) {
@@ -112,6 +144,21 @@ export function wildAt(world, col, row, sp = null) {
   return makeWild(sp, col, row, lvAt, d < 12, { areaLevel: L });
 }
 export function distFromDoor(col, row) { const { door } = atlanta(); return Math.hypot(col - (door.c + 0.5), row - (door.r + 0.5)); }
+// ─── Creatures you release (decided Dec 1) ────────────────────────────────────
+// A released creature lives on where you let it go, as itself (name, level, look), and
+// adds one to its kind's number there. It grows old and dies of old age in time. It
+// remembers you: it doesn't run or hide, it comes over when it sees you, and its name
+// shows over its head. You can catch it again; beat it in battle and it's gone.
+export function releaseToWild(world, c, col, row, now = Date.now()) {
+  const k = areaKey(col, row);
+  const r = { ...c, wild: true, released: true, col, row, homeCol: col, homeRow: row, releasedAt: now, mood: null, state: null, targetId: null, path: null, dcol: 0, drow: 0, wanderTimer: 30, battleHp: null, maxHp: undefined, pupaCell: undefined };
+  return { ...world, released: [...(world.released || []).filter(o => o.id !== c.id), r], pops: { ...world.pops, [k]: { ...world.pops[k], [c.species]: (world.pops[k]?.[c.species] || 0) + 1 } } };
+}
+// It's gone from the wild (beaten, or caught again)
+export function dropReleased(world, id) {
+  if (!(world.released || []).some(r => r.id === id)) return world;
+  return { ...world, released: world.released.filter(r => r.id !== id) };
+}
 export function takeFromPop(world, col, row, sp) {
   const k = areaKey(col, row);
   return { ...world, pops: { ...world.pops, [k]: { ...world.pops[k], [sp]: Math.max(0, (world.pops[k]?.[sp] || 0) - 1) } } };
@@ -202,6 +249,12 @@ export function simulateOutside(state, tick, input, dtMs) {
     const c = pc + Math.cos(a) * d, r = pr + Math.sin(a) * d;
     if (isPassable(map, c, r) && !isCover(map, c, r) && distFromDoor(c, r) > 4) { const wd = wildAt(world, c, r); if (wd) wilds = [...wilds, { ...wd, mood: null, ...(isPupa(wd) ? { pupaCell: wildPupaCell(atlanta().tiles[Math.floor(r)]?.[Math.floor(c)]), dcol: 0, drow: 0 } : {}) }]; }
   }
+  // Creatures you released, when you come near where they live
+  for (const r of world.released || []) {
+    if (wilds.some(x => x.id === r.id)) continue;
+    if (Math.hypot(r.col - pc, r.row - pr) < 13) wilds = [...wilds, { ...r, mood: "friend", greeted: false, dcol: 0, drow: 0 }];
+  }
+  const leftBehind = [];
   wilds = wilds.map(c => {
     if (c.mood === "stalk") return c; // closing in on your foraging creature (moved in forage.js)
     let { col, row, dcol, drow, wanderTimer, mood } = c;
@@ -209,6 +262,25 @@ export function simulateOutside(state, tick, input, dtMs) {
     // A wild pupa lies still in its cell (buried ones you only find by stepping on them)
     if (c.pupaCell) { if (d < 0.55) events.push({ type: "encounter", wild: c, how: "found" }); return d > 18 ? null : c; }
     const st = lifeStage(c);
+    if (c.released) {
+      // It knows you: it comes over once when it sees you, then potters about near home
+      const spd0 = isPupa(c) ? 0 : c.dna.speed * (SPECIES[c.species]?.base?.spd ?? 1) * 0.03 * (st.id === "baby" ? 0.6 : st.id === "adolescent" ? 0.85 : 1);
+      let greeted = c.greeted;
+      if (!greeted && d < 7 && d > 1.2) { dcol = dx / d * spd0 * 1.2; drow = dy / d * spd0 * 1.2; }
+      else {
+        if (!greeted && d <= 1.2) { greeted = true; floats.push({ id: newId(), col, row: row - 0.3, text: "♥", color: "#fda4af", tick }); dcol = 0; drow = 0; wanderTimer = 60; }
+        if (--wanderTimer <= 0) {
+          const hx = (c.homeCol ?? col) - col, hy = (c.homeRow ?? row) - row, hd = Math.hypot(hx, hy);
+          if (hd > 4) { dcol = hx / hd * spd0; drow = hy / hd * spd0; }
+          else if (Math.random() < 0.5) { dcol = 0; drow = 0; } else { const a = Math.random() * Math.PI * 2; dcol = Math.cos(a) * spd0; drow = Math.sin(a) * spd0; }
+          wanderTimer = 40 + Math.random() * 100;
+        }
+      }
+      if (isPassable(map, col + dcol, row)) col += dcol; else { dcol = -dcol; wanderTimer = 0; }
+      if (isPassable(map, col, row + drow)) row += drow; else { drow = -drow; wanderTimer = 0; }
+      if (Math.hypot(pc - col, pr - row) > 18) { leftBehind.push({ id: c.id, col, row }); return null; }
+      return { ...c, col, row, dcol, drow, wanderTimer, greeted };
+    }
     const spd = c.dna.speed * (SPECIES[c.species]?.base?.spd ?? 1) * 0.03 * (st.id === "baby" ? 0.6 : st.id === "adolescent" ? 0.85 : 1);
     // Close enough to notice you: each decides once, by its temper
     if (!mood && d < 4) {
@@ -235,6 +307,8 @@ export function simulateOutside(state, tick, input, dtMs) {
     if (Math.hypot(pc - col, pr - row) > 18) return null; // wandered off
     return { ...c, col, row, dcol, drow, wanderTimer, mood };
   }).filter(Boolean);
+  // (a released creature you walked away from stays where it was)
+  if (leftBehind.length) world = { ...world, released: (world.released || []).map(r => { const lb = leftBehind.find(x => x.id === r.id); return lb ? { ...r, col: lb.col, row: lb.row } : r; }) };
 
   // Stepping into cover: into a rustle there's surely something; elsewhere, now and then
   const tileKey = Math.floor(pc) + "," + Math.floor(pr);

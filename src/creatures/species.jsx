@@ -30,7 +30,7 @@ import { placeholderSprite } from "./placeholderArt.js";
 const HOMEFOOD = ["bogmoss", "cattail"];
 export const SPECIES = {
   ramtarug: { no:1, name:"Ramtarug", growth:"medium", catchK:1, appetite:"medium", stageStats:{ baby:{hp:0.89,atk:0.69,def:0.69,ele:0.69,res:0.69,spd:0.54}, adolescent:{hp:0.91,atk:0.85,def:0.85,ele:0.85,res:0.85,spd:0.79}, adult:{hp:1.08,atk:1.0,def:1.0,ele:1.0,res:1.0,spd:0.92}, elder:{hp:1.04,atk:0.82,def:1.06,ele:0.96,res:1.06,spd:0.76} }, base:{hp:1.05,atk:1.0,def:1.0,ele:1.0,res:1.0,spd:0.95}, fastHours:24, path:"sprites/ramtarug", types:["Poison"], lifespanDays:28,
-    habitat:{ wet:[0.22,0.55,0.95] }, eats:[...HOMEFOOD,"kudzu","wildflower"], diet:"Moss and reeds", native:"Coastal-plain swamps (Okefenokee)", sizeMul:1,
+    habitat:{ wet:[0.22,0.55,0.95] }, eats:[...HOMEFOOD,"kudzu","wildflower"], diet:"Moss and reeds", native:"Coastal-plain swamps (Okefenokee)", sizeMul:1, wildLand:{ creek:0.6, shoal:0.4, river:0.3 }, // not native; where it could live if released in Atlanta (swampy wet land)
     // Elders stop fighting fast and start enduring
     elder:{ def:1.1, res:1.1, atk:0.85, spd:0.85 }, stamina:1,
     // Colour ramps in its sprite: magenta body (turns between purple-pink and rose), orange spots (red-orange to gold)
