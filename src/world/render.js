@@ -214,9 +214,15 @@ export function drawWorld(ctx, W, H, state, map, ground, tick, overlay = null, l
   const rustling = new Set((state.rustles || []).map(x => x.c + "," + x.r));
   const c0 = Math.max(0, Math.floor(cam.x / TS) - 1), c1 = Math.min(COLS - 1, Math.ceil((cam.x + W) / TS) + 1);
   const r0 = Math.max(0, Math.floor(cam.y / TS) - 1), r1 = Math.min(ROWS - 1, Math.ceil((cam.y + H) / TS) + 2);
+  const worldLights = [];
+  // (the mother plant shines far beyond the screen, so look for it a long way out)
+  if (state.sky && state.sky.dark > 0.02) for (let r = Math.max(0, r0 - 16); r <= Math.min(ROWS - 1, r1 + 16); r++) for (let c = Math.max(0, c0 - 16); c <= Math.min(COLS - 1, c1 + 16); c++)
+    if (map[r][c] === "mother" && (r < r0 || r > r1 || c < c0 || c > c1)) worldLights.push({ x: c * TS + TS / 2 - cam.x, y: r * TS + TS * 0.2 - cam.y, r: TS * 15, k: 0.85, col: [160, 255, 185], soft: true });
   for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
     const t = map[r][c];
     if (t === "mother") items.push({ y: r + 0.95, draw: () => drawMother(ctx, c, r, cam, tick) });
+    // At night the mother plant lights the homebase: bright close by, fading to dark about 15 tiles out
+    if (t === "mother") worldLights.push({ x: c * TS + TS / 2 - cam.x, y: r * TS + TS * 0.2 - cam.y, r: TS * 15, k: 0.85 + Math.sin(tick * 0.03) * 0.04, col: [160, 255, 185], soft: true });
     else if (t === "door") items.push({ y: r + 0.95, draw: () => drawDoor(ctx, c, r, cam, tick) });
     else if (t === "spring") items.push({ y: r + 0.3, draw: () => drawSpring(ctx, c, r, cam, tick) });
     else if (t === "pine") items.push({ y: r + 0.95, draw: () => drawPine(ctx, c, r, cam) });
@@ -235,6 +241,8 @@ export function drawWorld(ctx, W, H, state, map, ground, tick, overlay = null, l
       const a = -Math.PI / 2 + (i / Math.max(dens.length, 6)) * Math.PI * 2, rad = 2.1 + (i >= 12 ? 1 : 0);
       const col = mc + 0.5 + Math.cos(a) * rad, row = mr + 0.6 + Math.sin(a) * rad * 0.8;
       items.push({ y: row, draw: () => drawDen(ctx, col, row, p.size, cam) });
+      // Each den glows faintly at night, so the more creatures you have, the brighter the middle
+      worldLights.push({ x: col * TS - cam.x, y: row * TS - cam.y - 4, r: TS * 1.6, k: 0.55, col: [180, 255, 200] });
     });
   }
   for (const rm of state.remains || []) items.push({ y: rm.row - 0.3, draw: () => drawRemains(ctx, rm, cam, state.clock || 0) });
@@ -252,7 +260,7 @@ export function drawWorld(ctx, W, H, state, map, ground, tick, overlay = null, l
     ctx.fillStyle = v > 0.5 ? "#4ade80" : v > 0.2 ? "#facc15" : "#f87171"; ctx.fillRect(x, y, Math.round(28 * v), 4);
     if (b.mine) { ctx.strokeStyle = "#a7f3d0"; ctx.lineWidth = 1; ctx.strokeRect(x - 1.5, y - 1.5, 31, 7); }
   }
-  if (state.sky && state.sky.dark > 0.02) drawNight(ctx, W, H, cam, state);
+  if (state.sky && state.sky.dark > 0.02) drawNight(ctx, W, H, cam, state, worldLights);
   drawFloats(ctx, state.floats, tick, cam);
 }
 
@@ -271,7 +279,7 @@ function creatureLight(c, follow, tick) {
     const lv = glowLevel(c, st);
     if (hiddenPupa(c)) return { r: 0.7, k: 0.35 + 0.3 * lv, col: [200, 255, 110] };
     if (lead) return { r: 4 * (0.75 + 0.25 * lv), k: 0.95, col: [200, 255, 100] };
-    return { r: 1.3 * lv + 0.4, k: 0.5 + 0.5 * lv, col: [200, 255, 100] };
+    return { r: 1.6 * lv + 0.5, k: 0.5 + 0.5 * lv, col: [200, 255, 100] }; // fireflies blinking around the yard
   }
   if (sp === "flintback") {
     const fl = 0.9 + 0.1 * Math.sin(tick * 0.37 + c.id) * Math.sin(tick * 0.13);
@@ -282,7 +290,7 @@ function creatureLight(c, follow, tick) {
   }
   return null;
 }
-function drawNight(ctx, W, H, cam, state) {
+function drawNight(ctx, W, H, cam, state, worldLights = []) {
   const sk = state.sky, a = sk.dark, tick = state.tick || 0;
   if (!nightCv) nightCv = document.createElement("canvas");
   if (nightCv.width !== Math.ceil(W) || nightCv.height !== Math.ceil(H)) { nightCv.width = Math.ceil(W); nightCv.height = Math.ceil(H); }
@@ -294,6 +302,7 @@ function drawNight(ctx, W, H, cam, state) {
   // The headlamp: a short beam where you face, and a little light on yourself
   lights.push({ x: px, y: py - 14, r: TS * 1.0, k: 0.75, col: [255, 200, 115] });
   lights.push({ x: px, y: py - 6, r: TS * 3.1, k: 1, col: [255, 200, 115], cone: FACE_ANGLE[pl.facing] ?? Math.PI / 2 });
+  lights.push(...worldLights);
   const eyes = [];
   for (const c of state.creatures) {
     if (c.isEgg) continue;
@@ -306,7 +315,8 @@ function drawNight(ctx, W, H, cam, state) {
   g.globalCompositeOperation = "destination-out";
   for (const L of lights) {
     const gr = g.createRadialGradient(L.x, L.y, 0, L.x, L.y, L.r);
-    gr.addColorStop(0, `rgba(0,0,0,${L.k})`); gr.addColorStop(0.55, `rgba(0,0,0,${L.k * 0.6})`); gr.addColorStop(1, "rgba(0,0,0,0)");
+    if (L.soft) { gr.addColorStop(0, `rgba(0,0,0,${L.k})`); gr.addColorStop(0.15, `rgba(0,0,0,${L.k * 0.8})`); gr.addColorStop(0.5, `rgba(0,0,0,${L.k * 0.35})`); gr.addColorStop(1, "rgba(0,0,0,0)"); }
+    else { gr.addColorStop(0, `rgba(0,0,0,${L.k})`); gr.addColorStop(0.55, `rgba(0,0,0,${L.k * 0.6})`); gr.addColorStop(1, "rgba(0,0,0,0)"); }
     g.fillStyle = gr; g.beginPath();
     if (L.cone != null) { g.moveTo(L.x, L.y); g.arc(L.x, L.y, L.r, L.cone - 0.5, L.cone + 0.5); g.closePath(); }
     else g.arc(L.x, L.y, L.r, 0, Math.PI * 2);
@@ -317,7 +327,7 @@ function drawNight(ctx, W, H, cam, state) {
   ctx.save(); ctx.globalCompositeOperation = "overlay";
   for (const L of lights) {
     const [r, gg, b] = L.col, gr = ctx.createRadialGradient(L.x, L.y, 0, L.x, L.y, L.r);
-    gr.addColorStop(0, `rgba(${r},${gg},${b},${0.55 * L.k * a})`); gr.addColorStop(1, `rgba(${r},${gg},${b},0)`);
+    gr.addColorStop(0, `rgba(${r},${gg},${b},${(L.soft ? 0.3 : 0.55) * L.k * a})`); gr.addColorStop(1, `rgba(${r},${gg},${b},0)`);
     ctx.fillStyle = gr; ctx.beginPath();
     if (L.cone != null) { ctx.moveTo(L.x, L.y); ctx.arc(L.x, L.y, L.r, L.cone - 0.5, L.cone + 0.5); ctx.closePath(); }
     else ctx.arc(L.x, L.y, L.r, 0, Math.PI * 2);
