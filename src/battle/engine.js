@@ -291,8 +291,9 @@ export function executeBattleMove(atk,def,move,field=null) {
       const before=dc.battleHp; dc.battleHp=Math.max(0,dc.battleHp-dmg); dealt+=before-dc.battleHp; msgs.push("Hit for "+dmg+"!"); landed++; if (hits>1) hpSteps.push({ at: msgs.length-1, hp: dc.battleHp });
       if (crit) msgs.push("A critical hit!");
       // A critical hit can break off a Shoalclaw's big claw (not a baby's); it grows back at its next moult
+      // (an elder moults once more, a day later, to regrow it)
       if (crit && dc.battleHp>0 && speciesOf(dc).clawless && lifeStage(dc).id!=="baby" && !clawGone(dc)) {
-        dc.clawLost=instarOf(dc); dc.atk=Math.max(1,Math.floor(dc.atk*0.8)); msgs.push(`${dc.label}'s big claw snaps off!`);
+        dc.clawLost=instarOf(dc); dc.clawLostAt=dc.age||0; dc.atk=Math.max(1,Math.floor(dc.atk*0.8)); msgs.push(`${dc.label}'s big claw snaps off!`);
       }
       holdOn(dc,msgs);
       if (has(dc.fx,"asleep") && dc.battleHp>0) { dc.fx=dc.fx.filter(f=>f.id!=="asleep"); msgs.push(`${dc.label} wakes up!`); }

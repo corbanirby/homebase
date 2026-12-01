@@ -128,30 +128,38 @@ export const stageEnds=c=>SPECIES[c?.species]?.stageEnds||[STAGES[0].until,STAGE
 // soft and pale with very low Defense. Each size is bigger, with more HP.
 export const MOULT_MS=3*3600000;
 export const INSTAR_SCALE=[0.72,0.8,0.87,0.94,1.0], INSTAR_HP=[0.85,0.92,1.0,1.07,1.15];
-// Which adult size it's at (0 = the first); the elder stays at the last; -1 before it's an adult
+// Which adult size it's at (0 = the first); becoming an elder is one more moult (sp.moults); -1 before it's an adult
 export function instarOf(c){
   const sp=SPECIES[c?.species]; if(!sp?.moults||!c||c.isEgg) return -1;
   const ends=stageEnds(c), f=(c.age||0)/(c.maxAge||1);
   if(f<ends[1]) return -1;
-  if(f>=ends[2]) return sp.moults-1;
+  if(f>=ends[2]) return sp.moults;
   return Math.min(sp.moults-1,Math.floor((f-ends[1])/(ends[2]-ends[1])*sp.moults));
 }
+// An elder that lost its claw still moults, just rarely: once, a day after losing it (decided Nov 30)
+export const ELDER_REGROW_MS=24*3600000;
+const elderRegrowAt=c=>c.clawLost!=null&&c.clawLostAt!=null&&instarOf(c)===c.clawLost&&c.clawLost===SPECIES[c.species]?.moults?c.clawLostAt+ELDER_REGROW_MS:null;
 export function moulting(c){
   const i=instarOf(c); if(i<1) return false;
-  const sp=SPECIES[c.species], ends=stageEnds(c), f=(c.age||0)/(c.maxAge||1);
-  if(f>=ends[2]) return false;
-  const start=(ends[1]+(ends[2]-ends[1])*i/sp.moults)*(c.maxAge||1);
-  return (c.age||0)-start<MOULT_MS;
+  const sp=SPECIES[c.species], ends=stageEnds(c), age=c.age||0;
+  // Each new size, and becoming an elder, starts with a moult
+  const start=(i>=sp.moults?ends[2]:ends[1]+(ends[2]-ends[1])*i/sp.moults)*(c.maxAge||1);
+  if(age-start<MOULT_MS) return true;
+  const t=elderRegrowAt(c);
+  return t!=null&&age>=t&&age-t<MOULT_MS;
 }
-// Its big claw is gone: knocked off at this size, and not yet grown back by a moult (elders don't moult)
-export const clawGone=c=>!!c&&c.clawLost!=null&&!!SPECIES[c.species]?.clawless&&instarOf(c)===c.clawLost;
+// Its big claw is gone: knocked off at this size and not yet grown back by a moult
+export const clawGone=c=>{
+  if(!c||c.clawLost==null||!SPECIES[c.species]?.clawless||instarOf(c)!==c.clawLost) return false;
+  const t=elderRegrowAt(c); return t==null||(c.age||0)<t;
+};
 const labelled={};
 export function lifeStage(c){
   const f=(c.age||0)/(c.maxAge||1), ends=stageEnds(c);
   const i=ends.findIndex(e=>f<e), st=STAGES[i<0?3:i];
   // A moulting species: each adult size is drawn bigger; the elder bigger still
   if(SPECIES[c?.species]?.moults&&(st.id==="adult"||st.id==="elder")){
-    const n=instarOf(c), m=st.id==="adult"&&moulting(c), k=c.species+"/"+st.id+"/"+n+"/"+m;
+    const n=instarOf(c), m=moulting(c), k=c.species+"/"+st.id+"/"+n+"/"+m;
     return labelled[k]||(labelled[k]={...st,scale:st.id==="elder"?1.08:INSTAR_SCALE[n],label:m?"Moulting":st.label,instar:n,moulting:m});
   }
   // Some species call a stage something else (Glimmerwick: Glowworm, Pupa)
@@ -211,7 +219,7 @@ export function creatureSprite(c,stage,dir){
   if(sp0.bloom&&stage==="adult"&&bloomTest&&bloomTest(c)) stage="bloom";
   // A Shoalclaw that lost its big claw has its own drawings; a moulting one is drawn soft and pale
   const folder=sp0.clawless&&(stage==="adult"||stage==="elder")&&clawGone(c)?stage+"-clawless":stage;
-  const soft=!!sp0.moults&&stage==="adult"&&moulting(c);
+  const soft=!!sp0.moults&&(stage==="adult"||stage==="elder")&&moulting(c);
   // (until the clawless drawing has loaded, the normal one stands in, without being remembered for it)
   const sp=sp0, alt=folder!==stage?spriteImage(sp,folder,dir):null, base=alt||spriteImage(sp,stage,dir), used=alt?folder:stage;
   if(!base||(!sp.palette&&!soft)) return base;

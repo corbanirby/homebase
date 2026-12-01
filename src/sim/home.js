@@ -1,7 +1,7 @@
 import { COLS, ROWS } from "../config.js";
 import { newId } from "../engine/ids.js";
 import { isPassable } from "../world/tiles.js";
-import { SPECIES, lifeStage, aStage, isPupa, instarOf, moulting } from "../creatures/species.jsx";
+import { SPECIES, lifeStage, aStage, isPupa, instarOf, moulting, clawGone } from "../creatures/species.jsx";
 import { pupaCellAt, canReachPupa, eatsBugs } from "./pupa.js";
 import { HOUR, HUNGRY_AT, WEAK_AT, habitatFit, hungerRate } from "../creatures/resident.js";
 import { eatPlant, PLANT_SPECIES } from "../plants/plants.js";
@@ -186,11 +186,11 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
     // A Shoalclaw moulting into its next size: soft and pale for a few hours, and a lost claw grows back
     if (SPECIES[c.species]?.moults) {
       const n = instarOf(out);
-      if (n >= 1 && n !== (c.instarSeen ?? n) && moulting(out)) {
-        const regrow = c.clawLost != null && c.clawLost < n;
+      const regrow = c.clawLost != null && !clawGone(out);
+      if ((n >= 1 && n !== (c.instarSeen ?? n) && moulting(out)) || (regrow && moulting(out))) {
         newFloats.push({ id: newId(), col, row, text: `${c.name} is moulting: soft for a few hours${regrow ? ", and its big claw is growing back" : ""}`, color: "#bae6fd", tick });
-        if (regrow) delete out.clawLost;
       }
+      if (regrow) { delete out.clawLost; delete out.clawLostAt; }
       out.instarSeen = n;
     }
     // Resting at home, statuses wear off and stamina comes back twice as fast, and poison can't kill
