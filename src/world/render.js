@@ -1,7 +1,7 @@
 import { TS } from "../config.js";
 import { PLANT_SPECIES } from "../plants/plants.js";
 import { TILES } from "./tiles.js";
-import { lifeStage, speciesOf, creatureSprite, facingOf, glowLevel, drawGlowing, drawHalo, lanternOf } from "../creatures/species.jsx";
+import { lifeStage, speciesOf, creatureSprite, facingOf, glowLevel, drawGlowing, drawHalo, lanternOf, footGap } from "../creatures/species.jsx";
 import { hiddenPupa } from "../sim/pupa.js";
 import { dnaColor } from "../creatures/dna.js";
 
@@ -570,7 +570,8 @@ function drawCreature(ctx, c, tick, cam, focused) {
   const moving = Math.hypot(c.dcol, c.drow) > 0.004;
   const weak = (c.fullness ?? 1) < 0.15;
   const bob = moving ? Math.round(Math.abs(Math.sin(tick * 0.25 + c.id)) * 1.5) : c.state === "eat" ? Math.round(Math.abs(Math.sin(tick * 0.12)) * 2) : 0;
-  const top = footY - h + bob * (c.state === "eat" ? 1 : -1);
+  // (set down so its lowest part rests in its shadow, whatever empty space its sprite has below)
+  const top = footY - h + bob * (c.state === "eat" ? 1 : -1) + (img ? Math.round(footGap(img) * h) - 1 : 0);
   drawnAt.set(c.id, { x, top, h, left: Math.round(x - h / 2), frame: frameNo });
   if (img) {
     if (weak) ctx.globalAlpha = 0.75;

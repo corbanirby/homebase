@@ -293,6 +293,21 @@ export function lanternOf(img){
 }
 const noise=k=>{ let x=Math.sin(k*12.9898+78.233)*43758.5453; return x-Math.floor(x); };
 // How bright its lantern is right now (0 dark … 1 full flash)
+// How much empty space is below a sprite's lowest part (feet, belly, tail tip), as a share of its
+// height, so it can be set down to stand on its shadow rather than float above it
+const footCache=new WeakMap();
+export function footGap(img){
+  if(!img||!(img.naturalHeight||img.height)) return 0;
+  let v=footCache.get(img); if(v!==undefined) return v;
+  const w=img.naturalWidth||img.width, h=img.naturalHeight||img.height;
+  try{
+    const cv=document.createElement("canvas"); cv.width=w; cv.height=h; const g=cv.getContext("2d"); g.drawImage(img,0,0);
+    const d=g.getImageData(0,0,w,h).data; v=0;
+    for(let y=h-1;y>=0;y--){ let n=0; for(let x=0;x<w;x++) if(d[(y*w+x)*4+3]>40) n++; if(n>=2){ v=(h-1-y)/h; break; } }
+  }catch{ v=0; }
+  if(img.complete) footCache.set(img,v);
+  return v;
+}
 export function glowLevel(c,stage,now=performance.now(),burstUntil=0){
   const id=(c.id|0)+1;
   if(burstUntil>now) return Math.floor(now/130)%2?1:0.1;            // Flash Pattern: a quick burst
