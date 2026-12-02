@@ -1,7 +1,7 @@
 import { TS } from "../config.js";
 import { PLANT_SPECIES } from "../plants/plants.js";
 import { TILES } from "./tiles.js";
-import { lifeStage, speciesOf, creatureSprite, facingOf, glowLevel, drawGlowing, drawHalo, lanternOf, footGap } from "../creatures/species.jsx";
+import { lifeStage, speciesOf, creatureSprite, facingOf, glowLevel, drawGlowing, drawHalo, lanternOf, spriteFoot, flies } from "../creatures/species.jsx";
 import { hiddenPupa } from "../sim/pupa.js";
 import { dnaColor } from "../creatures/dna.js";
 
@@ -556,22 +556,24 @@ function drawEgg(ctx, c, tick, cam, focused) {
 }
 function drawCreature(ctx, c, tick, cam, focused) {
   if (c.isEgg) return drawEgg(ctx, c, tick, cam, focused);
-  const x = c.col * TS - cam.x, footY = c.row * TS - cam.y + 6;
+  const x0 = c.col * TS - cam.x, footY = c.row * TS - cam.y + 6;
   const st = lifeStage(c), sp = speciesOf(c);
   // A buried pupa shows only as a faint glow through the soil (yours too, like a wild one)
-  if (hiddenPupa(c)) { drawHalo(ctx, x, footY - 2, 9, Math.min(1, glowLevel(c, st.id) * 3)); return; }
+  if (hiddenPupa(c)) { drawHalo(ctx, x0, footY - 2, 9, Math.min(1, glowLevel(c, st.id) * 3)); return; }
   const img = creatureSprite(c, st.id, facingOf(c));
   const h = 50 * c.dna.size * st.scale * (sp.sizeMul || 1), r = h * 0.3;
   if (focused) { // the creature the Act button would reach
     ctx.globalAlpha = 0.55 + Math.sin(tick * 0.15) * 0.2; ctx.strokeStyle = "#fde68a"; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.ellipse(x, footY - 1, r * 1.35, r * 0.5, 0, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
+    ctx.beginPath(); ctx.ellipse(x0, footY - 1, r * 1.35, r * 0.5, 0, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
   }
-  ctx.globalAlpha = 0.25; ctx.fillStyle = "#000"; ctx.beginPath(); ctx.ellipse(x, footY - 1, r * 0.95, r * 0.32, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+  { const fl = flies(c); ctx.globalAlpha = fl ? 0.18 : 0.25; ctx.fillStyle = "#000"; ctx.beginPath(); ctx.ellipse(x0, footY - 1, r * (fl ? 0.75 : 0.95), r * (fl ? 0.26 : 0.32), 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }
   const moving = Math.hypot(c.dcol, c.drow) > 0.004;
   const weak = (c.fullness ?? 1) < 0.15;
   const bob = moving ? Math.round(Math.abs(Math.sin(tick * 0.25 + c.id)) * 1.5) : c.state === "eat" ? Math.round(Math.abs(Math.sin(tick * 0.12)) * 2) : 0;
-  // (set down so its lowest part rests in its shadow, whatever empty space its sprite has below)
-  const top = footY - h + bob * (c.state === "eat" ? 1 : -1) + (img ? Math.round(footGap(img) * h) - 1 : 0);
+  // (set down so its feet rest in its shadow, and centred on its feet; flying ones hover)
+  const ft = img ? spriteFoot(img) : null, fly = flies(c);
+  const top = footY - h + bob * (c.state === "eat" ? 1 : -1) + (ft && !fly ? Math.round(ft.gap * h) - 1 : 0);
+  const x = x0 + (ft ? Math.round((0.5 - ft.fx) * h) : 0);
   drawnAt.set(c.id, { x, top, h, left: Math.round(x - h / 2), frame: frameNo });
   if (img) {
     if (weak) ctx.globalAlpha = 0.75;
@@ -583,8 +585,8 @@ function drawCreature(ctx, c, tick, cam, focused) {
   ctx.font = "bold 9px Georgia"; ctx.textAlign = "center";
   // Roaming wild creatures carry no label, for surprise; you see level and sex in the battle
   const label = c.wild && !c.released ? "" : (c.name || "") + (c.sex === "F" ? " ♀" : c.sex === "M" ? " ♂" : "");
-  ctx.fillStyle = "rgba(0,0,0,0.55)"; ctx.fillText(label, x + 1, footY + 11);
-  ctx.fillStyle = focused ? "#fde68a" : "#f1f5e8"; ctx.fillText(label, x, footY + 10);
+  ctx.fillStyle = "rgba(0,0,0,0.55)"; ctx.fillText(label, x0 + 1, footY + 11);
+  ctx.fillStyle = focused ? "#fde68a" : "#f1f5e8"; ctx.fillText(label, x0, footY + 10);
   if (!c.wild && (weak || (c.fullness ?? 1) < 0.6)) {
     const by = Math.round(top + h * 0.15 - 6);
     ctx.font = "11px serif"; ctx.fillText(weak ? "💤" : "🌿", x + h * 0.32, by);

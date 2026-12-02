@@ -46,7 +46,7 @@ export const SPECIES = {
       {lv:22,stage:"adolescent",move:"smother"}, {lv:30,stage:"adult",move:"grapebloom"}, {lv:34,stage:"adult",move:"blankethills"},
       {lv:40,stage:"adult",move:"strangle"}, {lv:44,stage:"adult",move:"topple"}, {lv:48,stage:"adult",move:"deepcrown"},
       {lv:54,stage:"elder",move:"woodycrown"} ] },
-  thrummet: { no:3, name:"Thrummet", growth:"slow", found:{ forest:1, pine:0.25, kudzu:0.1 }, rarity:0.7, catchK:0.75, appetite:"small", stageStats:{ baby:{hp:0.88,atk:0.92,def:1.14,ele:1.06,res:0.84,spd:0.77}, adolescent:{hp:0.88,atk:0.92,def:1.14,ele:1.06,res:0.84,spd:0.77}, adult:{hp:0.85,atk:1.01,def:0.75,ele:1.35,res:0.93,spd:1.7}, elder:{hp:0.87,atk:1.03,def:0.95,ele:1.32,res:0.95,spd:1.16} }, base:{hp:0.85,atk:0.95,def:0.9,ele:1.05,res:0.9,spd:1.2}, fastHours:12, path:"sprites/thrummet", types:["Bug","Air"], lifespanDays:35, habitat:{ wet:[0.2,0.5,0.85] }, eats:HOMEFOOD,
+  thrummet: { no:3, name:"Thrummet", flies:["adult","elder"], growth:"slow", found:{ forest:1, pine:0.25, kudzu:0.1 }, rarity:0.7, catchK:0.75, appetite:"small", stageStats:{ baby:{hp:0.88,atk:0.92,def:1.14,ele:1.06,res:0.84,spd:0.77}, adolescent:{hp:0.88,atk:0.92,def:1.14,ele:1.06,res:0.84,spd:0.77}, adult:{hp:0.85,atk:1.01,def:0.75,ele:1.35,res:0.93,spd:1.7}, elder:{hp:0.87,atk:1.03,def:0.95,ele:1.32,res:0.95,spd:1.16} }, base:{hp:0.85,atk:0.95,def:0.9,ele:1.05,res:0.9,spd:1.2}, fastHours:12, path:"sprites/thrummet", types:["Bug","Air"], lifespanDays:35, habitat:{ wet:[0.2,0.5,0.85] }, eats:HOMEFOOD,
     diet:"Tree sap", based:"Cicada", biomes:{ forest:1, pine:0.4, kudzu:0.2 }, sizeMul:0.6, temper:[0.2,0.6],
     // No adolescence: a long underground nymph (Bug/Earth), then a short loud winged adult (Bug/Air)
     stageEnds:[0.7,0.7,0.95], stageTypes:{ baby:["Bug","Earth"] }, elder:{ spd:0.8, ele:1.1 }, stamina:0.9,
@@ -80,7 +80,7 @@ export const SPECIES = {
     learnset:[ {lv:1,move:"pinch"}, {lv:5,move:"siltcloud"}, {lv:9,move:"splash"}, {lv:14,move:"clawclamp"},
       {lv:19,stage:"adolescent",move:"mudfort"}, {lv:24,stage:"adolescent",move:"tailflip"}, {lv:26,stage:"adult",move:"newshell"}, {lv:29,stage:"adult",move:"riverbedrake"},
       {lv:34,stage:"adult",move:"crushingclaw"}, {lv:40,stage:"elder",move:"oldpincer"} ] },
-  glimmerwick: { no:7, name:"Glimmerwick", growth:"fast", found:{ meadow:1, creek:0.5, forest:0.25 }, rarity:1, catchK:1.25, appetite:"small", critters:["snail"], stageStats:{ baby:{hp:0.49,atk:0.34,def:0.39,ele:0.85,res:0.62,spd:0.66}, adolescent:{hp:0.45,atk:0.20,def:0.95,ele:1.02,res:1.05,spd:0.25}, adult:{hp:0.52,atk:0.45,def:0.52,ele:1.25,res:0.82,spd:1.25}, elder:{hp:0.51,atk:0.45,def:0.51,ele:1.05,res:0.93,spd:1.11} }, base:{hp:0.75,atk:0.7,def:0.75,ele:1.35,res:1.0,spd:1.35}, fastHours:12, path:"sprites/glimmerwick", palette:{ main:{ hue:57, width:18, minSat:0.4, range:45 }, accent:{ hue:0, width:15, minSat:0.5, range:30 } }, types:["Electric","Bug"], lifespanDays:14,
+  glimmerwick: { no:7, name:"Glimmerwick", flies:["adult","elder"], growth:"fast", found:{ meadow:1, creek:0.5, forest:0.25 }, rarity:1, catchK:1.25, appetite:"small", critters:["snail"], stageStats:{ baby:{hp:0.49,atk:0.34,def:0.39,ele:0.85,res:0.62,spd:0.66}, adolescent:{hp:0.45,atk:0.20,def:0.95,ele:1.02,res:1.05,spd:0.25}, adult:{hp:0.52,atk:0.45,def:0.52,ele:1.25,res:0.82,spd:1.25}, elder:{hp:0.51,atk:0.45,def:0.51,ele:1.05,res:0.93,spd:1.11} }, base:{hp:0.75,atk:0.7,def:0.75,ele:1.35,res:1.0,spd:1.35}, fastHours:12, path:"sprites/glimmerwick", palette:{ main:{ hue:57, width:18, minSat:0.4, range:45 }, accent:{ hue:0, width:15, minSat:0.5, range:30 } }, types:["Electric","Bug"], lifespanDays:14,
     // Life cycle like a real firefly (decided Nov 30): glowworm 5 days (Electric/Earth, grounded), pupa 2 days
     // (Bug/Earth; doesn't move or eat, a slow wall), adult 5 and elder 2 (Electric/Bug). Its lantern glows (glow:true).
     stageEnds:[5/14,7/14,12/14], stageTypes:{ baby:["Electric","Earth"], adolescent:["Bug","Earth"] }, stageLabels:{ baby:"Glowworm", adolescent:"Pupa" }, pupa:true, glow:true, habitat:{ wet:[0.3,0.6,0.95] }, eats:HOMEFOOD,
@@ -293,21 +293,33 @@ export function lanternOf(img){
 }
 const noise=k=>{ let x=Math.sin(k*12.9898+78.233)*43758.5453; return x-Math.floor(x); };
 // How bright its lantern is right now (0 dark … 1 full flash)
-// How much empty space is below a sprite's lowest part (feet, belly, tail tip), as a share of its
-// height, so it can be set down to stand on its shadow rather than float above it
+// Where a sprite meets the ground: the empty space below its lowest part (as a share of its height),
+// the middle of its feet across (the bottom slice of the creature), and how wide its body is.
+// Used to set it down on its shadow, with the shadow under its feet rather than the picture's middle.
 const footCache=new WeakMap();
-export function footGap(img){
-  if(!img||!(img.naturalHeight||img.height)) return 0;
-  let v=footCache.get(img); if(v!==undefined) return v;
+export function spriteFoot(img){
+  const none={gap:0,fx:0.5,bw:0.7};
+  if(!img||!(img.naturalHeight||img.height)) return none;
+  let v=footCache.get(img); if(v) return v;
   const w=img.naturalWidth||img.width, h=img.naturalHeight||img.height;
   try{
     const cv=document.createElement("canvas"); cv.width=w; cv.height=h; const g=cv.getContext("2d"); g.drawImage(img,0,0);
-    const d=g.getImageData(0,0,w,h).data; v=0;
-    for(let y=h-1;y>=0;y--){ let n=0; for(let x=0;x<w;x++) if(d[(y*w+x)*4+3]>40) n++; if(n>=2){ v=(h-1-y)/h; break; } }
-  }catch{ v=0; }
+    const d=g.getImageData(0,0,w,h).data, on=(x,y)=>d[(y*w+x)*4+3]>40;
+    let top=-1,bot=-1,l=w,r=-1;
+    for(let y=0;y<h;y++){ let n=0; for(let x=0;x<w;x++) if(on(x,y)){ n++; if(x<l)l=x; if(x>r)r=x; } if(n>=2){ if(top<0) top=y; bot=y; } }
+    if(bot<0) v=none;
+    else {
+      // the feet: the bottom eighth of the creature
+      const band=Math.max(2,Math.round((bot-top)*0.12)); let sx=0,n=0;
+      for(let y=bot-band;y<=bot;y++) for(let x=0;x<w;x++) if(on(x,y)){ sx+=x; n++; }
+      v={gap:(h-1-bot)/h, fx:n?(sx/n+0.5)/w:0.5, bw:(r-l+1)/w};
+    }
+  }catch{ v=none; }
   if(img.complete) footCache.set(img,v);
   return v;
 }
+// Flying stages hover over their shadow instead of standing on it
+export const flies=c=>!!speciesOf(c).flies?.includes(lifeStage(c).id);
 export function glowLevel(c,stage,now=performance.now(),burstUntil=0){
   const id=(c.id|0)+1;
   if(burstUntil>now) return Math.floor(now/130)%2?1:0.1;            // Flash Pattern: a quick burst
