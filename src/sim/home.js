@@ -14,6 +14,7 @@ import { dietOf, SCROUNGE, SCROUNGE_YIELD } from "../creatures/diet.js";
 import { SOILS } from "../world/land.js";
 import { movePlayer, softCollide } from "./movement.js";
 import { likeAt, findSpot, spotContext, pathToSpot } from "./likes.js";
+import { sky } from "../world/sky.js";
 import { tickStatuses, restoreStamina, canHeal } from "../battle/statuses.js";
 
 const STAGE_SPEED = { baby: 0.6, adolescent: 0.85, adult: 1, elder: 0.7 };
@@ -77,6 +78,8 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
 
   const byId = new Map(creatures.map(c => [c.id, c]));
   const likeCtx = land ? spotContext(land, plants) : null;
+  // Dusk and night at home (for night flyers)
+  const dusk = sky("home").day < 0.6;
   const surfacedEaten = new Set();
   const moved = creatures.map(c => {
     if (c.isEgg) return c; // eggs sit where they were laid
@@ -108,7 +111,7 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
     // (how much it likes where it is: the wetness that suits it plus its kind's likes)
     const here = land ? likeAt(c, land, plants, col, row, likeCtx) : habitatFit(c, cell);
     habitat += (here - habitat) * Math.min(1, dtMs / (2 * HOUR));
-    let spot = c.spot || null, spotPath = c.spotPath || null, spotStall = c.spotStall || 0;
+    let spot = c.spot || null, spotPath = c.spotPath || null, spotStall = c.spotStall || 0, flyA = c.flyA;
 
     const weak = fullness < WEAK_AT;
     const spd = c.dna.speed * (SPECIES[c.species]?.base?.spd ?? 1) * 0.03 * (STAGE_SPEED[st.id] || 1) * (weak ? 0.4 : 1);
@@ -169,7 +172,19 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
       }
       // Ant nests bite: it won't stand around on one
       if ((critters[Math.floor(col) + "," + Math.floor(row)]?.ant || 0) >= 8 && wanderTimer > 10) { wanderTimer = 0; spot = null; }
-      if (spot) {
+      // A grown Glimmerwick at dusk and through the night is always in the air around its spot:
+      // slow, drifting loops and curves, never settling (by day it rests in the grass like the rest)
+      const nightFlyer = dusk && c.species === "glimmerwick" && (st.id === "adult" || st.id === "elder");
+      if (spot && nightFlyer) {
+        const sx = spot.col + 0.5, sy = spot.row + 0.5, d = Math.hypot(sx - col, sy - row);
+        let a = c.flyA ?? Math.random() * Math.PI * 2;
+        a += (Math.random() - 0.5) * 0.35 + Math.sin(tick * 0.03 + c.id) * 0.04;
+        if (d > 2.5) { const toward = Math.atan2(sy - row, sx - col); let diff = toward - a; diff = Math.atan2(Math.sin(diff), Math.cos(diff)); a += diff * 0.12; }
+        const v = spd * 0.6; dcol = Math.cos(a) * v; drow = Math.sin(a) * v;
+        // (turn away from what it would bump into rather than stopping)
+        if (!isPassable(map, col + dcol * 6, row + drow * 6)) { a += Math.PI * (0.5 + Math.random() * 0.5); dcol = Math.cos(a) * v; drow = Math.sin(a) * v; }
+        flyA = a; wanderTimer = 5; spotPath = null;
+      } else if (spot) {
         const sx = spot.col + 0.5, sy = spot.row + 0.5, d = Math.hypot(sx - col, sy - row);
         if (d > 1.6) {
           // Heading back to its spot, tile by tile along the way there (it gives up on one it can't reach)
@@ -220,7 +235,7 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
       if (ok(col, row + drow)) row += drow; else { drow = -drow; if (cs === "wander") wanderTimer = 0; }
       col = Math.max(0.5, Math.min(COLS - 0.5, col)); row = Math.max(0.5, Math.min(ROWS - 0.5, row));
     }
-    let out = { ...c, col, row, dcol, drow, path, stall, lastCol, lastRow, age, fullness, hp, habitat, wanderTimer, state: cs, targetId, biteTimer, stageId, spot, spotPath, spotStall };
+    let out = { ...c, col, row, dcol, drow, path, stall, lastCol, lastRow, age, fullness, hp, habitat, wanderTimer, state: cs, targetId, biteTimer, stageId, spot, spotPath, spotStall, flyA };
     if (pupa) out.pupaCell = pupaCell; else if (c.pupaCell) delete out.pupaCell;
     // A Shoalclaw moulting into its next size: soft and pale for a few hours, and a lost claw grows back
     if (SPECIES[c.species]?.moults) {

@@ -571,7 +571,9 @@ function drawCreature(ctx, c, tick, cam, focused) {
   const moving = Math.hypot(c.dcol, c.drow) > 0.004;
   const weak = (c.fullness ?? 1) < 0.15;
   const bob = moving ? Math.round(Math.abs(Math.sin(tick * 0.25 + c.id)) * 1.5) : c.state === "eat" ? Math.round(Math.abs(Math.sin(tick * 0.12)) * 2) : 0;
-  const top = footY - h + bob * (c.state === "eat" ? 1 : -1), x = x0;
+  // (a flyer on the wing bobs gently up and down above its shadow)
+  const hover = fly && moving ? 3 + Math.sin(tick * 0.09 + c.id) * 2.5 : 0;
+  const top = footY - h + (fly ? 0 : bob * (c.state === "eat" ? 1 : -1)) - hover, x = x0;
   // Its own silhouette as its shadow, on the ground under it (flying ones: further down, fainter)
   if (sh) { const k = h / 96, gTop = footY - h; ctx.save(); ctx.imageSmoothingEnabled = false; if (fly) ctx.globalAlpha = 0.6;
     ctx.drawImage(sh.cv, Math.round(x - h / 2 + sh.dx * k), Math.round(gTop + (sh.dy + (fly ? 10 : 0)) * k), Math.round(sh.cv.width * k), Math.max(1, Math.round(sh.cv.height * k))); ctx.restore(); }
