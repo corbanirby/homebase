@@ -1,7 +1,7 @@
 import { TS } from "../config.js";
 import { PLANT_SPECIES } from "../plants/plants.js";
 import { TILES } from "./tiles.js";
-import { lifeStage, speciesOf, creatureSprite, facingOf, glowLevel, drawGlowing, drawHalo, lanternOf, spriteFoot, flies } from "../creatures/species.jsx";
+import { lifeStage, speciesOf, creatureSprite, facingOf, glowLevel, drawGlowing, drawHalo, lanternOf, groundShadow, liesFlat, flies } from "../creatures/species.jsx";
 import { hiddenPupa } from "../sim/pupa.js";
 import { dnaColor } from "../creatures/dna.js";
 
@@ -566,14 +566,15 @@ function drawCreature(ctx, c, tick, cam, focused) {
     ctx.globalAlpha = 0.55 + Math.sin(tick * 0.15) * 0.2; ctx.strokeStyle = "#fde68a"; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.ellipse(x0, footY - 1, r * 1.35, r * 0.5, 0, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
   }
-  { const fl = flies(c); ctx.globalAlpha = fl ? 0.18 : 0.25; ctx.fillStyle = "#000"; ctx.beginPath(); ctx.ellipse(x0, footY - 1, r * (fl ? 0.75 : 0.95), r * (fl ? 0.26 : 0.32), 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }
+  const fly = flies(c), sh = img ? groundShadow(img, liesFlat(c)) : null;
+  if (!sh) { ctx.globalAlpha = 0.25; ctx.fillStyle = "#000"; ctx.beginPath(); ctx.ellipse(x0, footY - 1, r * 0.95, r * 0.32, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }
   const moving = Math.hypot(c.dcol, c.drow) > 0.004;
   const weak = (c.fullness ?? 1) < 0.15;
   const bob = moving ? Math.round(Math.abs(Math.sin(tick * 0.25 + c.id)) * 1.5) : c.state === "eat" ? Math.round(Math.abs(Math.sin(tick * 0.12)) * 2) : 0;
-  // (set down so its feet rest in its shadow, and centred on its feet; flying ones hover)
-  const ft = img ? spriteFoot(img) : null, fly = flies(c);
-  const top = footY - h + bob * (c.state === "eat" ? 1 : -1) + (ft && !fly ? Math.round(ft.gap * h) - 1 : 0);
-  const x = x0 + (ft ? Math.round((0.5 - ft.fx) * h) : 0);
+  const top = footY - h + bob * (c.state === "eat" ? 1 : -1), x = x0;
+  // Its own silhouette as its shadow, on the ground under it (flying ones: further down, fainter)
+  if (sh) { const k = h / 96, gTop = footY - h; ctx.save(); ctx.imageSmoothingEnabled = false; if (fly) ctx.globalAlpha = 0.6;
+    ctx.drawImage(sh.cv, Math.round(x - h / 2 + sh.dx * k), Math.round(gTop + (sh.dy + (fly ? 10 : 0)) * k), Math.round(sh.cv.width * k), Math.max(1, Math.round(sh.cv.height * k))); ctx.restore(); }
   drawnAt.set(c.id, { x, top, h, left: Math.round(x - h / 2), frame: frameNo });
   if (img) {
     if (weak) ctx.globalAlpha = 0.75;

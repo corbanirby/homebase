@@ -80,7 +80,7 @@ export const SPECIES = {
     learnset:[ {lv:1,move:"pinch"}, {lv:5,move:"siltcloud"}, {lv:9,move:"splash"}, {lv:14,move:"clawclamp"},
       {lv:19,stage:"adolescent",move:"mudfort"}, {lv:24,stage:"adolescent",move:"tailflip"}, {lv:26,stage:"adult",move:"newshell"}, {lv:29,stage:"adult",move:"riverbedrake"},
       {lv:34,stage:"adult",move:"crushingclaw"}, {lv:40,stage:"elder",move:"oldpincer"} ] },
-  glimmerwick: { no:7, name:"Glimmerwick", flies:["adult","elder"], growth:"fast", found:{ meadow:1, creek:0.5, forest:0.25 }, rarity:1, catchK:1.25, appetite:"small", critters:["snail"], stageStats:{ baby:{hp:0.49,atk:0.34,def:0.39,ele:0.85,res:0.62,spd:0.66}, adolescent:{hp:0.45,atk:0.20,def:0.95,ele:1.02,res:1.05,spd:0.25}, adult:{hp:0.52,atk:0.45,def:0.52,ele:1.25,res:0.82,spd:1.25}, elder:{hp:0.51,atk:0.45,def:0.51,ele:1.05,res:0.93,spd:1.11} }, base:{hp:0.75,atk:0.7,def:0.75,ele:1.35,res:1.0,spd:1.35}, fastHours:12, path:"sprites/glimmerwick", palette:{ main:{ hue:57, width:18, minSat:0.4, range:45 }, accent:{ hue:0, width:15, minSat:0.5, range:30 } }, types:["Electric","Bug"], lifespanDays:14,
+  glimmerwick: { no:7, name:"Glimmerwick", flies:["adult","elder"], liesFlat:["baby"], growth:"fast", found:{ meadow:1, creek:0.5, forest:0.25 }, rarity:1, catchK:1.25, appetite:"small", critters:["snail"], stageStats:{ baby:{hp:0.49,atk:0.34,def:0.39,ele:0.85,res:0.62,spd:0.66}, adolescent:{hp:0.45,atk:0.20,def:0.95,ele:1.02,res:1.05,spd:0.25}, adult:{hp:0.52,atk:0.45,def:0.52,ele:1.25,res:0.82,spd:1.25}, elder:{hp:0.51,atk:0.45,def:0.51,ele:1.05,res:0.93,spd:1.11} }, base:{hp:0.75,atk:0.7,def:0.75,ele:1.35,res:1.0,spd:1.35}, fastHours:12, path:"sprites/glimmerwick", palette:{ main:{ hue:57, width:18, minSat:0.4, range:45 }, accent:{ hue:0, width:15, minSat:0.5, range:30 } }, types:["Electric","Bug"], lifespanDays:14,
     // Life cycle like a real firefly (decided Nov 30): glowworm 5 days (Electric/Earth, grounded), pupa 2 days
     // (Bug/Earth; doesn't move or eat, a slow wall), adult 5 and elder 2 (Electric/Bug). Its lantern glows (glow:true).
     stageEnds:[5/14,7/14,12/14], stageTypes:{ baby:["Electric","Earth"], adolescent:["Bug","Earth"] }, stageLabels:{ baby:"Glowworm", adolescent:"Pupa" }, pupa:true, glow:true, habitat:{ wet:[0.3,0.6,0.95] }, eats:HOMEFOOD,
@@ -293,31 +293,41 @@ export function lanternOf(img){
 }
 const noise=k=>{ let x=Math.sin(k*12.9898+78.233)*43758.5453; return x-Math.floor(x); };
 // How bright its lantern is right now (0 dark … 1 full flash)
-// Where a sprite meets the ground: the empty space below its lowest part (as a share of its height),
-// the middle of its feet across (the bottom slice of the creature), and how wide its body is.
-// Used to set it down on its shadow, with the shadow under its feet rather than the picture's middle.
-const footCache=new WeakMap();
-export function spriteFoot(img){
-  const none={gap:0,fx:0.5,bw:0.7};
-  if(!img||!(img.naturalHeight||img.height)) return none;
-  let v=footCache.get(img); if(v) return v;
+// ─── Shadows (decided Dec 1) ─────────────────────────────────────────────────
+// Each creature casts its own silhouette as a shadow: its outline flattened onto the ground at
+// its lowest row and leaned back, so the shadow meets every foot, tail and claw whatever the pose
+// or view. One lying flat on the ground (a glowworm) casts its whole outline, nudged down and
+// right, so all of it looks to touch the ground. Built once per sprite, at sprite size.
+const shadowCache=new WeakMap();
+export function groundShadow(img,flat=false){
+  if(!img||!(img.naturalHeight||img.height)||img.complete===false) return null; // (an image still loading; a recoloured canvas is ready)
+  const key=flat?"f":"s"; let byImg=shadowCache.get(img); if(byImg?.[key]) return byImg[key];
   const w=img.naturalWidth||img.width, h=img.naturalHeight||img.height;
+  let out=null;
   try{
     const cv=document.createElement("canvas"); cv.width=w; cv.height=h; const g=cv.getContext("2d"); g.drawImage(img,0,0);
-    const d=g.getImageData(0,0,w,h).data, on=(x,y)=>d[(y*w+x)*4+3]>40;
-    let top=-1,bot=-1,l=w,r=-1;
-    for(let y=0;y<h;y++){ let n=0; for(let x=0;x<w;x++) if(on(x,y)){ n++; if(x<l)l=x; if(x>r)r=x; } if(n>=2){ if(top<0) top=y; bot=y; } }
-    if(bot<0) v=none;
-    else {
-      // the feet: the bottom eighth of the creature
-      const band=Math.max(2,Math.round((bot-top)*0.12)); let sx=0,n=0;
-      for(let y=bot-band;y<=bot;y++) for(let x=0;x<w;x++) if(on(x,y)){ sx+=x; n++; }
-      v={gap:(h-1-bot)/h, fx:n?(sx/n+0.5)/w:0.5, bw:(r-l+1)/w};
+    const d=g.getImageData(0,0,w,h).data, on=(x,y)=>d[(y*w+x)*4+3]>40, A=82;
+    let top=-1,bot=-1;
+    for(let y=0;y<h;y++){ let n=0; for(let x=0;x<w;x++) if(on(x,y)) n++; if(n>=2){ if(top<0) top=y; bot=y; } }
+    if(bot>=0){
+      if(flat){
+        const sc=document.createElement("canvas"); sc.width=w; sc.height=h; const sg=sc.getContext("2d"), im=sg.createImageData(w,h);
+        for(let y=0;y<h;y++) for(let x=0;x<w;x++) if(on(x,y)) im.data[(y*w+x)*4+3]=A;
+        sg.putImageData(im,0,0); out={cv:sc,dx:2,dy:3};
+      } else {
+        const hgt=bot-top+1, sq=Math.max(3,Math.round(hgt*0.28)), sw=w+sq+2;
+        const sc=document.createElement("canvas"); sc.width=sw; sc.height=sq; const sg=sc.getContext("2d"), im=sg.createImageData(sw,sq);
+        for(let y=0;y<sq;y++){ const sy=top+Math.min(hgt-1,Math.floor(y*hgt/sq)), lean=Math.round((sq-y)*0.9);
+          for(let x=0;x<w;x++) if(on(x,sy)) im.data[(y*sw+x+lean)*4+3]=A; }
+        sg.putImageData(im,0,0); out={cv:sc,dx:0,dy:bot+3-sq};
+      }
     }
-  }catch{ v=none; }
-  if(img.complete) footCache.set(img,v);
-  return v;
+  }catch{ out=null; }
+  if(out){ byImg=byImg||{}; byImg[key]=out; shadowCache.set(img,byImg); }
+  return out;
 }
+// Ones that lie flat on the ground (the glowworm)
+export const liesFlat=c=>!!speciesOf(c).liesFlat?.includes(lifeStage(c).id);
 // Flying stages hover over their shadow instead of standing on it
 export const flies=c=>!!speciesOf(c).flies?.includes(lifeStage(c).id);
 export function glowLevel(c,stage,now=performance.now(),burstUntil=0){

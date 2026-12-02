@@ -2,7 +2,7 @@ import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { addXp, xpForWin, xpToNext, withBonus } from "../creatures/leveling.js";
 import { sky } from "../world/sky.js";
 import { BattleBackdrop } from "./backdrops.jsx";
-import { lifeStage, speciesOf, creatureSprite, useSpritesLoaded, CreatureIcon, glowLevel, drawGlowing, spriteFoot, flies } from "../creatures/species.jsx";
+import { lifeStage, speciesOf, creatureSprite, useSpritesLoaded, CreatureIcon, glowLevel, drawGlowing, groundShadow, liesFlat, flies } from "../creatures/species.jsx";
 import { typeBg, typeEdge } from "../creatures/typeTint.js";
 import { levelUpMoves, TYPE_COLORS } from "./moves.js";
 import { moveEffectText, FIELDS } from "./movelist.js";
@@ -16,14 +16,12 @@ export function BattleSprite({creature,size=90,flipped=false,shake=false,burst=0
   const st=lifeStage(creature), sp=speciesOf(creature);
   const img=creatureSprite(creature,st.id,flipped?"south-west":"north-east");
   const px=Math.round(size*Math.min(1.25,Math.max(0.75,creature.dna.size))*(0.55+0.45*st.scale));
-  // Set it down so its feet rest in its shadow, and the shadow sits under its feet (not the picture's
-  // middle). Flying ones hover: the shadow goes under their body, a little below them.
-  const ft=spriteFoot(img), fly=flies(creature), shW=Math.max(px*0.4,Math.min(px*0.85,ft.bw*px*0.75)), shH=px*0.16;
-  const drop=img&&!fly?Math.round(ft.gap*px-(2+shH*0.4)):0;
-  const shift=img?Math.round((0.5-ft.fx)*px):0;
-  const style={imageRendering:"pixelated",position:"relative",top:drop,left:shift,filter:shake?"brightness(1.6) saturate(1.5)":"none",transition:"filter 0.08s"};
+  const style={imageRendering:"pixelated",position:"relative",filter:shake?"brightness(1.6) saturate(1.5)":"none",transition:"filter 0.08s"};
+  // Its own silhouette as its shadow (flying ones: further down and fainter)
+  const sh=img?groundShadow(img,liesFlat(creature)):null, k=px/96, fly=flies(creature);
+  const shUrl=sh?(sh.url||(sh.url=sh.cv.toDataURL())):null;
   return <div style={{width:size,height:size,display:"flex",alignItems:"flex-end",justifyContent:"center",position:"relative"}}>
-    <div style={{position:"absolute",bottom:2,width:fly?shW*0.8:shW,height:fly?shH*0.8:shH,borderRadius:"50%",background:`rgba(0,0,0,${fly?0.18:0.25})`}}/>
+    {shUrl&&<img src={shUrl} alt="" style={{position:"absolute",imageRendering:"pixelated",pointerEvents:"none",left:(size-px)/2+sh.dx*k,top:size-px+(sh.dy+(fly?10:0))*k,width:sh.cv.width*k,height:sh.cv.height*k,opacity:fly?0.6:1}}/>}
     {img?(sp.glow?<GlowSprite img={img} creature={creature} stage={st.id} px={px} style={style} burst={burst}/>:<img src={img.src} alt={sp.name} width={px} height={px} style={style}/>):null}
   </div>;
 }

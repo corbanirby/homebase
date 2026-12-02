@@ -778,3 +778,9 @@ Three layers of food: **plants → critters → creatures** (plus remains and eg
   - For the Bond stage: how far it roams, whether it always catches up and comes back.
 
 - **Trees stay put (Nov 29):** gathering at a wild oak or pine no longer removes the tree. You pick up what's fallen under it (1–2 acorns or pine cones), and more falls in about a day; the tree keeps its sap for Thrummet.
+
+## Shadows (Dec 1)
+
+- Each creature casts its own silhouette as its shadow: its outline flattened onto the ground at its lowest point and leaned back, so the shadow meets every foot, tail and claw from any view (a flat oval couldn't, since the battle views are diagonal). Creatures stay where they were always drawn.
+- One lying flat (the glowworm) casts its whole outline nudged down and right, so all of it, tail included, touches the ground.
+- Flying adults (Thrummet, Glimmerwick) cast theirs further below them and fainter.
