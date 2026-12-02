@@ -361,7 +361,15 @@ export function BattleScreen({playerCreature,wildCreature,onEnd,onCapture,battle
   // You open an empty pod in front of it; how well the pod suits it changes the chance.
   // For now a refusal sometimes means it attacks the pod and breaks it (stage 11 brings the full scene).
   // Some species are harder to catch (Duskhowl), babies are easier and elders harder, a fatigued one easier (×1.25)
-  const catchK=()=>(speciesOf(wildCreature).catchK??1)*({baby:1.2,elder:0.8}[lifeStage(wildCreature).id]??1)*(enemy.fatigued?1.25:1);
+  // Its level (decided Dec 1): low levels easier, high levels harder, whatever you bring:
+  // ×1.2 at level 1, ×1 at level 10, down to ×0.6 at level 50
+  const levelK=lv=>lv<=10?1.2-0.2*(Math.max(1,lv)-1)/9:Math.max(0.6,1-0.4*(lv-10)/40);
+  // Its statuses (decided Dec 1): only the most helpful one counts. Ones that stop it getting away
+  // help most, muddled or scared help some, fired up makes it harder. Poison, burn and the like
+  // already help by wearing its health down.
+  const STATUS_K=[[1.5,["asleep","knocked","tangle","paralysis"]],[1.25,["drowsy","confusion","fear","blind"]],[0.75,["berserk","awake"]]];
+  const statusK=fx=>{ const ks=STATUS_K.filter(([,ids])=>ids.some(id=>(fx||[]).some(f=>f.id===id))).map(([k])=>k); return ks.length?Math.max(...ks):1; };
+  const catchK=()=>(speciesOf(wildCreature).catchK??1)*({baby:1.2,elder:0.8}[lifeStage(wildCreature).id]??1)*(enemy.fatigued?1.25:1)*levelK(enemy.level??wildCreature.level??1)*statusK(enemy.fx);
   const baseChance=()=>Math.min(0.95,Math.max(0.05,0.05+(1-enemy.battleHp/enemy.maxHp)*0.947)*catchK());
   const podChance=pod=>Math.min(0.95,Math.max(0.03,baseChance()*pod.fit));
   function tryCapture(pod){
