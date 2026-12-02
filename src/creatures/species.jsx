@@ -277,13 +277,18 @@ export function lanternOf(img){
     while(st.length){ const j=st.pop(); comp.push(j); const x=j%w, y=(j/w)|0;
       for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ const xx=x+dx, yy=y+dy, k=yy*w+xx; if(xx>=0&&yy>=0&&xx<w&&yy<h&&lit[k]&&!seen[k]){ seen[k]=1; st.push(k); } } }
     if(comp.length<3) for(const j of comp) lit[j]=0; }
+  // (just the lantern, in its own colours, for drawing over the dark at night)
+  const onlyCv=document.createElement("canvas"); onlyCv.width=w; onlyCv.height=h;
+  const og=onlyCv.getContext("2d"), oim=og.createImageData(w,h);
+  for(let i=0;i<w*h;i++) if(lit[i]) for(let k=0;k<4;k++) oim.data[i*4+k]=d[i*4+k];
+  og.putImageData(oim,0,0);
   let n=0, sx=0, sy=0, sr=0, sg=0, sb=0;
   for(let i=0;i<w*h;i++){ if(!lit[i]) continue; const o=i*4; n++; sx+=i%w; sy+=(i/w)|0; sr+=d[o]; sg+=d[o+1]; sb+=d[o+2];
     // Unlit: the lantern goes a dull olive
     const [hh,ss,vv]=rgb2hsv(d[o],d[o+1],d[o+2]); const [r,gg,b]=hsv2rgb(lit[i]===2?70:hh,Math.max(ss,0.35)*0.6,vv*0.38); d[o]=r; d[o+1]=gg; d[o+2]=b; }
   if(!n){ lanternCache.set(img,null); return null; }
   g.putImageData(im,0,0);
-  L={ dim:cv, cx:sx/n, cy:sy/n, r:Math.sqrt(n)*0.9+3, w, color:[Math.round(sr/n),Math.round(sg/n),Math.round(sb/n)] };
+  L={ dim:cv, only:onlyCv, cx:sx/n, cy:sy/n, r:Math.sqrt(n)*0.9+3, w, color:[Math.round(sr/n),Math.round(sg/n),Math.round(sb/n)] };
   lanternCache.set(img,L); return L;
 }
 const noise=k=>{ let x=Math.sin(k*12.9898+78.233)*43758.5453; return x-Math.floor(x); };

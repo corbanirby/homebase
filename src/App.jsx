@@ -7,7 +7,7 @@ import { catchUp, formatDuration } from "./engine/time.js";
 import { makeBattler, executeBattleMove, endOfRound, aiPickMove, leechDrain, typesOf } from "./battle/engine.js";
 import { isPassable } from "./world/tiles.js";
 import { makeLand, deriveMap, growLand, trample, timeSpeed, SOILS } from "./world/land.js";
-import { buildGround, drawWorld, SOIL_COLORS } from "./world/render.js";
+import { buildGround, drawWorld, SOIL_COLORS, PET_LIGHT_MS } from "./world/render.js";
 import { typeBg, typeEdge } from "./creatures/typeTint.js";
 import { makePlayer } from "./creatures/factory.js";
 import { makeResident, pickName, uniqueNames, migrateDiet, raiseToLevel, STARTER_LEVEL, DAY, VINE_MAX, HUNGRY_AT, WEAK_AT, conditionOf, conditionWord, fullnessWord, habitatWord, nextStageIn } from "./creatures/resident.js";
@@ -439,8 +439,10 @@ export default function Homebase(){
     if(c&&c.isEgg){ refreshUi(); setCardId(c.id); return; }
     if(c){
       const s=stateRef.current;
-      stateRef.current={...s,creatures:s.creatures.map(o=>o.id===c.id?{...o,petAt:s.clock||0,dcol:0,drow:0,wanderTimer:40}:o)};
-      addFloat("♥","#f9a8d4",{col:c.col,row:c.row-0.4});
+      // A grown Glimmerwick lights up for a while when you pet it
+      const glows=c.species==="glimmerwick"&&["adult","elder"].includes(lifeStage(c).id);
+      stateRef.current={...s,creatures:s.creatures.map(o=>o.id===c.id?{...o,petAt:s.clock||0,dcol:0,drow:0,wanderTimer:40,...(glows?{litUntil:(s.clock||0)+PET_LIGHT_MS}:{})}:o)};
+      addFloat(glows?"♥ ✨":"♥","#f9a8d4",{col:c.col,row:c.row-0.4});
       refreshUi(); setCardId(c.id); setRenaming(null);
       return;
     }
@@ -529,7 +531,10 @@ export default function Homebase(){
   // It still counts as on your vine (it fights with you). One at a time.
   const FIELD_LIGHT={glimmerwick:"flashpattern",flintback:"flintstrike"};
   const knowsMove=(c,id)=>(c.learned||[]).includes(id)||(c.moves||[]).some(m=>m.id===id);
-  const lightMoveOf=c=>{ const id=FIELD_LIGHT[c?.species]; return id&&knowsMove(c,id)?id:null; };
+  // (a Glimmerwick only gives light once grown)
+  const lightMoveOf=c=>{ const id=FIELD_LIGHT[c?.species]; if(c?.species==="glimmerwick"&&!["adult","elder"].includes(lifeStage(c).id)) return null; return id&&knowsMove(c,id)?id:null; };
+  // At home: use its light-the-way move to turn its light on (it stays on until you put it out)
+  const toggleLight=id=>{ const s=stateRef.current; stateRef.current={...s,creatures:s.creatures.map(o=>o.id===id?{...o,lightOn:!o.lightOn,litUntil:o.lightOn?null:o.litUntil}:o)}; refreshUi(); saveNow(); };
   const followMe=(id,light)=>{
     const s=stateRef.current; if(!s?.trip) return;
     const p=s.trip.player;
@@ -1589,6 +1594,9 @@ export default function Homebase(){
                         style={{...btnBase,touchAction:"manipulation",flex:"1 1 45%",minHeight:36,fontSize:12,padding:"4px 8px"}}>
                         {o.icon} {o.label.charAt(0).toUpperCase()+o.label.slice(1)} <span style={{color:"#86efac"}}>×{o.n}</span></button>)}
                     </div></div>; })()}
+                {uiState.where!=="out"&&lightMoveOf(c)&&(()=>{ const on=!!stateRef.current?.creatures.find(o=>o.id===c.id)?.lightOn;
+                  return <button onClick={()=>toggleLight(c.id)} style={{...btnBase,touchAction:"manipulation",height:40,fontSize:13,border:"1.5px solid rgba(253,230,138,0.45)",color:"#fde68a"}}>
+                    {on?"✨ Its light is on · put it out":`✨ Light the way (${moveById(lightMoveOf(c)).name})`}</button>; })()}
                 {uiState.where==="out"&&vine.includes(c.id)&&(()=>{ const sNow=stateRef.current, out=foragersOf(sNow||{}).find(f=>f.id===c.id);
                   if(out) return <button onClick={()=>callBackForager(c.id)} disabled={!!out.fight||out.phase==="return"}
                     style={{...btnBase,touchAction:"manipulation",height:40,fontSize:13,opacity:out.fight||out.phase==="return"?0.45:1}}>

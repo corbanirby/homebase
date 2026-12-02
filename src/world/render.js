@@ -1,7 +1,7 @@
 import { TS } from "../config.js";
 import { PLANT_SPECIES } from "../plants/plants.js";
 import { TILES } from "./tiles.js";
-import { lifeStage, speciesOf, creatureSprite, facingOf, glowLevel, drawGlowing, drawHalo } from "../creatures/species.jsx";
+import { lifeStage, speciesOf, creatureSprite, facingOf, glowLevel, drawGlowing, drawHalo, lanternOf } from "../creatures/species.jsx";
 import { hiddenPupa } from "../sim/pupa.js";
 import { dnaColor } from "../creatures/dna.js";
 
@@ -198,6 +198,7 @@ export function cameraFor(player, W, H, map) {
 
 // ─── Drawing ──────────────────────────────────────────────────────────────────
 export function drawWorld(ctx, W, H, state, map, ground, tick, overlay = null, land = null, target = null, focusId = null) {
+  frameNo++;
   const cam = cameraFor(state.player, W, H, map);
   const COLS = map[0].length, ROWS = map.length;
   ctx.imageSmoothingEnabled = false;
@@ -277,16 +278,23 @@ const NOCTURNAL = new Set(["possumbra", "duskhowl"]);
 // Where each night creature's eyes are on its sprite (pixels on the 96×96 image), by stage and
 // direction, read off the sprites by hand. No entry = its eyes can't be seen from that side.
 const EYES = {"possumbra":{"baby":{"south":[[37.6,53],[52.4,53]],"south-east":[[54.8,57.6],[66,53.6]],"east":[[68,50.6],[76.6,46.4]],"north-east":[[73,42]],"north-west":[[23.4,42]],"west":[[27.8,50.6],[19.4,46.4]],"south-west":[[27.4,54],[38,57.2]]},"adolescent":{"south":[[41,60],[51,60]],"south-east":[[60.6,62.6],[69.8,61.6]],"east":[[77,56.4]],"north-east":[[77.4,43.6]],"north-west":[[19.4,44]],"west":[[18.6,56]],"south-west":[[21.6,62],[30.4,63]]},"adult":{"south":[[34.6,62],[46.6,62]],"south-east":[[59.4,63.6],[70.4,62.6]],"east":[[77,58.4],[86.4,54.4]],"north-east":[[81.2,47.2]],"north-west":[[15.4,47.4]],"west":[[19,58.4],[10,56]],"south-west":[[21.6,63],[32.8,63]]},"elder":{"south":[[38.6,65],[50.2,65]],"south-east":[[61,64.2],[72,63.2]],"east":[[78,59.4],[87.6,57.6]],"north-east":[[81.6,48.6]],"north-west":[[14.6,48.4]],"west":[[18.2,59],[8.6,57.6]],"south-west":[[20,63.4],[31.4,63.4]]}},"duskhowl":{"baby":{"south":[[38,41.6],[52.4,41.6]],"south-east":[[60,46.4],[71,43.6]],"east":[[77,38.4]],"west":[[18.6,38.4]],"south-west":[[20,44],[31.4,46.4]]},"adolescent":{"south":[[36.5,61.5],[48.5,61.5]],"south-east":[[73.3,61.7],[84,62]],"east":[[83.3,47.7]],"west":[[11.7,47.7]],"south-west":[[21.7,61.7],[11,62]]},"adult":{"south":[[30,59.7],[40.5,60]],"south-east":[[73.5,62],[84.3,61.3]],"east":[[81.8,47.8]],"west":[[13.2,47.8]],"south-west":[[10.7,61.3],[21.5,62]]},"elder":{"south":[[36,68.6],[48.4,68.6]],"south-east":[[69,68.6],[80,68.6]],"east":[[83,52.4],[92,52.4]],"north-east":[[90,42.4]],"north-west":[[6,42]],"west":[[13,52.4],[4,52.4]],"south-west":[[16,68.6],[27,68.6]]}}};
+let frameNo = 0;
 const drawnAt = new Map(); // where each creature was drawn this frame (for eyeshine)
 const FACE_ANGLE = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 };
 let nightCv = null;
-function creatureLight(c, follow, tick) {
-  const sp = c.species, st = lifeStage(c).id, lead = follow && follow.id === c.id && follow.light;
+// A creature's light is on when it's lighting the way for you out in Atlanta, or at home when
+// you've used its light-the-way move on it (on until you put it out) or just petted it (a while)
+export const PET_LIGHT_MS = 30 * 60000;
+const lightOn = (c, clock) => !!c.lightOn || (c.litUntil != null && clock < c.litUntil);
+function creatureLight(c, follow, tick, clock = 0) {
+  const sp = c.species, st = lifeStage(c).id, lead = (follow && follow.id === c.id && follow.light) || lightOn(c, clock);
   if (sp === "glimmerwick") {
+    // (decided Dec 1) Glowworms and pupae give no light. An adult or elder only blinks its tail
+    // (drawn over the dark below) unless its light is on.
+    if (st === "baby" || st === "adolescent") return null;
     const lv = glowLevel(c, st);
-    if (hiddenPupa(c)) return { r: 0.7, k: 0.35 + 0.3 * lv, col: [200, 255, 110] };
     if (lead) return { r: 4 * (0.75 + 0.25 * lv), k: 0.95, col: [200, 255, 100] };
-    return { r: 1.6 * lv + 0.5, k: 0.5 + 0.5 * lv, col: [200, 255, 100] }; // fireflies blinking around the yard
+    return null;
   }
   if (sp === "flintback") {
     const fl = 0.9 + 0.1 * Math.sin(tick * 0.37 + c.id) * Math.sin(tick * 0.13);
@@ -315,7 +323,7 @@ function drawNight(ctx, W, H, cam, state, worldLights = []) {
     if (c.isEgg) continue;
     const x = c.col * TS - cam.x, y = c.row * TS - cam.y;
     if (x < -TS * 6 || x > W + TS * 6 || y < -TS * 6 || y > H + TS * 6) continue;
-    const L = creatureLight(c, state.follow, tick);
+    const L = creatureLight(c, state.follow, tick, state.clock || 0);
     if (L) lights.push({ x, y: y - TS * 0.6, r: TS * L.r, k: L.k, col: L.col });
     if (NOCTURNAL.has(c.species) && c.wild !== false && Math.hypot(c.col - pl.col, c.row - pl.row) < 8) eyes.push(c);
   }
@@ -331,6 +339,17 @@ function drawNight(ctx, W, H, cam, state, worldLights = []) {
     g.fill();
   }
   ctx.drawImage(nightCv, 0, 0, W, H);
+  // A Glimmerwick's blinking tail shows through the dark, as it does by day
+  for (const c of state.creatures) {
+    if (c.species !== "glimmerwick" || c.isEgg || hiddenPupa(c)) continue;
+    const st = lifeStage(c).id; if (st === "baby" || st === "adolescent") continue;
+    const at = drawnAt.get(c.id); if (!at || at.frame !== frameNo) continue;
+    const img = creatureSprite(c, st, facingOf(c)), L = lanternOf(img); if (!L?.only) continue;
+    const lv = Math.max(0, Math.min(1, glowLevel(c, st)));
+    ctx.save(); ctx.globalAlpha = lv; ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(L.only, at.left, Math.round(at.top), Math.round(at.h), Math.round(at.h)); ctx.restore();
+    drawHalo(ctx, at.left + L.cx * at.h / L.w, at.top + L.cy * at.h / L.w, L.r * at.h / L.w * 2.4, lv, L.color);
+  }
   // Light has a colour: the headlamp warm yellow, a Glimmerwick green-yellow, fire orange
   ctx.save(); ctx.globalCompositeOperation = "overlay";
   for (const L of lights) {
@@ -552,7 +571,7 @@ function drawCreature(ctx, c, tick, cam, focused) {
   const weak = (c.fullness ?? 1) < 0.15;
   const bob = moving ? Math.round(Math.abs(Math.sin(tick * 0.25 + c.id)) * 1.5) : c.state === "eat" ? Math.round(Math.abs(Math.sin(tick * 0.12)) * 2) : 0;
   const top = footY - h + bob * (c.state === "eat" ? 1 : -1);
-  drawnAt.set(c.id, { x, top, h, left: Math.round(x - h / 2) });
+  drawnAt.set(c.id, { x, top, h, left: Math.round(x - h / 2), frame: frameNo });
   if (img) {
     if (weak) ctx.globalAlpha = 0.75;
     if (sp.glow) drawGlowing(ctx, img, glowLevel(c, st.id), Math.round(x - h / 2), Math.round(top), Math.round(h), Math.round(h));
