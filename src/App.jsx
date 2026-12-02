@@ -7,6 +7,7 @@ import { catchUp, formatDuration } from "./engine/time.js";
 import { makeBattler, executeBattleMove, endOfRound, aiPickMove, leechDrain, typesOf } from "./battle/engine.js";
 import { isPassable } from "./world/tiles.js";
 import { makeLand, deriveMap, growLand, trample, timeSpeed, SOILS } from "./world/land.js";
+import { likeAt, likeWord, likesOf } from "./sim/likes.js";
 import { buildGround, drawWorld, SOIL_COLORS, PET_LIGHT_MS } from "./world/render.js";
 import { typeBg, typeEdge } from "./creatures/typeTint.js";
 import { makePlayer } from "./creatures/factory.js";
@@ -1428,12 +1429,13 @@ export default function Homebase(){
                 </div>
                 {[["Fullness",c.fullness,fullnessWord(c.fullness),c.fullness>=HUNGRY_AT?"#86efac":c.fullness>=WEAK_AT?"#facc15":"#f87171"],
                   ["Health",c.hp,Math.round(c.hp*100)+"%","#86efac"],
-                  ["Habitat",c.habitat,habitatWord(c,cell),condColor(c.habitat)]].map(([k,val,word,col])=>(
+                  ["Habitat",c.habitat,uiState.where==="out"||!landRef.current?habitatWord(c,cell):likeWord(likeAt(c,landRef.current,stateRef.current?.plants||[],c.col,c.row)),condColor(c.habitat)]].map(([k,val,word,col])=>(
                   <div key={k} style={{display:"flex",alignItems:"center",gap:8}}>
                     <span style={{color:"#8a9a7a",fontSize:11,width:56}}>{k}</span>{bar(val,col)}
                     <span style={{color:"#cbd5c0",fontSize:11,width:92,textAlign:"right"}}>{word}</span>
                   </div>
                 ))}
+                {likesOf(c)&&<div style={{color:"#9aab8a",fontSize:11,lineHeight:1.5}}>Likes {likesOf(c).text}{uiState.where!=="out"&&!c.isEgg?(c.spot?" · has a favourite spot":" · looking for a spot it likes"):""}</div>}
                 {(()=>{ const sts=statusSummary(c), word=staminaWord(c); return (
                   <div style={{display:"flex",flexWrap:"wrap",gap:6,alignItems:"center",fontSize:11}}>
                     <span style={{color:word==="Fresh"?"#86efac":word==="Winded"?"#facc15":"#f87171"}}>Stamina: {word}</span>

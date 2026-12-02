@@ -784,3 +784,10 @@ Three layers of food: **plants → critters → creatures** (plus remains and eg
 - Each creature casts its own silhouette as its shadow: its outline flattened onto the ground at its lowest point and leaned back, so the shadow meets every foot, tail and claw from any view (a flat oval couldn't, since the battle views are diagonal). Creatures stay where they were always drawn.
 - One lying flat (the glowworm) casts its whole outline nudged down and right, so all of it, tail included, touches the ground.
 - Flying adults (Thrummet, Glimmerwick) cast theirs further below them and fainter.
+
+## Behavior: favourite spots (Dec 2)
+
+- Each species likes certain ground at home, on top of the wetness that suits it; the Habitat bar is now how much it likes where it is (half wetness, half its likes). Likes: Ramtarug wet ground with reeds near water; Kudzoon kudzu, rich soil at a forest edge; Thrummet trees and shade; Scuffinch meadow and tall grass, wildflowers, open ground; Flintback bare rock and stony ground, warm and dry; Shoalclaw the water's edge, sandy or rocky banks, algae; Glimmerwick glowworm damp shaded ground under trees near water, adult tall grass and tree edges near water (night meadow flights come with daily rhythms); Possumbra cover (trees, pines, kudzu); Clattershell soft soil to dig, pines; Duskhowl edges where cover meets open ground, away from the busy middle.
+- A creature looks around (about 6 tiles it can walk to) for the spot it likes best, less for crowding (others' spots), a long walk or an ant nest; mates like being near each other. It remembers that spot as its favourite and mostly stays there, resting nearly still with now and then a step or a short potter. Hungry, it leaves to eat, then goes back. It looks again every so often and moves if a clearly better spot turns up or its spot stops suiting it.
+- Its card says what it likes and whether it has a favourite spot.
+- In Atlanta, wild creatures drift toward the land their kind is most often found on, and linger there.

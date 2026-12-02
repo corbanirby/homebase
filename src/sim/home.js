@@ -13,6 +13,7 @@ import { eatCritters, countOn, surfaceStep, JAR_MAX, jarCount, critterName } fro
 import { dietOf, SCROUNGE, SCROUNGE_YIELD } from "../creatures/diet.js";
 import { SOILS } from "../world/land.js";
 import { movePlayer, softCollide } from "./movement.js";
+import { likeAt, findSpot, spotContext, pathToSpot } from "./likes.js";
 import { tickStatuses, restoreStamina, canHeal } from "../battle/statuses.js";
 
 const STAGE_SPEED = { baby: 0.6, adolescent: 0.85, adult: 1, elder: 0.7 };
@@ -75,6 +76,7 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
   const clock = (state.clock || 0) + dtMs;
 
   const byId = new Map(creatures.map(c => [c.id, c]));
+  const likeCtx = land ? spotContext(land, plants) : null;
   const surfacedEaten = new Set();
   const moved = creatures.map(c => {
     if (c.isEgg) return c; // eggs sit where they were laid
@@ -103,7 +105,10 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
     // Resting at home heals fully in about 3 hours
     if (hp < 1 && canHeal(c)) hp = Math.min(1, hp + dtMs / (3 * HOUR));
     const cell = land?.cells[Math.floor(row)]?.[Math.floor(col)];
-    habitat += (habitatFit(c, cell) - habitat) * Math.min(1, dtMs / (2 * HOUR));
+    // (how much it likes where it is: the wetness that suits it plus its kind's likes)
+    const here = land ? likeAt(c, land, plants, col, row, likeCtx) : habitatFit(c, cell);
+    habitat += (here - habitat) * Math.min(1, dtMs / (2 * HOUR));
+    let spot = c.spot || null, spotPath = c.spotPath || null, spotStall = c.spotStall || 0;
 
     const weak = fullness < WEAK_AT;
     const spd = c.dna.speed * (SPECIES[c.species]?.base?.spd ?? 1) * 0.03 * (STAGE_SPEED[st.id] || 1) * (weak ? 0.4 : 1);
@@ -155,7 +160,39 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
         cs = "wander"; targetId = null; wanderTimer = 0;
       }
     }
-    if (cs === "wander") {
+    if (cs === "wander" && land && !pupa && !weak) {
+      // Its favourite spot: look again now and then (or if the spot stopped suiting it), keep the best
+      if (!spot || (tick + c.id * 7) % 600 === 0) {
+        const s0 = spot ? likeAt(c, land, plants, spot.col, spot.row, likeCtx) : -1;
+        const b = findSpot({ ...c, col, row }, land, plants, map, creatures, critters, likeCtx, Math.floor(player.col) + "," + Math.floor(player.row));
+        if (b && (!spot || b.s > s0 + 0.08 || s0 < 0.3)) { spot = { col: b.col, row: b.row }; spotPath = b.path; }
+      }
+      // Ant nests bite: it won't stand around on one
+      if ((critters[Math.floor(col) + "," + Math.floor(row)]?.ant || 0) >= 8 && wanderTimer > 10) { wanderTimer = 0; spot = null; }
+      if (spot) {
+        const sx = spot.col + 0.5, sy = spot.row + 0.5, d = Math.hypot(sx - col, sy - row);
+        if (d > 1.6) {
+          // Heading back to its spot, tile by tile along the way there (it gives up on one it can't reach)
+          if (!spotPath || !spotPath.length) spotPath = pathToSpot({ col, row }, spot, map, Math.floor(player.col) + "," + Math.floor(player.row));
+          if (!spotPath) spot = null;
+          else if (spotStall < 0) spotStall++; // (stepping round something in the way)
+          else if ((spotStall = Math.hypot(col - (c.lastCol ?? -9), row - (c.lastRow ?? -9)) < spd * 0.3 ? spotStall + 1 : 0) > 50) {
+            // Blocked (you, or another creature, in the way): step aside a moment, then try again
+            const a = Math.random() * Math.PI * 2; dcol = Math.cos(a) * spd; drow = Math.sin(a) * spd; spotStall = -30; spotPath = null;
+          } else {
+            while (spotPath.length > 1 && Math.hypot(spotPath[0][0] + 0.5 - col, spotPath[0][1] + 0.5 - row) < 0.25) spotPath = spotPath.slice(1);
+            const [gx, gy] = spotPath.length ? [spotPath[0][0] + 0.5, spotPath[0][1] + 0.5] : [sx, sy], dg = Math.hypot(gx - col, gy - row) || 1;
+            dcol = (gx - col) / dg * Math.min(spd, dg); drow = (gy - row) / dg * Math.min(spd, dg); wanderTimer = 20;
+          }
+        } else if ((spotPath = null), --wanderTimer <= 0) {
+          // Resting at its spot: nearly still; now and then a step or a short potter close by
+          const roll = Math.random();
+          if (roll < 0.7) { dcol = 0; drow = 0; wanderTimer = 150 + Math.random() * 250; }
+          else { const a = Math.random() * Math.PI * 2, k = roll < 0.9 ? 0.5 : 1; dcol = Math.cos(a) * spd * k; drow = Math.sin(a) * spd * k; wanderTimer = 15 + Math.random() * (roll < 0.9 ? 15 : 45); }
+        } else if (d > 1.2 && (dcol || drow)) { dcol = (sx - col) / d * spd * 0.5; drow = (sy - row) / d * spd * 0.5; }
+      }
+    }
+    if (cs === "wander" && !(land && !pupa && !weak && spot)) {
       // Ant nests bite: it won't stand around on one
       if ((critters[Math.floor(col) + "," + Math.floor(row)]?.ant || 0) >= 8 && wanderTimer > 10) wanderTimer = 0;
       if (--wanderTimer <= 0) {
@@ -181,7 +218,7 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
       if (ok(col, row + drow)) row += drow; else { drow = -drow; if (cs === "wander") wanderTimer = 0; }
       col = Math.max(0.5, Math.min(COLS - 0.5, col)); row = Math.max(0.5, Math.min(ROWS - 0.5, row));
     }
-    let out = { ...c, col, row, dcol, drow, path, stall, lastCol, lastRow, age, fullness, hp, habitat, wanderTimer, state: cs, targetId, biteTimer, stageId };
+    let out = { ...c, col, row, dcol, drow, path, stall, lastCol, lastRow, age, fullness, hp, habitat, wanderTimer, state: cs, targetId, biteTimer, stageId, spot, spotPath, spotStall };
     if (pupa) out.pupaCell = pupaCell; else if (c.pupaCell) delete out.pupaCell;
     // A Shoalclaw moulting into its next size: soft and pale for a few hours, and a lost claw grows back
     if (SPECIES[c.species]?.moults) {

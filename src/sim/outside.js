@@ -1,3 +1,4 @@
+import { wildLikedDir } from "./likes.js";
 import { newId } from "../engine/ids.js";
 import { isPassable, isCover } from "../world/tiles.js";
 import { atlanta, areaKey, AREA, WORLD_V } from "../world/atlanta.js";
@@ -281,8 +282,12 @@ export function simulateOutside(state, tick, input, dtMs) {
         dcol = (tx - col) / td * spd * 1.3; drow = (ty - row) / td * spd * 1.3;
       }
     } else if (--wanderTimer <= 0) {
-      if (Math.random() < 0.4) { dcol = 0; drow = 0; } else { const a = Math.random() * Math.PI * 2; dcol = Math.cos(a) * spd; drow = Math.sin(a) * spd; }
-      wanderTimer = 40 + Math.random() * 100;
+      // (decided Dec 2) It drifts toward the land its kind likes, and lingers once it's there
+      const tier = b => landTier(c.species, b), bAt = (x, y) => w.biome[y]?.[x], hereT = tier(bAt(Math.floor(col), Math.floor(row)));
+      const go = Math.random() < 0.6 ? wildLikedDir({ col, row }, bAt, tier, map) : null;
+      if (go) { const d = Math.hypot(go.x - col, go.y - row) || 1; dcol = (go.x - col) / d * spd; drow = (go.y - row) / d * spd; wanderTimer = Math.min(140, d / spd); }
+      else if (Math.random() < 0.4 + 0.4 * Math.min(1, hereT)) { dcol = 0; drow = 0; wanderTimer = 60 + Math.random() * 160; }
+      else { const a = Math.random() * Math.PI * 2; dcol = Math.cos(a) * spd; drow = Math.sin(a) * spd; wanderTimer = 40 + Math.random() * 100; }
     }
     if (isPassable(map, col + dcol, row)) col += dcol; else { dcol = -dcol; wanderTimer = 0; }
     if (isPassable(map, col, row + drow)) row += drow; else { drow = -drow; wanderTimer = 0; }
