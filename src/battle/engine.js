@@ -391,6 +391,10 @@ const ENDED = { poison:"is no longer poisoned", fear:"is no longer afraid", blin
   burn:"'s burn cools", bleed:"stops bleeding", paralysis:"can move freely again", wet:"dries off", berserk:"calms down", drift:"stops drifting", stalk:"loses the scent", decoy:"'s dropped tail goes still", playdead:"gets back up" };
 export function endOfRound(b0) {
   const b={...b0,fx:[...(b0.fx||[])]}, msgs=[];
+  // (each message remembers its health at that moment, so the bar can move one step at a time)
+  const hpAt=[], push0=msgs.push.bind(msgs);
+  msgs.push=(...m)=>{ for(const x of m){ push0(x); hpAt.push(b.battleHp); } return msgs.length; };
+  msgs.hpAt=hpAt;
   if (b.battleHp<=0) return {b,msgs};
   const pz=level(b.fx,"poison");
   if (pz) { const d=Math.max(1,Math.floor(b.maxHp*0.02*pz)); b.battleHp=Math.max(0,b.battleHp-d); msgs.push(`☠️ ${b.label} takes ${d} from poison`); holdOn(b,msgs); }

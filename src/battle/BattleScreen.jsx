@@ -280,9 +280,13 @@ export function BattleScreen({playerCreature,wildCreature,onEnd,onCapture,battle
     roundRef.current++;
     const start=items.length;
     // Leech first (the leecher drinks), then each side's own end of round, then the field
+    // Each step that changes health gets its own message and its own move of the bar
+    // (leech, then growing, then the rest), rather than all landing at once
+    const hpStep=(pHp,eHp)=>()=>{ if(pHp!=null) setPlayer(x=>({...x,battleHp:pHp})); if(eHp!=null) setEnemy(x=>({...x,battleHp:eHp})); };
     const l1=leechDrain(p,e); p=l1.victim; e=l1.other;
+    for(const m of l1.msgs) items.push({msg:m,applyState:hpStep(p.battleHp,e.battleHp)});
     const l2=leechDrain(e,p); e=l2.victim; p=l2.other;
-    for(const m of [...l1.msgs,...l2.msgs]) items.push({msg:m});
+    for(const m of l2.msgs) items.push({msg:m,applyState:hpStep(p.battleHp,e.battleHp)});
     // The vine stays connected: a leecher of yours resting on the bench keeps drinking (decided Nov 30)
     const lf=(e.fx||[]).find(f=>f.id==="leech");
     if(lf&&lf.src!==p.id&&e.battleHp>0){
@@ -294,18 +298,19 @@ export function BattleScreen({playerCreature,wildCreature,onEnd,onCapture,battle
           const d=Math.max(1,Math.floor(e.maxHp*0.03));
           e={...e,battleHp:Math.max(0,e.battleHp-d)};
           if(!(saved.fx||[]).some(f=>f.id==="festering")) onSaveBattleHp(idx,Math.min(lb.maxHp,lb.battleHp+d),lb.maxHp);
-          items.push({msg:`🩸 ${lb.label} drains ${d} HP from ${e.label} from the bench`});
+          items.push({msg:`🩸 ${lb.label} drains ${d} HP from ${e.label} from the bench`,applyState:hpStep(null,e.battleHp)});
         }
       }
     }
     const rp=endOfRound(p), re=endOfRound(e);
     const f=fieldRef.current;
     if(f){ const t=f.turns-1; if(t<=0){ items.push({msg:f.id==="hotrocks"?"The rocks cool down.":"The vines on the ground wither back.",applyState:()=>setField(null)}); fieldRef.current=null; } else setField({...f,turns:t}); }
-    for(const m of rp.msgs) items.push({msg:m});
-    for(const m of re.msgs) items.push({msg:m});
+    rp.msgs.forEach((m,i)=>items.push({msg:m,applyState:hpStep(rp.msgs.hpAt?.[i],null)}));
+    re.msgs.forEach((m,i)=>items.push({msg:m,applyState:hpStep(null,re.msgs.hpAt?.[i])}));
     const apply=()=>{ setPlayer(rp.b); playerRef.current=rp.b; setEnemy(re.b); enemyRef.current=re.b; };
-    // Applied with the first end-of-round message, or (with none) after the last move message, so the move's own update can't undo the countdown
-    const at=items.length>start?start:items.length-1;
+    // Applied with the last end-of-round message (each earlier one only moves the health bars), or
+    // (with none) after the last move message, so the move's own update can't undo the countdown
+    const at=items.length-1;
     if(at>=0){ const it=items[at], prev=it.applyState; items[at]={...it,applyState:()=>{ if(prev) prev(); apply(); }}; }
     else apply();
     return {p:rp.b,e:re.b};

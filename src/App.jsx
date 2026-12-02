@@ -392,12 +392,18 @@ export default function Homebase(){
         const sp=kind==="spring"?w.springs.find(q=>Math.hypot(q.c+0.5-tp.col,q.r+0.5-tp.row)<1.8):null;
         const key=sp?`spring:${sp.c},${sp.r}`:`shoal:${Math.round(tp.col/6)}`;
         const last=s0.world?.restAt?.[key], wait=last!=null?REST_REFILL_MS-((s0.clock||0)-last):0;
-        if(wait>0){ addFloat(`${kind==="spring"?"The spring":"The shoals"} needs about ${formatDuration(wait)} to refill`,"#93c5fd",tp); refreshUi(); setPanel("creatures"); return; }
-        const carried=new Set([...(s0.vine||[]),...(s0.trip.bag||[])]);
-        stateRef.current={...s0,world:{...s0.world,restAt:{...(s0.world?.restAt||{}),[key]:s0.clock||0}},
-          creatures:s0.creatures.map(c=>carried.has(c.id)&&!c.isEgg?{...c,hp:Math.min(1,(c.hp||0)+0.25)}:c)};
-        addFloat(kind==="spring"?"Your creatures drink at the spring: +25% health":"Your creatures rest at the shoals: +25% health","#93c5fd",tp);
-        refreshUi(); setPanel("creatures"); return;
+        // (still refilling: just say so; the creatures list only opens when it can heal)
+        if(wait>0){ addFloat(`${kind==="spring"?"The spring":"The shoals"} needs about ${formatDuration(wait)} to refill`,"#93c5fd",tp); refreshUi(); return; }
+        // Open the list first, then heal a moment later so you see the health bars fill
+        stateRef.current={...s0,world:{...s0.world,restAt:{...(s0.world?.restAt||{}),[key]:s0.clock||0}}};
+        refreshUi(); setPanel("creatures");
+        setTimeout(()=>{
+          const s1=stateRef.current, carried=new Set([...(s1.vine||[]),...(s1.trip?.bag||[])]);
+          stateRef.current={...s1,creatures:s1.creatures.map(c=>carried.has(c.id)&&!c.isEgg?{...c,hp:Math.min(1,(c.hp||0)+0.25)}:c)};
+          addFloat(kind==="spring"?"Your creatures drink at the spring: +25% health":"Your creatures rest at the shoals: +25% health","#93c5fd",tp);
+          refreshUi(); saveNow();
+        },450);
+        return;
       }
       return;
     }
