@@ -1,7 +1,7 @@
 import { COLS, ROWS } from "../config.js";
 import { newId } from "../engine/ids.js";
 import { isPassable } from "../world/tiles.js";
-import { SPECIES, lifeStage, aStage, isPupa, instarOf, moulting, clawGone } from "../creatures/species.jsx";
+import { SPECIES, lifeStage, aStage, isPupa, instarOf, moulting, clawGone, turnFacing } from "../creatures/species.jsx";
 import { pupaCellAt, canReachPupa, eatsBugs } from "./pupa.js";
 import { HOUR, HUNGRY_AT, WEAK_AT, habitatFit, hungerRate } from "../creatures/resident.js";
 import { eatPlant, PLANT_SPECIES } from "../plants/plants.js";
@@ -185,9 +185,11 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
             dcol = (gx - col) / dg * Math.min(spd, dg); drow = (gy - row) / dg * Math.min(spd, dg); wanderTimer = 20;
           }
         } else if ((spotPath = null), --wanderTimer <= 0) {
-          // Resting at its spot: nearly still; now and then a step or a short potter close by
+          // Resting at its spot: nearly still; it turns to look another way now and then (one
+          // eighth of a turn, like south to south-west), and once in a while takes a step or a short potter
           const roll = Math.random();
-          if (roll < 0.7) { dcol = 0; drow = 0; wanderTimer = 150 + Math.random() * 250; }
+          if (roll < 0.45) { dcol = 0; drow = 0; turnFacing(c); wanderTimer = 80 + Math.random() * 160; }
+          else if (roll < 0.7) { dcol = 0; drow = 0; wanderTimer = 150 + Math.random() * 250; }
           else { const a = Math.random() * Math.PI * 2, k = roll < 0.9 ? 0.5 : 1; dcol = Math.cos(a) * spd * k; drow = Math.sin(a) * spd * k; wanderTimer = 15 + Math.random() * (roll < 0.9 ? 15 : 45); }
         } else if (d > 1.2 && (dcol || drow)) { dcol = (sx - col) / d * spd * 0.5; drow = (sy - row) / d * spd * 0.5; }
       }

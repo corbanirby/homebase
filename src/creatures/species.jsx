@@ -365,6 +365,11 @@ export function useSpritesLoaded(){
 }
 // Facing from movement on the top-down map; remembered while standing still
 const facingById=new Map();
+// Turn one step (an eighth of a turn) left or right where it stands, e.g. south to south-west
+export function turnFacing(c,dir=Math.random()<0.5?-1:1){
+  const cur=facingById.get(c.id)||"south-east", i=DIRS8.indexOf(cur);
+  facingById.set(c.id,DIRS8[((i<0?0:i)+dir+8)%8]);
+}
 export function facingOf(c){
   const sx=c.dcol, sy=c.drow;
   if(Math.hypot(sx,sy)>0.004){
