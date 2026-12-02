@@ -274,6 +274,9 @@ export function drawWorld(ctx, W, H, state, map, ground, tick, overlay = null, l
 // Glimmerwick's lantern, a Flintback's fire; much more from one following you with its
 // light-the-way move). Nocturnal creatures out in the dark show eyeshine.
 const NOCTURNAL = new Set(["possumbra", "duskhowl"]);
+// Where each night creature's eyes are on its sprite (pixels on the 96×96 image), by stage and
+// direction, read off the sprites by hand. No entry = its eyes can't be seen from that side.
+const EYES = {"possumbra":{"baby":{"south":[[37.6,53],[52.4,53]],"south-east":[[54.8,57.6],[66,53.6]],"east":[[68,50.6],[76.6,46.4]],"north-east":[[73,42]],"north-west":[[23.4,42]],"west":[[27.8,50.6],[19.4,46.4]],"south-west":[[27.4,54],[38,57.2]]},"adolescent":{"south":[[41,60],[51,60]],"south-east":[[60.6,62.6],[69.8,61.6]],"east":[[77,56.4]],"north-east":[[77.4,43.6]],"north-west":[[19.4,44]],"west":[[18.6,56]],"south-west":[[21.6,62],[30.4,63]]},"adult":{"south":[[34.6,62],[46.6,62]],"south-east":[[59.4,63.6],[70.4,62.6]],"east":[[77,58.4],[86.4,54.4]],"north-east":[[81.2,47.2]],"north-west":[[15.4,47.4]],"west":[[19,58.4],[10,56]],"south-west":[[21.6,63],[32.8,63]]},"elder":{"south":[[38.6,65],[50.2,65]],"south-east":[[61,64.2],[72,63.2]],"east":[[78,59.4],[87.6,57.6]],"north-east":[[81.6,48.6]],"north-west":[[14.6,48.4]],"west":[[18.2,59],[8.6,57.6]],"south-west":[[20,63.4],[31.4,63.4]]}},"duskhowl":{"baby":{"south":[[38,41.6],[52.4,41.6]],"south-east":[[60,46.4],[71,43.6]],"east":[[77,38.4]],"west":[[18.6,38.4]],"south-west":[[20,44],[31.4,46.4]]},"adolescent":{"south":[[36.5,61.5],[48.5,61.5]],"south-east":[[73.3,61.7],[84,62]],"east":[[83.3,47.7]],"west":[[11.7,47.7]],"south-west":[[21.7,61.7],[11,62]]},"adult":{"south":[[30,59.7],[40.5,60]],"south-east":[[73.5,62],[84.3,61.3]],"east":[[81.8,47.8]],"west":[[13.2,47.8]],"south-west":[[10.7,61.3],[21.5,62]]},"elder":{"south":[[36,68.6],[48.4,68.6]],"south-east":[[69,68.6],[80,68.6]],"east":[[83,52.4],[92,52.4]],"north-east":[[90,42.4]],"north-west":[[6,42]],"west":[[13,52.4],[4,52.4]],"south-west":[[16,68.6],[27,68.6]]}}};
 const drawnAt = new Map(); // where each creature was drawn this frame (for eyeshine)
 const FACE_ANGLE = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 };
 let nightCv = null;
@@ -354,12 +357,12 @@ function drawNight(ctx, W, H, cam, state, worldLights = []) {
     let litHere = 0;
     for (const L of lights) { const d = Math.hypot(x - L.x, y - L.y); if (d < L.r * 0.6) litHere = 1; }
     if (litHere) continue;
-    // Its eyes, toward the side it faces (a head-on one shows both)
-    const f = facingOf(c), side = /west/.test(f) ? -1 : /east/.test(f) ? 1 : 0, back = /north/.test(f) && !side;
-    if (back) continue;
-    const hx = x + side * at.h * 0.3, hy = at.top + at.h * (side ? 0.5 : 0.42), gap = Math.max(2, at.h * 0.06);
+    // Its eyes, right where they are on its sprite
+    const spots = EYES[c.species]?.[lifeStage(c).id]?.[facingOf(c)];
+    if (!spots) continue;
+    const k = at.h / 96, sz = Math.max(2, Math.round(k * 2.5));
     ctx.fillStyle = "rgba(255,236,150,0.95)";
-    for (const dx of side ? [0, side * gap] : [-gap, gap]) ctx.fillRect(Math.round(hx + dx - 1), Math.round(hy - 1), 2, 2);
+    for (const [ex, ey] of spots) ctx.fillRect(Math.round(at.left + ex * k - sz / 2), Math.round(at.top + ey * k - sz / 2), sz, sz);
   }
 }
 
@@ -549,7 +552,7 @@ function drawCreature(ctx, c, tick, cam, focused) {
   const weak = (c.fullness ?? 1) < 0.15;
   const bob = moving ? Math.round(Math.abs(Math.sin(tick * 0.25 + c.id)) * 1.5) : c.state === "eat" ? Math.round(Math.abs(Math.sin(tick * 0.12)) * 2) : 0;
   const top = footY - h + bob * (c.state === "eat" ? 1 : -1);
-  drawnAt.set(c.id, { x, top, h });
+  drawnAt.set(c.id, { x, top, h, left: Math.round(x - h / 2) });
   if (img) {
     if (weak) ctx.globalAlpha = 0.75;
     if (sp.glow) drawGlowing(ctx, img, glowLevel(c, st.id), Math.round(x - h / 2), Math.round(top), Math.round(h), Math.round(h));
