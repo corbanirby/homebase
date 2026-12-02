@@ -721,6 +721,7 @@ Compared with Pokémon first (see the chat): Homebase's flat 100 XP per level, w
 - **Elders are scarcer in the wild:** they count at 40% near home, rising to full in areas of level 40+. About 4% of wild creatures are elders in low areas, 7% in level-45 areas. The young-only zone by the door stays.
 - **Catch difficulty** multiplies the catch chance: easy ×1.25 (Glimmerwick, Scuffinch, Shoalclaw), normal ×1 (Possumbra, Flintback, Kudzoon, Ramtarug), hard ×0.75 (Thrummet, Clattershell), very hard ×0.45 (Duskhowl). Babies ×1.2, elders ×0.8, a fatigued creature ×1.25. The pod scene stays for stage 11.
 - **Level and statuses (Dec 1):** its level counts on its own, whatever you bring: ×1.2 at level 1, ×1 at level 10, then down evenly to ×0.6 at level 50. Its statuses: only the most helpful one counts. Asleep, Knocked down, Tangle, Paralysis ×1.5; Drowsy, Confusion, Fear, Blind ×1.25; Berserk and Wide awake ×0.75; Poison, Burn, Bleed, Festering and Leech no change (they already help by wearing its health down). All factors multiply; the chance stays between 3% and 95%.
+- **Young ones are easy at full health (Dec 1):** a level 1 barely survives a hit, so its chance at full health starts high: a normal level 1 is 40% untouched, sliding evenly to the usual 5% start by level 20 (about 30% at level 5, 20% at 10, 12% at 15). Wearing it down still raises it toward the top.
 - This finishes the Stats pass.
 
 ## Behavior stage: diets and the food web (in discussion, Nov 22–23)

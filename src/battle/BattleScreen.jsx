@@ -370,7 +370,10 @@ export function BattleScreen({playerCreature,wildCreature,onEnd,onCapture,battle
   const STATUS_K=[[1.5,["asleep","knocked","tangle","paralysis"]],[1.25,["drowsy","confusion","fear","blind"]],[0.75,["berserk","awake"]]];
   const statusK=fx=>{ const ks=STATUS_K.filter(([,ids])=>ids.some(id=>(fx||[]).some(f=>f.id===id))).map(([k])=>k); return ks.length?Math.max(...ks):1; };
   const catchK=()=>(speciesOf(wildCreature).catchK??1)*({baby:1.2,elder:0.8}[lifeStage(wildCreature).id]??1)*(enemy.fatigued?1.25:1)*levelK(enemy.level??wildCreature.level??1)*statusK(enemy.fx);
-  const baseChance=()=>Math.min(0.95,Math.max(0.05,0.05+(1-enemy.battleHp/enemy.maxHp)*0.947)*catchK());
+  // At full health (decided Dec 1): young wild creatures are easy to catch even untouched, since a
+  // level 1 barely survives a hit. A normal level 1 starts at 40%, sliding to the usual 5% by level 20.
+  const fullStart=lv=>{ const t=Math.min(1,Math.max(0,((lv||1)-1)/19)); return (0.40/levelK(1))*(1-t)+0.05*t; };
+  const baseChance=()=>{ const st=fullStart(enemy.level??wildCreature.level??1); return Math.min(0.95,Math.max(0.05,st+(1-enemy.battleHp/enemy.maxHp)*(0.997-st))*catchK()); };
   const podChance=pod=>Math.min(0.95,Math.max(0.03,baseChance()*pod.fit));
   function tryCapture(pod){
     if(!pod||!claimTurn())return;
