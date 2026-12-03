@@ -9,6 +9,7 @@ import { COLS, ROWS } from "../config.js";
 import { isPassable } from "../world/tiles.js";
 import { SPECIES, lifeStage } from "../creatures/species.jsx";
 import { habitatFit } from "../creatures/resident.js";
+import { SOILS } from "../world/land.js";
 
 const clamp01 = x => Math.max(0, Math.min(1, x));
 
@@ -64,6 +65,8 @@ function features(land, pm, wd, c, r) {
     soft: cell.soil === "sandy" ? 1 : cell.soil === "rich" ? 0.6 : cell.soil === "poor" ? 0.4 : 0,
     bank: cell.soil === "sandy" || cell.soil === "rocky" ? 1 : 0.3,
     rich: cell.soil === "rich" ? 1 : 0,
+    fert: clamp01((SOILS[cell.soil]?.fert ?? 0.3) / 0.9),
+    sun: cell.veg >= 3 || trees ? 0 : treesNear ? 0.6 : 1,
     warm: clamp01((cell.temp - 0.4) / 0.4) * (cell.veg >= 3 || trees ? 0.3 : 1),
     dry: clamp01(1 - cell.wet * 1.4),
     kudzu: near(pm, c, r, ["kudzu"], 1) ? 1 : 0,
@@ -78,7 +81,7 @@ function features(land, pm, wd, c, r) {
 // Each species' likes: feature weights (they add to 1). Glimmerwick changes with its stage.
 export const LIKES = {
   ramtarug:     { text: "wet ground with reeds, near water", w: { reeds: 0.5, nearWater: 0.5 } },
-  kudzoon:      { text: "kudzu, and rich soil at a forest edge", w: { kudzu: 0.6, rich: 0.2, edge: 0.2 } },
+  kudzoon:      { text: "rich soil in open sun, and kudzu", w: { fert: 0.4, sun: 0.3, kudzu: 0.3 } }, // (Dec 3: what it feeds on)
   thrummet:     { text: "trees and shade", w: { trees: 0.6, shade: 0.4 } },
   scuffinch:    { text: "meadow and tall grass, wildflowers, open ground", w: { tall: 0.4, flowers: 0.3, open: 0.3 } },
   flintback:    { text: "bare rock and stony ground, warm and dry", w: { rock: 0.5, warm: 0.3, dry: 0.2 } },
@@ -106,7 +109,7 @@ export function likeWord(v) { return v >= 0.75 ? "Loves it here" : v >= 0.5 ? "L
 // Look around (6 tiles) for the best spot: how much it likes it, less for crowding,
 // a long walk, or an ant nest; a creature with a mate likes being near it
 export const SPOT_RADIUS = 6;
-export function findSpot(c, land, plants, map, others, critters, ctx, avoid = null) {
+export function findSpot(c, land, plants, map, others, critters, ctx, avoid = null, radius = SPOT_RADIUS) {
   // (only tiles it can walk to: a short search out over the ground, which also gives the way there)
   const c0 = Math.floor(c.col), r0 = Math.floor(c.row), mate = c.mateId != null ? others.find(o => o.id === c.mateId) : null;
   const prev = new Map([[c0 + "," + r0, null]]), steps = new Map([[c0 + "," + r0, 0]]), queue = [[c0, r0]];
@@ -120,10 +123,10 @@ export function findSpot(c, land, plants, map, others, critters, ctx, avoid = nu
     if (mate) s += Math.max(0, 0.1 - Math.hypot(mate.col - cc, mate.row - r) * 0.02);
     s += Math.random() * 0.04;
     if (!best || s > best.s) best = { col: cc, row: r, s, k };
-    if (n >= SPOT_RADIUS + 3) continue;
+    if (n >= radius + 3) continue;
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const nx = cc + dx, ny = r + dy, nk = nx + "," + ny;
-      if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS || prev.has(nk) || nk === avoid || Math.hypot(nx - c0, ny - r0) > SPOT_RADIUS || !isPassable(map, nx + 0.5, ny + 0.5)) continue;
+      if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS || prev.has(nk) || nk === avoid || Math.hypot(nx - c0, ny - r0) > radius || !isPassable(map, nx + 0.5, ny + 0.5)) continue;
       prev.set(nk, k); steps.set(nk, n + 1); queue.push([nx, ny]);
     }
   }

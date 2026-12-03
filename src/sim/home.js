@@ -165,9 +165,11 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
     }
     if (cs === "wander" && land && !pupa && !weak) {
       // Its favourite spot: look again now and then (or if the spot stopped suiting it), keep the best
-      if (!spot || (tick + c.id * 7) % 600 === 0) {
+      // (a hungry Kudzoon, whose food is the ground it sits on, looks much further: about 12 tiles)
+      const sunEater = dietOf(c).sun, hungryKudzu = sunEater && fullness < HUNGRY_AT;
+      if (!spot || (tick + c.id * 7) % (hungryKudzu ? 200 : 600) === 0) {
         const s0 = spot ? likeAt(c, land, plants, spot.col, spot.row, likeCtx) : -1;
-        const b = findSpot({ ...c, col, row }, land, plants, map, creatures, critters, likeCtx, Math.floor(player.col) + "," + Math.floor(player.row));
+        const b = findSpot({ ...c, col, row }, land, plants, map, creatures, critters, likeCtx, Math.floor(player.col) + "," + Math.floor(player.row), hungryKudzu ? 12 : undefined);
         if (b && (!spot || b.s > s0 + 0.08 || s0 < 0.3)) { spot = { col: b.col, row: b.row }; spotPath = b.path; }
       }
       // Ant nests bite: it won't stand around on one
