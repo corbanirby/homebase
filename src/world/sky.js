@@ -55,6 +55,8 @@ export function sky(where = "out", now = Date.now()) {
   }
   return where === "home" ? cache.home : cache.out;
 }
+// How much daylight there is at home at a given moment (0 night … 1 full day)
+export function homeDayAt(ms) { return skyAt(ms + (offsetMin(ms) - offsetMin(ms, "America/New_York")) * 60000).day; }
 export function skyAt(ms) {
   if (override?.time) { // a set Atlanta clock time, today
     const [h, m] = override.time.split(":").map(Number), off = offsetMin(ms, "America/New_York");

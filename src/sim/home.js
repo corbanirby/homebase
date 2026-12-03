@@ -102,7 +102,7 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
     fullness = Math.max(0, fullness - dtMs * hungerRate(c));
     if (SPECIES[c.species]?.appetite && dietOf(c).sun) {
       const cell0 = land?.cells[Math.floor(row)]?.[Math.floor(col)];
-      fullness = Math.min(1, fullness + dtMs * sunGain(cell0));
+      fullness = Math.min(1, fullness + dtMs * sunGain(cell0, sky("home").day));
       if (cell0 && !cell0.water) enrich(cell0, dtMs);
     }
     // Resting at home heals fully in about 3 hours
@@ -293,10 +293,12 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
 // poor soil, nearly 2 on rich soil; in shade very little. Where it sits, poor soil slowly
 // gets richer (kudzu fixes nitrogen): about two days of sitting raises it a step.
 const SUN_PER_MS = 0.04 / HOUR;
-export function sunGain(cell) {
-  if (!cell || cell.water || cell.edge) return 0;
+// (Dec 3) Only while the sun is up: none at night, less at dawn and dusk. The daytime rate is
+// doubled so a day's total stays about what it was (about 1 meal on poor soil, nearly 2 on rich).
+export function sunGain(cell, daylight = 1) {
+  if (!cell || cell.water || cell.edge || daylight <= 0) return 0;
   const fert = SOILS[cell.soil]?.fert ?? 0.3;
-  return SUN_PER_MS * (cell.veg >= 3 ? 0.15 : 0.4 + 0.6 * fert);
+  return SUN_PER_MS * 2 * daylight * (cell.veg >= 3 ? 0.15 : 0.4 + 0.6 * fert);
 }
 function enrich(cell, ms) {
   if (cell.soil !== "poor" && cell.soil !== "sandy") return;
