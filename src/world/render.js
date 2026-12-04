@@ -393,7 +393,7 @@ function drawNight(ctx, W, H, cam, state, worldLights = []) {
 // winter (oaks bare) from late December. Each map tree gets one of three grown shapes and a
 // left-right flip from its spot, so a forest doesn't repeat. A tree you'd be hidden behind
 // goes see-through.
-export const TREE_SCALE = 0.45;
+export const TREE_SCALE = (() => { try { const v = +new URLSearchParams(location.search).get("treescale"); return v > 0 ? v : 0.45; } catch { return 0.45; } })(); // (?treescale=0.6 to try other sizes)
 const treeSrc = {}, treeScaled = new Map();
 export function seasonNow(d = new Date()) {
   const m = d.getMonth() + 1, day = d.getDate(), md = m * 100 + day;
