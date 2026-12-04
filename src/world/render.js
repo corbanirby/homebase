@@ -213,8 +213,9 @@ export function drawWorld(ctx, W, H, state, map, ground, tick, overlay = null, l
   // Everything upright is sorted by where it touches the ground, back to front
   const items = [];
   const rustling = new Set((state.rustles || []).map(x => x.c + "," + x.r));
-  const c0 = Math.max(0, Math.floor(cam.x / TS) - 1), c1 = Math.min(COLS - 1, Math.ceil((cam.x + W) / TS) + 1);
-  const r0 = Math.max(0, Math.floor(cam.y / TS) - 1), r1 = Math.min(ROWS - 1, Math.ceil((cam.y + H) / TS) + 2);
+  // (trees stand tall, so look a little past the screen's edges and well below it for ones whose crowns reach in)
+  const c0 = Math.max(0, Math.floor(cam.x / TS) - 3), c1 = Math.min(map[0].length - 1, Math.ceil((cam.x + W) / TS) + 3);
+  const r0 = Math.max(0, Math.floor(cam.y / TS) - 1), r1 = Math.min(map.length - 1, Math.ceil((cam.y + H) / TS) + 6);
   const worldLights = [];
   // (the mother plant shines far beyond the screen, so look for it a long way out)
   if (state.sky && state.sky.dark > 0.02) for (let r = Math.max(0, r0 - 16); r <= Math.min(ROWS - 1, r1 + 16); r++) for (let c = Math.max(0, c0 - 16); c <= Math.min(COLS - 1, c1 + 16); c++)
@@ -230,8 +231,9 @@ export function drawWorld(ctx, W, H, state, map, ground, tick, overlay = null, l
       worldLights.push({ x: c * TS + TS / 2 - cam.x, y: r * TS + TS / 2 - cam.y, r: TS * 3, k: 0.9, col: [170, 255, 190], fade: true });
     }
     else if (t === "spring") items.push({ y: r + 0.3, draw: () => drawSpring(ctx, c, r, cam, tick) });
-    else if (t === "pine") items.push({ y: r + 0.95, draw: () => drawPine(ctx, c, r, cam) });
+    else if (t === "pine") items.push({ y: r + 0.95, draw: () => { if (!drawTreeArt(ctx, "pine", c, r, cam, state.player)) drawPine(ctx, c, r, cam); } });
     else if (t === "edge") items.push({ y: r + 0.95, draw: () => drawHedge(ctx, c, r, cam) });
+    else if (t === "tree") items.push({ y: r + 0.95, draw: () => { if (!drawTreeArt(ctx, "oak", c, r, cam, state.player)) drawTree(ctx, c, r, cam); } });
     else if (TILES[t]?.object) items.push({ y: r + 0.95, draw: () => drawTree(ctx, c, r, cam) });
     else if (TILES[t]?.cover) items.push({ y: r + 0.98, draw: () => drawCover(ctx, t, c, r, cam, tick, rustling.has(c + "," + r)) });
   }
@@ -385,6 +387,53 @@ function drawNight(ctx, W, H, cam, state, worldLights = []) {
   }
 }
 
+// ─── Tree art (Dec 4) ─────────────────────────────────────────────────────────
+// Painted oaks and pines (public/trees/<kind>/<shape>/<season>.png, 192×256). The season follows
+// the real date: spring from mid-March, summer from June, fall (oaks bronze) from October,
+// winter (oaks bare) from late December. Each map tree gets one of three grown shapes and a
+// left-right flip from its spot, so a forest doesn't repeat. A tree you'd be hidden behind
+// goes see-through.
+export const TREE_SCALE = 0.45;
+const treeSrc = {}, treeScaled = new Map();
+export function seasonNow(d = new Date()) {
+  const m = d.getMonth() + 1, day = d.getDate(), md = m * 100 + day;
+  return md >= 315 && md < 601 ? "spring" : md >= 601 && md < 1001 ? "summer" : md >= 1001 && md < 1221 ? "fall" : "winter";
+}
+const EVERGREEN = { pine: true };
+function treeImage(kind, shape, flip) {
+  const season = EVERGREEN[kind] ? "summer" : seasonNow(), key = kind + "/" + shape + "/" + season + (flip ? "-f" : "");
+  let cv = treeScaled.get(key);
+  if (cv) return cv;
+  const path = kind + "/" + shape + "/" + season;
+  let img = treeSrc[path];
+  if (!img) { img = treeSrc[path] = new Image(); img.src = (import.meta.env.BASE_URL || "/") + "trees/" + path + ".png"; }
+  if (!img.complete || !img.naturalWidth) return null;
+  // (scaled once and kept, so a forest is cheap to draw)
+  cv = document.createElement("canvas"); cv.width = Math.round(img.naturalWidth * TREE_SCALE); cv.height = Math.round(img.naturalHeight * TREE_SCALE);
+  const g = cv.getContext("2d"); g.imageSmoothingEnabled = false;
+  if (flip) { g.translate(cv.width, 0); g.scale(-1, 1); }
+  g.drawImage(img, 0, 0, cv.width, cv.height);
+  treeScaled.set(key, cv); return cv;
+}
+const tileHash = (c, r, k) => { let h = (c * 374761393 + r * 668265263 + k * 2147483647) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+// Draw a tree standing at the bottom middle of (x, y); returns false if its art isn't loaded yet
+function drawTreeAt(ctx, kind, shape, flip, x, y, player, cam) {
+  const cv = treeImage(kind, shape, flip); if (!cv) return false;
+  const left = Math.round(x - cv.width / 2), top = Math.round(y - cv.height + 2);
+  let fade = 1;
+  if (player) {
+    const ppx = player.col * TS - cam.x, ppy = player.row * TS - cam.y;
+    // you're behind it: above its base and within its crown
+    if (ppy < y - 4 && ppy > top + cv.height * 0.15 && Math.abs(ppx - x) < cv.width * 0.42) fade = 0.45;
+  }
+  ctx.globalAlpha = 0.22 * fade; ctx.fillStyle = "#000"; ctx.beginPath(); ctx.ellipse(x, y - 2, cv.width * 0.22, 6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.globalAlpha = fade; ctx.drawImage(cv, left, top); ctx.globalAlpha = 1;
+  return true;
+}
+function drawTreeArt(ctx, kind, c, r, cam, player) {
+  const shape = "grown" + (1 + Math.floor(tileHash(c, r, 1) * 3)), flip = tileHash(c, r, 2) < 0.5;
+  return drawTreeAt(ctx, kind, shape, flip, c * TS + TS / 2 - cam.x, r * TS + TS - 2 - cam.y, player, cam);
+}
 function drawTree(ctx, c, r, cam) {
   const x = c * TS - cam.x, y = r * TS - cam.y;
   ctx.globalAlpha = 0.25; ctx.fillStyle = "#000"; ctx.beginPath(); ctx.ellipse(x + TS / 2, y + TS - 3, 12, 4, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
@@ -447,6 +496,7 @@ function drawCover(ctx, t, c, r, cam, tick, rustle) {
 }
 function drawPlant(ctx, p, cam) {
   const x = Math.round(p.col * TS - cam.x), y = Math.round(p.row * TS - cam.y + 8);
+  if ((p.species === "oak" || p.species === "pine") && p.stage >= 2 && drawTreeAt(ctx, p.species, p.stage === 2 ? "sapling" : "young", (p.id ?? 0) % 2 === 1, x, y, null, cam)) return; // a planted tree: a sapling, then a young tree (painted art)
   const px = (dx, dy, w, h, col) => { ctx.fillStyle = col; ctx.fillRect(x + dx * 2, y + dy * 2, w * 2, h * 2); };
   if (p.stage === 0) { px(-3, -1, 6, 1, "#6b4a2c"); px(-2, -2, 4, 1, "#7f5a36"); px(0, -2, 1, 1, "#c8a46a"); return; } // a seed in a little mound of soil
   if (p.stage === 1) { px(-1, -2, 1, 2, "#7fc26a"); px(0, -3, 1, 3, "#94d47a"); return; } // sprout
