@@ -177,7 +177,7 @@ What sways it: low HP, temperament (the aggression gene), a pod from its biome, 
 ## How wild creatures are found
 
 - **Homebase:** every creature is a real individual, visible, with its own genes, age and life.
-- **Shared world:** each area remembers **population numbers, not individuals** (for example "about 40 Ramtarug, average level 12, growing"). That's what lets the world be endless.
+- **Shared world:** each zone has a steady mix of natives plus any populations you started (Dec 4); it remembers **numbers, not individuals** (for example "about 40 Ramtarug, average level 12, growing"). That's what lets the world be endless.
 - **The world is mostly quiet and empty-looking,** like real nature. **Most encounters are hidden:** walking through cover draws an encounter from that area's real population. Rare creatures are rare because there are only a few.
 - **Occasionally a creature steps out into view,** then reacts by temperament: runs away (shy), attacks you (aggressive, starting a battle), or hides again. If a rare one hides again, you know roughly where, and searching that patch raises your odds.
 - **Catching or defeating lowers an area's numbers;** releasing raises them; areas left alone grow and strengthen.
@@ -243,9 +243,9 @@ Built in stages, each one playable and tested before the next. Placeholder art (
 - Vine creatures are awake: they age normally and get hungry at a quarter of the speed. Bag creatures sleep fully in their pods: no hunger, aging at half speed.
 - Until the full catching scene (stage 8), a refused catch sometimes (1 in 4) means the creature attacks the pod and breaks it.
 - You can pack up to 3 food items in a creature's pod; on the vine it eats them by itself when hungry.
-- Creatures can be released in the wild (they join the local numbers) but not at home.
-- **Released creatures live on (Dec 1):** a creature you release lives in that area as itself (name, level, look) and adds one to its kind's number there. It ages and dies of old age in time. It acts like any wild creature (it may run, hide or charge), but its name shows over its head so you can spot it. You can catch it again (it comes back with its name); beat it in battle and it's gone. Its family record shows whether it's still out there or died. Its wild offspring are just the population number, with no family link.
-- **Wild numbers can die out (Dec 1):** each species' number in an area grows toward what the land holds, faster the more there are (it takes parents), and some move in from the 4 areas next door where the land suits them. Land that can't hold a species loses it (about half a day). At zero a species is gone from that area until neighbours move back in or you release one there, so beating or catching too many can wipe a species out locally. This applies to Atlanta's own species too (an emptied area refills from next door in about a week).
+- Creatures can be released in the wild but not at home.
+- **Released creatures live on (Dec 1; zones Dec 4):** a creature you release lives in that zone as itself (name, level, look). It ages and dies of old age in time. It acts like any wild creature (it may run, hide or charge), but its name shows over its head so you can spot it. You can catch it again (it comes back with its name); beat it in battle and it's gone. Its family record shows whether it's still out there or died. Its wild offspring are just the population number, with no family link.
+- ~~**Wild numbers can die out (Dec 1):** each species' number in an area grows toward what the land holds, faster the more there are (it takes parents), and some move in from the 4 areas next door where the land suits them. Land that can't hold a species loses it (about half a day). At zero a species is gone from that area until neighbours move back in or you release one there, so beating or catching too many can wipe a species out locally. This applies to Atlanta's own species too (an emptied area refills from next door in about a week).~~ Replaced Dec 4 by zones with steady natives (see Zones below).
 - **Species from elsewhere can take hold:** a released non-native species can live wherever the land suits it. Ramtarug (Okefenokee swamps) can live on creek, shoal and river land in Atlanta (my guess, for Corban to adjust: creek 0.6, shoal 0.4, river 0.3); anywhere else its number dies away.
 
 **Progress:** stage 0 is done (November 5) and stages 1 and 2 are done (November 6) and stages 3 and 4 are done (November 8), with Atlanta as the temporary shared world, stage 5 is done (November 9) and stages 6 and 7 are done (November 10) and stage 8 is done (November 11). The door and placeholder shared world moved up to stage 4, so battles keep working once the homebase holds only your own creatures.
@@ -423,7 +423,7 @@ Sprite (when PixelLab is connected): baby a fluffy nestling with a stubby tail; 
 
 - **Life stage strength:** baby 70%, adolescent 85%, adult 100% (was 50/80/100). A same-level baby is then about 3× weaker than an adult in a fight, like Pokémon's first evolution stage against its last (was about 8×).
 - **The temporary Atlanta is now 256×192 tiles** (about 2 minutes to walk across; 2–3 minutes to the far corner with detours). Still a stand-in for GPS placement.
-- **Area levels:** each 16×16 area has a **potential** (about 3 near your door, up to **50** in remote wild land: forest, river, granite, pines) and a current **level**.
+- **Area levels:** each 16×16 area (each zone since Dec 4) has a **potential** (about 3 near your door, up to **50** in remote wild land: forest, river, granite, pines) and a current **level**.
   - Left alone, it grows about **2 levels a day** up to its potential, then **half a level a day for the next 20**, then each further 10 takes twice as long as the last. **No cap**, everywhere.
   - Each battle won or creature caught there knocks it down (1 level + 3%).
   - Wild creatures spread around the area's level by age: babies \~60%, adolescents \~80%, adults \~100%, elders \~110%.
@@ -792,3 +792,17 @@ Three layers of food: **plants → critters → creatures** (plus remains and eg
 - **Night flight (Dec 2):** a grown Glimmerwick (adult or elder) at dusk and through the night is always in the air around its spot: slow drifting loops and curves within 2–3 tiles, bobbing a little, never settling, its tail blinking as it goes. By day it rests in the grass like the others. (The first piece of daily rhythms.)
 - Its card says what it likes and whether it has a favourite spot.
 - In Atlanta, wild creatures drift toward the land their kind is most often found on, and linger there.
+
+## Zones and wild populations (decided and built Dec 4)
+
+- **Zones instead of 16×16 squares:** wild Atlanta is split by land type into 126 zones: open meadow, tall grass, hardwood forest, pine woods, kudzu tangle, granite outcrop, red clay, creek and river. Edges are smoothed so zones follow the land (a creek takes 2 tiles of bank with it); patches under 80 tiles join a neighbour, and patches over 1,000 tiles are cut into parts of about 750.
+- Each zone has a numbered name inside the game ("Hardwood forest 12"); only the plain name shows, in the header next to Atlanta. Real place names come later, with a real map.
+- **Levels:** each zone has a potential and a level that grows and gets knocked back exactly as the areas did (potential from the zone centre's distance to your door and how wild its land is). Old saves start each zone from the old levels of the land it covers.
+- **Natives stay steady:** each zone has a fixed mix of its native creatures, from how well its land suits each species. Battling and catching don't thin them out (you can't choose who you meet, so fighting everything keeps the same mix anyway, and busy places never empty out).
+- **Only released creatures change the wild:**
+  - A released creature lives in its zone. Each time a wild creature turns up in that zone, the chance it's that one is 1 out of the zone's head count: at least 20 (about 1 in 20 in most zones; the biggest zones count up to about 38).
+  - Releasing a species native to the zone adds only that one creature.
+  - A species that isn't native there starts a population only when a released adult male and female of it are both living in the same zone (each pair starts one once). It starts at 2.
+  - On land that suits it (my threshold: average rarity tier over the zone of at least 0.05; Ramtarug on creek zones is about 0.09) it roughly doubles every week while small, up to about a fifth of what you meet in the zone, and slowly spreads (2% a day) into neighbouring zones of the same kind that suit it.
+  - On land that doesn't suit it, it fades away over about a week.
+  - Beating or catching one of that population takes one away; natives are unaffected.

@@ -1,7 +1,8 @@
 import { wildLikedDir } from "./likes.js";
 import { newId } from "../engine/ids.js";
 import { isPassable, isCover } from "../world/tiles.js";
-import { atlanta, areaKey, AREA, WORLD_V } from "../world/atlanta.js";
+import { atlanta, WORLD_V } from "../world/atlanta.js";
+import { zones, zoneKey, zoneOf } from "../world/zones.js";
 import { SPECIES, ATLANTA_SPECIES, lifeStage, aStage, isPupa } from "../creatures/species.jsx";
 import { wildPupaCell } from "./pupa.js";
 import { makeWild, DAY, HOUR, hungerRate } from "../creatures/resident.js";
@@ -12,41 +13,60 @@ import { tickStatuses, restoreStamina, canHeal } from "../battle/statuses.js";
 import { surfaceOutside, JAR_MAX, jarCount, critterName } from "./critters.js";
 import { HELP_DIST, foragersOf } from "./forage.js";
 
-// ─── Life in the shared world ─────────────────────────────────────────────────
-// Each 16×16 area keeps a number for each species, set by how much of the land
-// there suits it. You meet them two ways: rustling cover (step in to see what's
-// hiding) and creatures out in the open, which react when you get close: the
-// bold charge you, the shy run, the rest slip into cover and become a rustle.
-const DENSITY = 0.012;  // creatures per tile of perfect land
-const REGROW = 0.35;    // share of the gap to full numbers that refills per day
+// ─── Life in the shared world (zones, decided Dec 4) ─────────────────────────
+// The world is split into zones by land type (see world/zones.js). Each zone has a
+// steady mix of native creatures, set by how well its land suits each species: battling
+// and catching don't thin them out, since you can't pick who you meet anyway. Only the
+// creatures you release change the wild. You meet them two ways: rustling cover (step in
+// to see what's hiding) and creatures out in the open, which react when you get close:
+// the bold charge you, the shy run, the rest slip into cover and become a rustle.
+const DENSITY = 0.016;  // natives per tile of perfect land (sets each zone's head count)
+const MIN_NATIVE = 20;  // even a small zone counts as at least this many (so one you released is about 1 in 20 there)
 const MAX_RUSTLES = 4, MAX_WILDS = 5;
 
 // How often a species turns up on a land type (its rarity tier there)
 // (a species from elsewhere, like Ramtarug, uses wildLand: the land it could live on if released here)
-const landTier = (sp, b) => (SPECIES[sp].found || SPECIES[sp].biomes || SPECIES[sp].wildLand || {})[b] || 0;
-function capacity(area, sp) {
+const landTier = (sp, b) => (SPECIES[sp]?.found || SPECIES[sp]?.biomes || SPECIES[sp]?.wildLand || {})[b] || 0;
+function capacity(biomes, sp) {
   const s = SPECIES[sp]; let cap = 0;
-  for (const [b, n] of Object.entries(area)) cap += n * landTier(sp, b);
+  for (const [b, n] of Object.entries(biomes)) cap += n * landTier(sp, b);
   return cap * DENSITY * (s.rarity ?? 1);
 }
-export function makePops() {
-  const w = atlanta(), pops = {}, lv = {};
-  for (const [k, area] of Object.entries(w.areas)) { pops[k] = {}; for (const sp of ATLANTA_SPECIES) pops[k][sp] = capacity(area, sp) * (0.7 + Math.random() * 0.3); lv[k] = Math.max(1, areaPotential(k) * 0.5); }
-  return { v: WORLD_V, pops, popsAt: Date.now(), lv, rareV: 1 };
+// A zone's natives: weight per species and the head count (used for the odds of meeting one you released)
+const nativeCache = {};
+export function natives(zk) {
+  if (nativeCache[zk]) return nativeCache[zk];
+  const z = zoneOf(zk), w = {}; let sum = 0;
+  if (z) for (const sp of ATLANTA_SPECIES) { w[sp] = capacity(z.biomes, sp); sum += w[sp]; }
+  return (nativeCache[zk] = { w, sum, total: Math.max(MIN_NATIVE, sum) });
 }
-// ─── Area levels ──────────────────────────────────────────────────────────────
-// Each population area has a potential (up to 50): low by your door, high in remote,
-// wild land (forest, river, granite, pines). Left alone, an area's level grows about
-// 2 a day up to its potential, then keeps growing more slowly with no cap: half a
-// level a day for the next 20, then each 10 more takes twice as long as the last.
-// Battles won and creatures caught there knock it back down.
+// Native here: it makes up a real share of the zone's natives (a few stray tiles of its land don't count)
+export const isNative = (zk, sp) => ATLANTA_SPECIES.includes(sp) && (natives(zk).w[sp] || 0) >= 0.03 * natives(zk).sum;
+// How well a zone's land suits a species (0–1): its rarity tier on each land type, averaged over the zone
+export function suitability(zk, sp) {
+  const z = zoneOf(zk); if (!z) return 0;
+  let s = 0; for (const [b, n] of Object.entries(z.biomes)) s += n * landTier(sp, b);
+  return s / z.size;
+}
+const SUITS = 0.05; // at least this suitable, and a population you start can grow there
+export function makePops() {
+  const lv = {};
+  for (const z of zones().list) lv[z.key] = Math.max(1, areaPotential(z.key) * 0.5);
+  return { v: WORLD_V, zonesV: 1, lv, intro: {}, founded: [], released: [], popsAt: Date.now() };
+}
+// ─── Zone levels ──────────────────────────────────────────────────────────────
+// Each zone has a potential (up to 50): low by your door, high in remote, wild land
+// (forest, river, granite, pines). Left alone, a zone's level grows about 2 a day up to
+// its potential, then keeps growing more slowly with no cap: half a level a day for the
+// next 20, then each 10 more takes twice as long as the last. Battles won and creatures
+// caught there knock it back down.
 const potentials = {};
 const WILD_LAND = { forest: 1, granite: 1, river: 1, shoal: 1, creek: 1, pine: 0.8, kudzu: 0.6, clay: 0.6, meadow: 0.3 };
 export function areaPotential(k) {
   if (potentials[k] != null) return potentials[k];
-  const w = atlanta(), [cx, cy] = k.split(",").map(Number), area = w.areas[k] || {};
-  const col = (cx + 0.5) * AREA, row = (cy + 0.5) * AREA, d = distFromDoor(col, row), maxD = Math.hypot(w.W, w.H) / 2;
-  let tot = 0, wild = 0; for (const [b, n] of Object.entries(area)) { tot += n; wild += n * (WILD_LAND[b] ?? 0.5); }
+  const w = atlanta(), z = zoneOf(k); if (!z) return 3;
+  const d = distFromDoor(z.cx, z.cy), maxD = Math.hypot(w.W, w.H) / 2;
+  let tot = 0, wild = 0; for (const [b, n] of Object.entries(z.biomes)) { tot += n; wild += n * (WILD_LAND[b] ?? 0.5); }
   const f = Math.pow(Math.min(1, d / (maxD * 0.85)), 1.15) * (0.7 + 0.4 * (tot ? wild / tot : 0.5));
   return (potentials[k] = d < 20 ? 3 : Math.max(3, Math.min(50, Math.round(2 + 48 * f))));
 }
@@ -63,106 +83,130 @@ function growLevel(L, P, days) {
 export const areaLevel = (world, k) => world?.lv?.[k] ?? Math.max(1, areaPotential(k) * 0.5);
 // A battle won or a creature caught here: the strong are thinned out and young ones fill in
 export function disturbArea(world, col, row) {
-  const k = areaKey(col, row), L = areaLevel(world, k);
+  const k = zoneKey(col, row), L = areaLevel(world, k);
   return { ...world, lv: { ...(world.lv || {}), [k]: Math.max(1, L - (1 + 0.03 * L)) } };
 }
-// ─── Numbers over time (decided Dec 1) ───────────────────────────────────────
-// Each species' number in an area grows toward what the land there can hold, faster the
-// more there are (it takes parents), and a little moves in from the areas next door. Land
-// that doesn't suit a species can't hold it, and its number there dies away. If a number
-// hits zero, that species is gone from the area until some move back in from next door
-// (or you release one there). So beating or catching too many can wipe a species out locally.
-const GROW = 1.0;      // breeding: at half of what the land holds, it adds a quarter of that a day
-const MOVE_IN = 0.12;  // each day, about this share of the neighbours' average moves in (where the land suits)
-const DIE_OFF = 0.5;   // on land that can't hold it, this share dies away a day
-const GONE = 0.03;     // below this, there are none left
-const allSpecies = world => { const set = new Set(ATLANTA_SPECIES); for (const a of Object.values(world.pops || {})) for (const sp in a) set.add(sp); return [...set]; };
-const neighbours = k => { const [x, y] = k.split(",").map(Number); return [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => (x + dx) + "," + (y + dy)); };
-function stepPops(world, pops, dt) {
-  const w = atlanta(), next = {}, spAll = allSpecies(world);
-  const cur0 = (k, sp) => pops[k]?.[sp] ?? (ATLANTA_SPECIES.includes(sp) && !world.popsV2 ? capacity(w.areas[k] || {}, sp) : 0);
-  for (const [k, area] of Object.entries(w.areas)) {
-    next[k] = {};
-    // Predators (Duskhowl) can only be as many as their prey can feed; where there are
-    // predators, prey numbers are held a little lower
-    const hunters = spAll.filter(sp => sp === "duskhowl"), prey = spAll.filter(sp => !hunters.includes(sp) && !["large", "gorger"].includes(SPECIES[sp]?.appetite));
-    const preyN = prey.reduce((t, sp) => t + cur0(k, sp), 0), preyCap = prey.reduce((t, sp) => t + capacity(area, sp), 0) || 1;
-    const huntN = hunters.reduce((t, sp) => t + cur0(k, sp), 0);
-    for (const sp of spAll) {
-      if (!SPECIES[sp]) continue;
-      let cap = capacity(area, sp);
-      if (hunters.includes(sp)) cap *= Math.max(0.2, Math.min(1.3, preyN / preyCap));
-      else if (prey.includes(sp)) cap *= Math.max(0.75, 1 - 0.08 * huntN);
-      const n = cur0(k, sp);
-      let dn;
-      if (cap < 0.01) dn = -DIE_OFF * n;
-      else {
-        const nb = neighbours(k).filter(j => w.areas[j]).map(j => cur0(j, sp)), nbAvg = nb.length ? nb.reduce((a, x) => a + x, 0) / nb.length : 0;
-        dn = GROW * n * (1 - n / cap) + MOVE_IN * nbAvg * Math.max(0, 1 - n / cap);
-      }
-      const v = n + dn * dt;
-      if (v >= GONE) next[k][sp] = v; else if (pops[k]?.[sp] != null || ATLANTA_SPECIES.includes(sp)) next[k][sp] = 0;
+// ─── Creatures you release, and the populations they start (decided Dec 4) ───
+// A released creature lives on in the zone where you let it go, as itself. Each time a
+// wild creature turns up in that zone there's about a 1-in-(zone's head count) chance it's
+// that one. A species that isn't native to the zone starts a population only when a male
+// and a female adult of it are both living there, released. On land that suits it, the
+// population roughly doubles every week, up to about a fifth of what you meet in the zone,
+// and slowly spreads into neighbouring zones of the same kind. On land that doesn't suit
+// it, it fades away over about a week. Beating or catching one of them takes one away.
+// Releasing a species that's native there only adds that one creature.
+const GROW = Math.LN2 / 7; // doubles about weekly while small
+const FADE = 0.5;          // on unsuitable land, this share fades away a day
+const SPREAD = 0.02;       // each day, this share of a zone's number moves into each same-kind neighbour that suits it
+const GONE = 0.3;          // below this, there are none left
+const FOUNDERS = 2;        // a new population starts at this many (the young of the pair)
+const introCap = zk => 0.25 * natives(zk).total; // a fifth of the encounters at most
+export const releasedZone = r => r.zone || zoneKey(r.homeCol ?? r.col, r.homeRow ?? r.row);
+// Pairs of released adults (one male, one female) of a non-native species, living in the same zone, start a population there (once per pair)
+function foundPops(world) {
+  const groups = {};
+  for (const r of world.released || []) {
+    if (r.isEgg || lifeStage(r).id !== "adult") continue;
+    const zk = releasedZone(r); if (isNative(zk, r.species)) continue;
+    ((groups[zk + "|" + r.species] ||= { zk, sp: r.species, M: [], F: [] })[r.sex === "M" ? "M" : "F"]).push(r.id);
+  }
+  let intro = world.intro || {}, founded = world.founded || [];
+  for (const g of Object.values(groups)) {
+    for (let i = 0; i < Math.min(g.M.length, g.F.length); i++) {
+      const tag = `${g.zk}|${g.sp}|${g.M[i]}|${g.F[i]}`; if (founded.includes(tag)) continue;
+      founded = [...founded, tag];
+      intro = { ...intro, [g.zk]: { ...intro[g.zk], [g.sp]: Math.max(FOUNDERS, intro[g.zk]?.[g.sp] || 0) } };
     }
   }
+  return { ...world, intro, founded };
+}
+function stepIntro(intro, dt) {
+  const next = {}, add = (zk, sp, v) => { (next[zk] ||= {})[sp] = (next[zk][sp] || 0) + v; };
+  for (const [zk, spp] of Object.entries(intro)) for (const [sp, n] of Object.entries(spp)) {
+    if (suitability(zk, sp) >= SUITS) {
+      const cap = introCap(zk);
+      add(zk, sp, n + GROW * n * (1 - n / cap) * dt);
+      if (n >= 1) for (const nk of zoneOf(zk)?.nb || []) if (zoneOf(nk).kind === zoneOf(zk).kind && suitability(nk, sp) >= SUITS) { add(nk, sp, SPREAD * n * dt); add(zk, sp, -SPREAD * n * dt); }
+    } else add(zk, sp, n - FADE * n * dt);
+  }
+  for (const zk of Object.keys(next)) { for (const sp of Object.keys(next[zk])) if (next[zk][sp] < GONE && !(intro[zk]?.[sp] == null && next[zk][sp] > 0)) delete next[zk][sp]; if (!Object.keys(next[zk]).length) delete next[zk]; }
   return next;
 }
-// While you're away: numbers change, area levels grow, and creatures you released grow older
+// While you're away: introduced populations change, zone levels grow, and creatures you released grow older
 export function regrowPops(world, now = Date.now(), speed = 1) {
-  const w = atlanta(), days = Math.max(0, (now - (world.popsAt || now)) * speed / DAY);
-  if (days <= 0) return world;
-  let pops = world.pops;
-  for (let t = Math.min(days, 60); t > 0; t -= 0.25) pops = stepPops({ ...world, pops }, pops, Math.min(0.25, t));
+  const days = Math.max(0, (now - (world.popsAt || now)) * speed / DAY);
+  if (days <= 0) return foundPops(world);
+  world = foundPops(world);
+  let intro = world.intro || {};
+  for (let t = Math.min(days, 60); t > 0; t -= 0.25) intro = stepIntro(intro, Math.min(0.25, t));
   const lv = {};
-  for (const k of Object.keys(w.areas)) lv[k] = growLevel(areaLevel(world, k), areaPotential(k), days);
+  for (const z of zones().list) lv[z.key] = growLevel(areaLevel(world, z.key), areaPotential(z.key), days);
   const gone = [], released = [];
   for (const r of world.released || []) { const age = r.age + days * DAY; if (age >= r.maxAge) gone.push({ id: r.id, cause: "old age" }); else released.push({ ...r, age, stageId: lifeStage({ ...r, age }).id }); }
-  return { ...world, pops, popsAt: now, popsV2: true, lv, released, releasedGone: [...(world.releasedGone || []), ...gone] };
+  return { ...world, intro, popsAt: now, lv, released, releasedGone: [...(world.releasedGone || []), ...gone] };
 }
-function density(world, k) {
-  const area = atlanta().areas[k]; if (!area) return 0;
-  let have = 0, cap = 0;
-  for (const sp of ATLANTA_SPECIES) cap += capacity(area, sp);
-  for (const sp in world.pops[k] || {}) have += world.pops[k][sp] || 0;
-  return cap > 0 ? Math.min(1, have / cap) : 0;
+// Old saves (16×16 areas with numbers that went up and down): natives are now steady, so the
+// numbers go; each zone's level starts from the old levels of the land it covers
+export function migrateToZones(world) {
+  if (!world || world.zonesV) return world;
+  const z = zones(), lv = {}, sum = {}, n = {};
+  for (let i = 0; i < z.grid.length; i++) {
+    const x = i % z.W, y = (i - x) / z.W, old = world.lv?.[Math.floor(x / 16) + "," + Math.floor(y / 16)];
+    if (old == null) continue; const k = "z" + z.grid[i]; sum[k] = (sum[k] || 0) + old; n[k] = (n[k] || 0) + 1;
+  }
+  for (const zz of z.list) lv[zz.key] = n[zz.key] ? sum[zz.key] / n[zz.key] : Math.max(1, areaPotential(zz.key) * 0.5);
+  const released = (world.released || []).map(r => ({ ...r, zone: releasedZone(r) }));
+  const { pops, popsV2, rareV, ...rest } = world;
+  return foundPops({ ...rest, zonesV: 1, lv, intro: {}, founded: [], released });
 }
-// Which species you'd meet on this tile, weighted by how many live in the area and how well the tile suits each
+// Which species you'd meet on this tile: the zone's natives plus any population you started,
+// weighted by how well the tile itself suits each
 function pickSpecies(world, col, row) {
-  const w = atlanta(), k = areaKey(col, row), b = w.biome[Math.floor(row)]?.[Math.floor(col)];
-  const L = areaLevel(world, k);
-  const list = allSpecies(world);
-  const weights = list.map(sp => L < (SPECIES[sp].minAreaLevel || 0) ? 0 : (world.pops[k]?.[sp] || 0) * (landTier(sp, b) > 0 ? 1 + 2 * landTier(sp, b) : 0.15));
-  const total = weights.reduce((a, x) => a + x, 0); if (total < 0.3) return null;
+  const w = atlanta(), zk = zoneKey(col, row), b = w.biome[Math.floor(row)]?.[Math.floor(col)];
+  const L = areaLevel(world, zk), nat = natives(zk).w, intro = world.intro?.[zk] || {};
+  const list = [...new Set([...Object.keys(nat), ...Object.keys(intro)])];
+  const weights = list.map(sp => L < (SPECIES[sp]?.minAreaLevel || 0) ? 0 : ((nat[sp] || 0) + (intro[sp] || 0)) * (landTier(sp, b) > 0 ? 1 + 2 * landTier(sp, b) : 0.15));
+  const total = weights.reduce((a, x) => a + x, 0); if (total < 0.05) return null;
   let r = Math.random() * total;
   for (let i = 0; i < weights.length; i++) { r -= weights[i]; if (r <= 0) return list[i]; }
   return list[list.length - 1];
 }
-// A wild creature here: its level spreads around the area's level (young ones lower, old ones higher)
+// One you released, turning up here instead: each has about a 1-in-(zone's head count) chance
+function pickReleased(world, col, row, skip) {
+  const zk = zoneKey(col, row), here = (world.released || []).filter(r => releasedZone(r) === zk);
+  if (!here.length) return null;
+  const intro = Object.values(world.intro?.[zk] || {}).reduce((a, x) => a + x, 0);
+  const total = natives(zk).total + intro + here.length, free = here.filter(r => !skip(r.id));
+  if (!free.length || Math.random() >= free.length / total) return null;
+  return free[Math.floor(Math.random() * free.length)];
+}
+// A wild creature here: its level spreads around the zone's level (young ones lower, old ones higher)
 export function wildAt(world, col, row, sp = null) {
   sp = sp || pickSpecies(world, col, row); if (!sp) return null;
-  const d = distFromDoor(col, row), L = areaLevel(world, areaKey(col, row));
-  // Young ones come in lower than the area's level, old ones a little higher
+  const d = distFromDoor(col, row), L = areaLevel(world, zoneKey(col, row));
+  // Young ones come in lower than the zone's level, old ones a little higher
   const lvAt = c => Math.max(1, Math.round(L * ({ baby: 0.6, adolescent: 0.8, adult: 1, elder: 1.1 }[lifeStage(c).id]) * (0.9 + Math.random() * 0.2)));
   return makeWild(sp, col, row, lvAt, d < 12, { areaLevel: L });
 }
 export function distFromDoor(col, row) { const { door } = atlanta(); return Math.hypot(col - (door.c + 0.5), row - (door.r + 0.5)); }
-// ─── Creatures you release (decided Dec 1) ────────────────────────────────────
-// A released creature lives on where you let it go, as itself (name, level, look), and
-// adds one to its kind's number there. It grows old and dies of old age in time. It acts
-// like any wild creature, but its name shows over its head. You can catch it again; beat
-// it in battle and it's gone.
 export function releaseToWild(world, c, col, row, now = Date.now()) {
-  const k = areaKey(col, row);
-  const r = { ...c, wild: true, released: true, col, row, homeCol: col, homeRow: row, releasedAt: now, mood: null, state: null, targetId: null, path: null, dcol: 0, drow: 0, wanderTimer: 30, battleHp: null, maxHp: undefined, pupaCell: undefined };
-  return { ...world, released: [...(world.released || []).filter(o => o.id !== c.id), r], pops: { ...world.pops, [k]: { ...world.pops[k], [c.species]: (world.pops[k]?.[c.species] || 0) + 1 } } };
+  const r = { ...c, wild: true, released: true, col, row, homeCol: col, homeRow: row, zone: zoneKey(col, row), releasedAt: now, mood: null, state: null, targetId: null, path: null, dcol: 0, drow: 0, wanderTimer: 30, battleHp: null, maxHp: undefined, pupaCell: undefined };
+  return foundPops({ ...world, released: [...(world.released || []).filter(o => o.id !== c.id), r] });
 }
 // It's gone from the wild (beaten, or caught again)
 export function dropReleased(world, id) {
   if (!(world.released || []).some(r => r.id === id)) return world;
   return { ...world, released: world.released.filter(r => r.id !== id) };
 }
-export function takeFromPop(world, col, row, sp) {
-  const k = areaKey(col, row);
-  return { ...world, pops: { ...world.pops, [k]: { ...world.pops[k], [sp]: Math.max(0, (world.pops[k]?.[sp] || 0) - 1) } } };
+// Beaten or caught: natives stay as they are, but one from a population you started is taken away
+export function takeFromPop(world, col, row, sp, wild = null) {
+  if (wild?.released) return world;
+  const zk = zoneKey(col, row), n = world.intro?.[zk]?.[sp];
+  if (n == null) return world;
+  const left = n - 1, spp = { ...world.intro[zk] };
+  if (left < GONE) delete spp[sp]; else spp[sp] = left;
+  const intro = { ...world.intro, [zk]: spp }; if (!Object.keys(spp).length) delete intro[zk];
+  return { ...world, intro };
 }
 export function newTrip(now = Date.now()) {
   const { door } = atlanta();
@@ -235,26 +279,23 @@ export function simulateOutside(state, tick, input, dtMs) {
 
   // Rustling cover: something's hiding in there
   let rustles = trip.rustles.filter(x => x.until > tick);
-  if (tick % 20 === 0 && rustles.length < MAX_RUSTLES && Math.random() < 0.15 + 0.4 * density(world, areaKey(pc, pr))) {
+  if (tick % 20 === 0 && rustles.length < MAX_RUSTLES && Math.random() < 0.55) {
     const spot = randomCoverNear(map, pc, pr, 9);
     if (spot && !rustles.some(x => x.c === spot.c && x.r === spot.r)) {
-      const sp = pickSpecies(world, spot.c + 0.5, spot.r + 0.5);
-      if (sp) rustles.push({ c: spot.c, r: spot.r, species: sp, until: tick + 160 + Math.floor(Math.random() * 160) });
+      const rel = pickReleased(world, spot.c + 0.5, spot.r + 0.5, id => trip.wilds.some(x => x.id === id) || rustles.some(x => x.wild?.id === id));
+      const sp = rel ? rel.species : pickSpecies(world, spot.c + 0.5, spot.r + 0.5);
+      if (sp) rustles.push({ c: spot.c, r: spot.r, species: sp, ...(rel ? { wild: { ...rel, mood: null, dcol: 0, drow: 0 } } : {}), until: tick + 160 + Math.floor(Math.random() * 160) });
     }
   }
 
   // Creatures out in the open
   let wilds = trip.wilds;
-  if (tick % 60 === 0 && wilds.length < MAX_WILDS && Math.random() < 0.25 + 0.5 * density(world, areaKey(pc, pr))) {
+  if (tick % 60 === 0 && wilds.length < MAX_WILDS && Math.random() < 0.75) {
     const a = Math.random() * Math.PI * 2, d = 8 + Math.random() * 5;
     const c = pc + Math.cos(a) * d, r = pr + Math.sin(a) * d;
-    if (isPassable(map, c, r) && !isCover(map, c, r) && distFromDoor(c, r) > 4) { const wd = wildAt(world, c, r); if (wd) wilds = [...wilds, { ...wd, mood: null, ...(isPupa(wd) ? { pupaCell: wildPupaCell(atlanta().tiles[Math.floor(r)]?.[Math.floor(c)]), dcol: 0, drow: 0 } : {}) }]; }
-  }
-  // Creatures you released, when you come near where they live
-  for (const r of world.released || []) {
-    if (wilds.some(x => x.id === r.id) || rustles.some(x => x.wild?.id === r.id)) continue; // (or hiding in cover)
-    const rd = Math.hypot(r.col - pc, r.row - pr);
-    if (rd > 8 && rd < 13) wilds = [...wilds, { ...r, mood: null, dcol: 0, drow: 0 }];
+    if (isPassable(map, c, r) && !isCover(map, c, r) && distFromDoor(c, r) > 4) {
+      const rel = pickReleased(world, c, r, id => wilds.some(x => x.id === id) || rustles.some(x => x.wild?.id === id));
+      const wd = rel ? { ...rel, col: c, row: r, dcol: 0, drow: 0 } : wildAt(world, c, r); if (wd) wilds = [...wilds, { ...wd, mood: null, ...(isPupa(wd) ? { pupaCell: wildPupaCell(atlanta().tiles[Math.floor(r)]?.[Math.floor(c)]), dcol: 0, drow: 0 } : {}) }]; }
   }
   const leftBehind = [];
   wilds = wilds.map(c => {
@@ -410,4 +451,3 @@ export function outsideAct(state) {
 }
 // Where you can move creatures between your vine and your bag
 export function atSwapSpot(state) { return state.where !== "out" || !!spotAt(state); }
-export { AREA };
