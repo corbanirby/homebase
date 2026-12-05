@@ -1,6 +1,6 @@
 import { TS } from "../config.js";
 import { PLANT_SPECIES } from "../plants/plants.js";
-import { TILES } from "./tiles.js";
+import { TILES, treeStands } from "./tiles.js";
 import { lifeStage, speciesOf, creatureSprite, facingOf, glowLevel, drawGlowing, drawHalo, lanternOf, groundShadow, liesFlat, flies } from "../creatures/species.jsx";
 import { hiddenPupa } from "../sim/pupa.js";
 import { dnaColor } from "../creatures/dna.js";
@@ -231,6 +231,7 @@ export function drawWorld(ctx, W, H, state, map, ground, tick, overlay = null, l
       worldLights.push({ x: c * TS + TS / 2 - cam.x, y: r * TS + TS / 2 - cam.y, r: TS * 3, k: 0.9, col: [170, 255, 190], fade: true });
     }
     else if (t === "spring") items.push({ y: r + 0.3, draw: () => drawSpring(ctx, c, r, cam, tick) });
+    else if ((t === "tree" || t === "pine") && !treeStands(map, c, r)) items.push({ y: r + 0.98, draw: () => drawCover(ctx, "tallgrass", c, r, cam, tick, false) }); // (a tree that doesn't stand out: undergrowth)
     else if (t === "pine") items.push({ y: r + 0.95, draw: () => { if (!drawTreeArt(ctx, "pine", c, r, cam, state.player)) drawPine(ctx, c, r, cam); } });
     else if (t === "edge") items.push({ y: r + 0.95, draw: () => drawHedge(ctx, c, r, cam) });
     else if (t === "tree") items.push({ y: r + 0.95, draw: () => { if (!drawTreeArt(ctx, "oak", c, r, cam, state.player)) drawTree(ctx, c, r, cam); } });

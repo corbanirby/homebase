@@ -1,3 +1,4 @@
+import { treeStands } from "./tiles.js";
 // ─── The temporary shared world: a generated Atlanta ──────────────────────────
 // Until the shared world is placed by GPS, everyone's door opens onto the same
 // generated piece of Atlanta: the Chattahoochee with its rocky shoals, creeks
@@ -25,8 +26,6 @@ function noise(x, y, scale, s) {
 }
 
 let cached = null;
-// How far apart map trees stand (3 since Dec 5; ?treegap=0 for the old thick forest, 1 or 2 for thicker)
-const TREE_GAP = (() => { try { const v = new URLSearchParams(location.search).get("treegap"); return v != null ? Math.max(0, Math.min(4, +v || 0)) : 3; } catch { return 3; } })();
 export function atlanta() {
   if (cached) return cached;
   const rnd = mulberry(SEED);
@@ -109,21 +108,8 @@ export function atlanta() {
   // its neighbours (its hash is the highest among trees within TREE_GAP tiles); the rest become
   // forest floor (grass under oaks, needles under pines). Zones still use the map from before.
   const rawTiles = tiles.map(row => row.slice());
-  if (TREE_GAP > 0) {
-    const isT = t => t === "tree" || t === "pine";
-    for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
-      if (!isT(rawTiles[r][c])) continue;
-      const h = hash2(c, r, 31); let top = true;
-      // (a whole gap counts the square of tiles around the tree; an in-between one like 2.5 counts a
-      // circle with the area of a square that size, so it lands between the two whole gaps)
-      const round = TREE_GAP % 1 !== 0, R = (2 * TREE_GAP + 1) / Math.sqrt(Math.PI), G = round ? Math.ceil(R) : TREE_GAP;
-      for (let dr = -G; dr <= G && top; dr++) for (let dc = -G; dc <= G; dc++) {
-        if (round && dr * dr + dc * dc > R * R) continue;
-        if ((dr || dc) && isT(rawTiles[r + dr]?.[c + dc]) && hash2(c + dc, r + dr, 31) > h) { top = false; break; }
-      }
-      if (!top) tiles[r][c] = rawTiles[r][c] === "pine" ? "needles" : "grass";
-    }
-  }
+  for (let r = 0; r < H; r++) for (let c = 0; c < W; c++)
+    if ((rawTiles[r][c] === "tree" || rawTiles[r][c] === "pine") && !treeStands(rawTiles, c, r)) tiles[r][c] = rawTiles[r][c] === "pine" ? "needles" : "grass";
 
   // The leafy wall of the giant pod at the edge of what's been grown so far
   for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) if (r === 0 || c === 0 || r === H - 1 || c === W - 1) tiles[r][c] = "edge";
