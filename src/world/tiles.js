@@ -14,7 +14,7 @@ export const TILES = {
   water:  { id:"water",  passable:false },
   sand:   { id:"sand",   passable:true  },
   path:   { id:"path",   passable:true,  fast:true },
-  tree:   { id:"tree",   passable:false, object:true },
+  tree:   { id:"tree",   passable:false, object:true, trunk:0.22 }, // trunk: you only bump into the trunk (its radius, in tiles)
   edge:   { id:"edge",   passable:false, object:true }, // the leafy wall at the edge of your pod
   mother: { id:"mother", passable:false, object:true }, // the mother plant
   // Atlanta (the shared world)
@@ -25,7 +25,7 @@ export const TILES = {
   kudzu:    { id:"kudzu",    passable:true,  cover:true },
   creek:    { id:"creek",    passable:true,  slow:true },   // shallow, wadeable
   shoal:    { id:"shoal",    passable:true,  slow:true },   // rocky rapids you can wade across
-  pine:     { id:"pine",     passable:false, object:true },
+  pine:     { id:"pine",     passable:false, object:true, trunk:0.14 },
   spring:   { id:"spring",   passable:false, object:true }, // a resting spot
   door:     { id:"door",     passable:false, object:true }, // your doorway home
 };
@@ -40,6 +40,19 @@ export function isPassable(map, col, row) {
   return !!(t && TILES[t]?.passable);
 }
 
+// Where you can walk (Dec 4): like isPassable, but a tree only blocks its trunk, a small circle
+// at the bottom middle of its tile, so you can walk under the crowns and between trunks (pines,
+// with thinner trunks, are easier to slip between). Creatures still keep to whole open tiles.
+export function isWalkable(map, col, row) {
+  const t = tileAt(map, col, row);
+  if (!t || !(TILES[t]?.passable || TILES[t]?.trunk)) return false;
+  const c0 = Math.floor(col), r0 = Math.floor(row);
+  for (let r = r0 - 1; r <= r0 + 1; r++) for (let c = c0 - 1; c <= c0 + 1; c++) {
+    const k = TILES[map[r]?.[c]]?.trunk;
+    if (k && Math.hypot(col - (c + 0.5), (row - (r + 0.85)) * 1.6) < k) return false;
+  }
+  return true;
+}
 export function isFast(map, col, row) {
   const t = tileAt(map, col, row);
   return !!(t && TILES[t]?.fast);

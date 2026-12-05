@@ -1,5 +1,5 @@
 import { PLAYER_SPEED, PATH_SPEED_BONUS } from "../config.js";
-import { isPassable, isFast, isSlow } from "../world/tiles.js";
+import { isPassable, isWalkable, isFast, isSlow } from "../world/tiles.js";
 
 // Player movement (each axis separately, so you slide along water and trees)
 export function movePlayer(player, input, creatures, map) {
@@ -10,9 +10,9 @@ export function movePlayer(player, input, creatures, map) {
   const spd = PLAYER_SPEED * (isFast(map, pc, pr + 0.25) ? PATH_SPEED_BONUS : 1) * (isSlow(map, pc, pr + 0.25) ? 0.6 : 1) * (pushing ? 0.7 : 1);
   const COLS = map[0].length, ROWS = map.length;
   const nc = Math.max(0.3, Math.min(COLS - 0.3, pc + idx * spd));
-  if (isPassable(map, nc, pr + 0.25)) pc = nc;
+  if (isWalkable(map, nc, pr + 0.25)) pc = nc;
   const nr = Math.max(0.3, Math.min(ROWS - 0.1, pr + idy * spd));
-  if (isPassable(map, pc, nr + 0.25)) pr = nr;
+  if (isWalkable(map, pc, nr + 0.25)) pr = nr;
   if (Math.abs(idx) > Math.abs(idy)) facing = idx < 0 ? "left" : "right";
   else if (idy !== 0) facing = idy < 0 ? "up" : "down";
   const moving = idx !== 0 || idy !== 0;
