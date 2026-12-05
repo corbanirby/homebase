@@ -214,8 +214,8 @@ export function drawWorld(ctx, W, H, state, map, ground, tick, overlay = null, l
   const items = [];
   const rustling = new Set((state.rustles || []).map(x => x.c + "," + x.r));
   // (trees stand tall, so look a little past the screen's edges and well below it for ones whose crowns reach in)
-  const c0 = Math.max(0, Math.floor(cam.x / TS) - 3), c1 = Math.min(map[0].length - 1, Math.ceil((cam.x + W) / TS) + 3);
-  const r0 = Math.max(0, Math.floor(cam.y / TS) - 1), r1 = Math.min(map.length - 1, Math.ceil((cam.y + H) / TS) + 6);
+  const c0 = Math.max(0, Math.floor(cam.x / TS) - 5), c1 = Math.min(map[0].length - 1, Math.ceil((cam.x + W) / TS) + 5);
+  const r0 = Math.max(0, Math.floor(cam.y / TS) - 1), r1 = Math.min(map.length - 1, Math.ceil((cam.y + H) / TS) + 11);
   const worldLights = [];
   // (the mother plant shines far beyond the screen, so look for it a long way out)
   if (state.sky && state.sky.dark > 0.02) for (let r = Math.max(0, r0 - 16); r <= Math.min(ROWS - 1, r1 + 16); r++) for (let c = Math.max(0, c0 - 16); c <= Math.min(COLS - 1, c1 + 16); c++)
@@ -394,7 +394,9 @@ function drawNight(ctx, W, H, cam, state, worldLights = []) {
 // left-right flip from its spot, so a forest doesn't repeat. A tree you'd be hidden behind
 // goes see-through. Each tree also gets one of TINTS small colour shifts (Dec 5): its leaves a
 // little more yellow or blue-green, a touch lighter or darker, so no two neighbours match exactly.
-export const TREE_SCALE = (() => { try { const v = +new URLSearchParams(location.search).get("treescale"); return v > 0 ? v : 0.6; } catch { return 0.6; } })(); // (?treescale=0.45 to try other sizes; was 0.45 until Dec 5, when trees were spread out)
+export const TREE_SCALE = (() => { try { const v = +new URLSearchParams(location.search).get("treescale"); return v > 0 ? v : 1; } catch { return 1; } })(); // (?treescale=0.6 to try other sizes; 0.45 until Dec 5, then 0.6, then 1 with trees 3 apart)
+// Each map tree is its own height (Dec 5): 80% to 120% of the average, picked from its spot
+const TREE_VARY = 0.2;
 const treeSrc = {}, treeScaled = new Map();
 export function seasonNow(d = new Date()) {
   const m = d.getMonth() + 1, day = d.getDate(), md = m * 100 + day;
@@ -437,8 +439,9 @@ function treeImage(kind, shape, flip, tint = 0) {
 }
 const tileHash = (c, r, k) => { let h = (c * 374761393 + r * 668265263 + k * 2147483647) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 // Draw a tree standing at the bottom middle of (x, y); returns false if its art isn't loaded yet
-function drawTreeAt(ctx, kind, shape, flip, x, y, player, cam, tint = 0) {
-  const cv = treeImage(kind, shape, flip, tint); if (!cv) return false;
+function drawTreeAt(ctx, kind, shape, flip, x, y, player, cam, tint = 0, size = 1) {
+  const img = treeImage(kind, shape, flip, tint); if (!img) return false;
+  const cv = { width: Math.round(img.width * size), height: Math.round(img.height * size) };
   const left = Math.round(x - cv.width / 2), top = Math.round(y - cv.height + 2);
   let fade = 1;
   if (player) {
@@ -447,12 +450,12 @@ function drawTreeAt(ctx, kind, shape, flip, x, y, player, cam, tint = 0) {
     if (ppy < y - 4 && ppy > top + cv.height * 0.15 && Math.abs(ppx - x) < cv.width * 0.42) fade = 0.45;
   }
   ctx.globalAlpha = 0.22 * fade; ctx.fillStyle = "#000"; ctx.beginPath(); ctx.ellipse(x, y - 2, cv.width * 0.22, 6, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.globalAlpha = fade; ctx.drawImage(cv, left, top); ctx.globalAlpha = 1;
+  ctx.globalAlpha = fade; ctx.drawImage(img, left, top, cv.width, cv.height); ctx.globalAlpha = 1;
   return true;
 }
 function drawTreeArt(ctx, kind, c, r, cam, player) {
   const shape = "grown" + (1 + Math.floor(tileHash(c, r, 1) * 3)), flip = tileHash(c, r, 2) < 0.5;
-  return drawTreeAt(ctx, kind, shape, flip, c * TS + TS / 2 - cam.x, r * TS + TS - 2 - cam.y, player, cam, Math.floor(tileHash(c, r, 3) * TINTS));
+  return drawTreeAt(ctx, kind, shape, flip, c * TS + TS / 2 - cam.x, r * TS + TS - 2 - cam.y, player, cam, Math.floor(tileHash(c, r, 3) * TINTS), 1 - TREE_VARY + 2 * TREE_VARY * tileHash(c, r, 4));
 }
 function drawTree(ctx, c, r, cam) {
   const x = c * TS - cam.x, y = r * TS - cam.y;

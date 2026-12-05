@@ -25,8 +25,8 @@ function noise(x, y, scale, s) {
 }
 
 let cached = null;
-// How far apart map trees stand (?treegap=0 for the old thick forest, 2 for sparser)
-const TREE_GAP = (() => { try { const v = new URLSearchParams(location.search).get("treegap"); return v != null ? Math.max(0, Math.min(3, +v || 0)) : 1; } catch { return 1; } })();
+// How far apart map trees stand (3 since Dec 5; ?treegap=0 for the old thick forest, 1 or 2 for thicker)
+const TREE_GAP = (() => { try { const v = new URLSearchParams(location.search).get("treegap"); return v != null ? Math.max(0, Math.min(3, +v || 0)) : 3; } catch { return 3; } })();
 export function atlanta() {
   if (cached) return cached;
   const rnd = mulberry(SEED);
