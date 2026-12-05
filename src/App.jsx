@@ -63,7 +63,7 @@ function advanceAway(state,land,away,speed){
     const inBag=new Set(state.trip?.bag||[]); let pods=state.pods||[];
     const aged={...state,clock:(state.clock||0)+ms,creatures:state.creatures.map(c=>{
       if(!carried.has(c.id)) return c;
-      let n=ageCarried(c,Math.min(ms,30*DAY),inBag.has(c.id),state.creatures);
+      let n=ageCarried(c,Math.min(ms,30*DAY),inBag.has(c.id),state.creatures,Date.now());
       // On the vine it eats the food packed in its pod as it gets hungry
       const pod=pods.find(p=>p.creatureId===c.id);
       if(!n.isEgg&&!inBag.has(c.id)&&pod&&pod.food>0&&(n.fullness<0.6||n.starving>0)){

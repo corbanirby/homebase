@@ -12,6 +12,9 @@ import { PLANT_SPECIES, podPlantId } from "../plants/plants.js";
 import { tickStatuses, restoreStamina, canHeal } from "../battle/statuses.js";
 import { surfaceOutside, JAR_MAX, jarCount, critterName } from "./critters.js";
 import { HELP_DIST, foragersOf } from "./forage.js";
+import { vineSunGain } from "./home.js";
+import { dietOf } from "../creatures/diet.js";
+import { sky, skyAt } from "../world/sky.js";
 
 // ─── Life in the shared world (zones, decided Dec 4) ─────────────────────────
 // The world is split into zones by land type (see world/zones.js). Each zone has a
@@ -217,7 +220,8 @@ export function newTrip(now = Date.now()) {
 export const VINE_HUNGER = 0.25; // creatures you carry are held in a light hibernation: a quarter as hungry
 // Creatures in the bag are sealed in their pods and fully asleep: no hunger, aging at half speed
 export const BAG_AGING = 0.5;
-export function ageCarried(c, ms, inBag = false, all = []) {
+// (endMs: when the span ends, for daylight; a long catch-up samples the sky every half hour)
+export function ageCarried(c, ms, inBag = false, all = [], endMs = null) {
   if (c.isEgg) {
     const e = incubateCarried(c, ms); if (e.incubation < 1) return e;
     return hatchEgg(e, all.filter(o => !o.isEgg).map(o => o.name), [e.motherId, e.fatherId].map(id => all.find(o => o.id === id)?.name));
@@ -228,8 +232,19 @@ export function ageCarried(c, ms, inBag = false, all = []) {
   if (inBag) { const age = c.age + ms * BAG_AGING; return outOfCell(restoreStamina(tickStatuses({ ...c, age, stageId: lifeStage({ age, maxAge: c.maxAge, species: c.species }).id }, ms, 0.5), ms, 0.5)); }
   const age = c.age + ms, st = lifeStage({ age, maxAge: c.maxAge, species: c.species });
   const rate = hungerRate(c) * VINE_HUNGER, empty = rate > 0 ? c.fullness / rate : Infinity;
-  const fullness = Math.max(0, c.fullness - ms * rate);
-  const starving = ms > empty ? (c.fullness > 0 ? ms - empty : (c.starving || 0) + ms) : 0;
+  let fullness = Math.max(0, c.fullness - ms * rate);
+  let starving = ms > empty ? (c.fullness > 0 ? ms - empty : (c.starving || 0) + ms) : 0;
+  // Kudzoon feeds on sunlight even on the vine (Dec 5)
+  if (dietOf(c).sun && !isPupa(c)) {
+    fullness = c.fullness; starving = c.starving || 0;
+    const SL = 30 * 60000;
+    for (let done = 0; done < ms; done += SL) {
+      const sl = Math.min(SL, ms - done), day = endMs == null ? sky("out").day : skyAt(endMs - ms + done + sl / 2).day;
+      fullness += (vineSunGain(day) - rate) * sl;
+      if (fullness > 1) fullness = 1;
+      if (fullness < 0) { starving += -fullness / Math.max(rate, 1e-12); fullness = 0; } else if (fullness > 0) starving = 0;
+    }
+  }
   const heal = c.hp < 1 && c.hp > 0.05 && canHeal(c); // vine heals fully in ~12 h (not while festering)
   return outOfCell(restoreStamina(tickStatuses({ ...c, age, stageId: st.id, fullness, starving, hp: heal ? Math.min(1, c.hp + ms / (12 * HOUR)) : c.hp }, ms, 1), ms, 1));
 }

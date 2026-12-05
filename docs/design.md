@@ -806,3 +806,9 @@ Three layers of food: **plants → critters → creatures** (plus remains and eg
   - On land that suits it (my threshold: average rarity tier over the zone of at least 0.05; Ramtarug on creek zones is about 0.09) it roughly doubles every week while small, up to about a fifth of what you meet in the zone, and slowly spreads (2% a day) into neighbouring zones of the same kind that suit it.
   - On land that doesn't suit it, it fades away over about a week.
   - Beating or catching one of that population takes one away; natives are unaffected.
+
+## Kudzoon on the vine (decided and built Dec 5)
+
+- Kudzoon soaks up sunlight through its pod while it's on the vine out in the world, so you can leave it out on a trip and take a break. It feeds at a quarter of its home rate (the vine makes it a quarter as hungry), following Atlanta's real daylight, with no soil bonus (counted as middling soil).
+- Measured: about even on a December day (0.50 full → 0.49 after 24 hours), a slow gain in June (0.50 → 0.56), and a slow drain at night (0.50 → 0.45 over 8 dark hours). Over a week of December it drifts from 0.50 to about 0.46.
+- In the bag it still sleeps with no hunger at all.

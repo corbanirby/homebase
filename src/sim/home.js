@@ -302,6 +302,10 @@ export function sunGain(cell, daylight = 1) {
   const fert = SOILS[cell.soil]?.fert ?? 0.3;
   return SUN_PER_MS * 2 * daylight * (cell.veg >= 3 ? 0.15 : 0.4 + 0.6 * fert);
 }
+// (Dec 5) On the vine out in the world, a sun-feeder soaks up light through its pod: a quarter of
+// the home rate (like the vine's quarter hunger) and no soil to root in (counted as middling soil).
+// About even on a winter day, a slow gain in summer, a slow drain at night.
+export const vineSunGain = daylight => daylight > 0 ? SUN_PER_MS * 2 * daylight * 0.7 * 0.25 : 0;
 function enrich(cell, ms) {
   if (cell.soil !== "poor" && cell.soil !== "sandy") return;
   cell.enrich = (cell.enrich || 0) + ms / (48 * HOUR);
