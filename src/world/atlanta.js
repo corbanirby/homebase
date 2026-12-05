@@ -26,7 +26,7 @@ function noise(x, y, scale, s) {
 
 let cached = null;
 // How far apart map trees stand (3 since Dec 5; ?treegap=0 for the old thick forest, 1 or 2 for thicker)
-const TREE_GAP = (() => { try { const v = new URLSearchParams(location.search).get("treegap"); return v != null ? Math.max(0, Math.min(3, +v || 0)) : 3; } catch { return 3; } })();
+const TREE_GAP = (() => { try { const v = new URLSearchParams(location.search).get("treegap"); return v != null ? Math.max(0, Math.min(4, +v || 0)) : 3; } catch { return 3; } })();
 export function atlanta() {
   if (cached) return cached;
   const rnd = mulberry(SEED);
@@ -114,7 +114,11 @@ export function atlanta() {
     for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
       if (!isT(rawTiles[r][c])) continue;
       const h = hash2(c, r, 31); let top = true;
-      for (let dr = -TREE_GAP; dr <= TREE_GAP && top; dr++) for (let dc = -TREE_GAP; dc <= TREE_GAP; dc++) {
+      // (a whole gap counts the square of tiles around the tree; an in-between one like 2.5 counts a
+      // circle with the area of a square that size, so it lands between the two whole gaps)
+      const round = TREE_GAP % 1 !== 0, R = (2 * TREE_GAP + 1) / Math.sqrt(Math.PI), G = round ? Math.ceil(R) : TREE_GAP;
+      for (let dr = -G; dr <= G && top; dr++) for (let dc = -G; dc <= G; dc++) {
+        if (round && dr * dr + dc * dc > R * R) continue;
         if ((dr || dc) && isT(rawTiles[r + dr]?.[c + dc]) && hash2(c + dc, r + dr, 31) > h) { top = false; break; }
       }
       if (!top) tiles[r][c] = rawTiles[r][c] === "pine" ? "needles" : "grass";
