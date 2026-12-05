@@ -392,7 +392,8 @@ function drawNight(ctx, W, H, cam, state, worldLights = []) {
 // the real date: spring from mid-March, summer from June, fall (oaks bronze) from October,
 // winter (oaks bare) from late December. Each map tree gets one of three grown shapes and a
 // left-right flip from its spot, so a forest doesn't repeat. A tree you'd be hidden behind
-// goes see-through.
+// goes see-through. Each tree also gets one of TINTS small colour shifts (Dec 5): its leaves a
+// little more yellow or blue-green, a touch lighter or darker, so no two neighbours match exactly.
 export const TREE_SCALE = (() => { try { const v = +new URLSearchParams(location.search).get("treescale"); return v > 0 ? v : 0.45; } catch { return 0.45; } })(); // (?treescale=0.6 to try other sizes)
 const treeSrc = {}, treeScaled = new Map();
 export function seasonNow(d = new Date()) {
@@ -400,8 +401,27 @@ export function seasonNow(d = new Date()) {
   return md >= 315 && md < 601 ? "spring" : md >= 601 && md < 1001 ? "summer" : md >= 1001 && md < 1221 ? "fall" : "winter";
 }
 const EVERGREEN = { pine: true };
-function treeImage(kind, shape, flip) {
-  const season = EVERGREEN[kind] ? "summer" : seasonNow(), key = kind + "/" + shape + "/" + season + (flip ? "-f" : "");
+const TINTS = 8;
+// Tint n: hue turn (degrees), saturation and lightness multipliers. Hue moves only on coloured
+// pixels (leaves), scaled by how colourful they are, so grey-brown bark barely changes.
+const tintOf = n => [[0, 1, 1], [-6, 1.06, 0.95], [6, 0.94, 1.04], [-3, 0.96, 1.06], [8, 1.04, 0.97], [-8, 0.93, 1.01], [3, 1.08, 0.94], [-2, 1, 0.92]][n % TINTS];
+function tintCanvas(cv, n) {
+  const [dh, ks, kl] = tintOf(n); if (!dh && ks === 1 && kl === 1) return cv;
+  const g = cv.getContext("2d"), im = g.getImageData(0, 0, cv.width, cv.height), d = im.data;
+  for (let i = 0; i < d.length; i += 4) {
+    if (!d[i + 3]) continue;
+    const r = d[i] / 255, gg = d[i + 1] / 255, b = d[i + 2] / 255, mx = Math.max(r, gg, b), mn = Math.min(r, gg, b);
+    let h = 0, l = (mx + mn) / 2, s = 0;
+    if (mx !== mn) { const dd = mx - mn; s = l > 0.5 ? dd / (2 - mx - mn) : dd / (mx + mn); h = mx === r ? (gg - b) / dd + (gg < b ? 6 : 0) : mx === gg ? (b - r) / dd + 2 : (r - gg) / dd + 4; h *= 60; }
+    h = (h + dh * Math.min(1, s * 2) + 360) % 360; s = Math.min(1, s * ks); l = Math.min(1, l * kl);
+    const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q, hk = h / 360;
+    const f = t => { t = (t + 1) % 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < 0.5 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; };
+    d[i] = Math.round(f(hk + 1 / 3) * 255); d[i + 1] = Math.round(f(hk) * 255); d[i + 2] = Math.round(f(hk - 1 / 3) * 255);
+  }
+  g.putImageData(im, 0, 0); return cv;
+}
+function treeImage(kind, shape, flip, tint = 0) {
+  const season = EVERGREEN[kind] ? "summer" : seasonNow(), key = kind + "/" + shape + "/" + season + (flip ? "-f" : "") + "/" + (tint % TINTS);
   let cv = treeScaled.get(key);
   if (cv) return cv;
   const path = kind + "/" + shape + "/" + season;
@@ -413,12 +433,12 @@ function treeImage(kind, shape, flip) {
   const g = cv.getContext("2d"); g.imageSmoothingEnabled = false;
   if (flip) { g.translate(cv.width, 0); g.scale(-1, 1); }
   g.drawImage(img, 0, 0, cv.width, cv.height);
-  treeScaled.set(key, cv); return cv;
+  treeScaled.set(key, tintCanvas(cv, tint)); return cv;
 }
 const tileHash = (c, r, k) => { let h = (c * 374761393 + r * 668265263 + k * 2147483647) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 // Draw a tree standing at the bottom middle of (x, y); returns false if its art isn't loaded yet
-function drawTreeAt(ctx, kind, shape, flip, x, y, player, cam) {
-  const cv = treeImage(kind, shape, flip); if (!cv) return false;
+function drawTreeAt(ctx, kind, shape, flip, x, y, player, cam, tint = 0) {
+  const cv = treeImage(kind, shape, flip, tint); if (!cv) return false;
   const left = Math.round(x - cv.width / 2), top = Math.round(y - cv.height + 2);
   let fade = 1;
   if (player) {
@@ -432,7 +452,7 @@ function drawTreeAt(ctx, kind, shape, flip, x, y, player, cam) {
 }
 function drawTreeArt(ctx, kind, c, r, cam, player) {
   const shape = "grown" + (1 + Math.floor(tileHash(c, r, 1) * 3)), flip = tileHash(c, r, 2) < 0.5;
-  return drawTreeAt(ctx, kind, shape, flip, c * TS + TS / 2 - cam.x, r * TS + TS - 2 - cam.y, player, cam);
+  return drawTreeAt(ctx, kind, shape, flip, c * TS + TS / 2 - cam.x, r * TS + TS - 2 - cam.y, player, cam, Math.floor(tileHash(c, r, 3) * TINTS));
 }
 function drawTree(ctx, c, r, cam) {
   const x = c * TS - cam.x, y = r * TS - cam.y;
@@ -496,7 +516,7 @@ function drawCover(ctx, t, c, r, cam, tick, rustle) {
 }
 function drawPlant(ctx, p, cam) {
   const x = Math.round(p.col * TS - cam.x), y = Math.round(p.row * TS - cam.y + 8);
-  if ((p.species === "oak" || p.species === "pine") && p.stage >= 2 && drawTreeAt(ctx, p.species, p.stage === 2 ? "sapling" : "young", (p.id ?? 0) % 2 === 1, x, y, null, cam)) return; // a planted tree: a sapling, then a young tree (painted art)
+  if ((p.species === "oak" || p.species === "pine") && p.stage >= 2 && drawTreeAt(ctx, p.species, p.stage === 2 ? "sapling" : "young", (p.id ?? 0) % 2 === 1, x, y, null, cam, Math.floor(tileHash(p.col ?? 0, p.row ?? 0, 3) * TINTS))) return; // a planted tree: a sapling, then a young tree (painted art)
   const px = (dx, dy, w, h, col) => { ctx.fillStyle = col; ctx.fillRect(x + dx * 2, y + dy * 2, w * 2, h * 2); };
   if (p.stage === 0) { px(-3, -1, 6, 1, "#6b4a2c"); px(-2, -2, 4, 1, "#7f5a36"); px(0, -2, 1, 1, "#c8a46a"); return; } // a seed in a little mound of soil
   if (p.stage === 1) { px(-1, -2, 1, 2, "#7fc26a"); px(0, -3, 1, 3, "#94d47a"); return; } // sprout
