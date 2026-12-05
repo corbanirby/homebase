@@ -25,6 +25,8 @@ function noise(x, y, scale, s) {
 }
 
 let cached = null;
+// How far apart map trees stand (?treegap=0 for the old thick forest, 2 for sparser)
+const TREE_GAP = (() => { try { const v = new URLSearchParams(location.search).get("treegap"); return v != null ? Math.max(0, Math.min(3, +v || 0)) : 1; } catch { return 1; } })();
 export function atlanta() {
   if (cached) return cached;
   const rnd = mulberry(SEED);
@@ -103,6 +105,22 @@ export function atlanta() {
   for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) if (tiles[door.r + dr][door.c + dc] === "tallgrass") set(door.c + dc, door.r + dr, "grass");
   set(door.c, door.r, "door", "meadow");
 
+  // Spread the trees out (Dec 5): the art is big, so a tree only stays where it stands out above
+  // its neighbours (its hash is the highest among trees within TREE_GAP tiles); the rest become
+  // forest floor (grass under oaks, needles under pines). Zones still use the map from before.
+  const rawTiles = tiles.map(row => row.slice());
+  if (TREE_GAP > 0) {
+    const isT = t => t === "tree" || t === "pine";
+    for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
+      if (!isT(rawTiles[r][c])) continue;
+      const h = hash2(c, r, 31); let top = true;
+      for (let dr = -TREE_GAP; dr <= TREE_GAP && top; dr++) for (let dc = -TREE_GAP; dc <= TREE_GAP; dc++) {
+        if ((dr || dc) && isT(rawTiles[r + dr]?.[c + dc]) && hash2(c + dc, r + dr, 31) > h) { top = false; break; }
+      }
+      if (!top) tiles[r][c] = rawTiles[r][c] === "pine" ? "needles" : "grass";
+    }
+  }
+
   // The leafy wall of the giant pod at the edge of what's been grown so far
   for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) if (r === 0 || c === 0 || r === H - 1 || c === W - 1) tiles[r][c] = "edge";
 
@@ -112,7 +130,7 @@ export function atlanta() {
     const k = Math.floor(c / AREA) + "," + Math.floor(r / AREA);
     (areas[k] ||= {})[biome[r][c]] = ((areas[k] || {})[biome[r][c]] || 0) + 1;
   }
-  cached = { tiles, biome, door, springs, areas, W, H };
+  cached = { tiles, rawTiles, biome, door, springs, areas, W, H };
   return cached;
 }
 

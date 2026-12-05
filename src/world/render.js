@@ -394,7 +394,7 @@ function drawNight(ctx, W, H, cam, state, worldLights = []) {
 // left-right flip from its spot, so a forest doesn't repeat. A tree you'd be hidden behind
 // goes see-through. Each tree also gets one of TINTS small colour shifts (Dec 5): its leaves a
 // little more yellow or blue-green, a touch lighter or darker, so no two neighbours match exactly.
-export const TREE_SCALE = (() => { try { const v = +new URLSearchParams(location.search).get("treescale"); return v > 0 ? v : 0.45; } catch { return 0.45; } })(); // (?treescale=0.6 to try other sizes)
+export const TREE_SCALE = (() => { try { const v = +new URLSearchParams(location.search).get("treescale"); return v > 0 ? v : 0.6; } catch { return 0.6; } })(); // (?treescale=0.45 to try other sizes; was 0.45 until Dec 5, when trees were spread out)
 const treeSrc = {}, treeScaled = new Map();
 export function seasonNow(d = new Date()) {
   const m = d.getMonth() + 1, day = d.getDate(), md = m * 100 + day;

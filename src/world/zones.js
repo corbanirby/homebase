@@ -30,7 +30,7 @@ export function zones() {
   if (cached) return cached;
   const w = atlanta(), W = w.W, H = w.H, N = W * H;
   const raw = new Uint8Array(N);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) raw[y * W + x] = tileKind(w.tiles[y][x], w.biome[y][x]);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) raw[y * W + x] = tileKind((w.rawTiles || w.tiles)[y][x], w.biome[y][x]);
   // 1) smooth: each tile takes the most common kind within R tiles (rivers and creeks keep their shape)
   const S = new Uint8Array(N), cnt = new Int32Array(KINDS.length);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
