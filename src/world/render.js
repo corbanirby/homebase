@@ -334,7 +334,8 @@ function drawNight(ctx, W, H, cam, state, worldLights = []) {
   for (const L of lights) {
     const gr = g.createRadialGradient(L.x, L.y, 0, L.x, L.y, L.r);
     if (L.fade) { gr.addColorStop(0, `rgba(0,0,0,${L.k})`); gr.addColorStop(0.3, `rgba(0,0,0,${L.k * 0.85})`); gr.addColorStop(0.65, `rgba(0,0,0,${L.k * 0.4})`); gr.addColorStop(1, "rgba(0,0,0,0)"); }
-    else if (L.soft) { gr.addColorStop(0, `rgba(0,0,0,${L.k})`); gr.addColorStop(0.15, `rgba(0,0,0,${L.k * 0.8})`); gr.addColorStop(0.5, `rgba(0,0,0,${L.k * 0.35})`); gr.addColorStop(1, "rgba(0,0,0,0)"); }
+    // (the mother plant: since Dec 6 a gentler middle and more light further out, the same light in all)
+    else if (L.soft) { gr.addColorStop(0, `rgba(0,0,0,${L.k * 0.55})`); gr.addColorStop(0.35, `rgba(0,0,0,${L.k * 0.506})`); gr.addColorStop(0.7, `rgba(0,0,0,${L.k * 0.251})`); gr.addColorStop(1, "rgba(0,0,0,0)"); }
     else { gr.addColorStop(0, `rgba(0,0,0,${L.k})`); gr.addColorStop(0.55, `rgba(0,0,0,${L.k * 0.6})`); gr.addColorStop(1, "rgba(0,0,0,0)"); }
     g.fillStyle = gr; g.beginPath();
     if (L.cone != null) { g.moveTo(L.x, L.y); g.arc(L.x, L.y, L.r, L.cone - 0.5, L.cone + 0.5); g.closePath(); }
@@ -357,7 +358,9 @@ function drawNight(ctx, W, H, cam, state, worldLights = []) {
   ctx.save(); ctx.globalCompositeOperation = "overlay";
   for (const L of lights) {
     const [r, gg, b] = L.col, gr = ctx.createRadialGradient(L.x, L.y, 0, L.x, L.y, L.r);
-    gr.addColorStop(0, `rgba(${r},${gg},${b},${(L.soft ? 0.3 : 0.55) * L.k * a})`); gr.addColorStop(1, `rgba(${r},${gg},${b},0)`);
+    const v = (L.soft ? 0.3 : 0.55) * L.k * a;
+    if (L.soft) for (const [at, m] of SOFT_TINT) gr.addColorStop(at, `rgba(${r},${gg},${b},${v * m})`);
+    else { gr.addColorStop(0, `rgba(${r},${gg},${b},${v})`); gr.addColorStop(1, `rgba(${r},${gg},${b},0)`); }
     ctx.fillStyle = gr; ctx.beginPath();
     if (L.cone != null) { ctx.moveTo(L.x, L.y); ctx.arc(L.x, L.y, L.r, L.cone - 0.5, L.cone + 0.5); ctx.closePath(); }
     else ctx.arc(L.x, L.y, L.r, 0, Math.PI * 2);
@@ -368,7 +371,8 @@ function drawNight(ctx, W, H, cam, state, worldLights = []) {
   for (const L of lights) {
     if (L.cone != null) continue;
     const [r, gg, b] = L.col, gr = ctx.createRadialGradient(L.x, L.y, 0, L.x, L.y, L.r * 0.8);
-    gr.addColorStop(0, `rgba(${r},${gg},${b},${0.22 * L.k * a})`); gr.addColorStop(1, `rgba(${r},${gg},${b},0)`);
+    if (L.soft) for (const [at, m] of SOFT_TINT) gr.addColorStop(at, `rgba(${r},${gg},${b},${0.22 * L.k * a * m})`);
+    else { gr.addColorStop(0, `rgba(${r},${gg},${b},${0.22 * L.k * a})`); gr.addColorStop(1, `rgba(${r},${gg},${b},0)`); }
     ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(L.x, L.y, L.r * 0.8, 0, Math.PI * 2); ctx.fill();
   }
   ctx.restore();
@@ -395,6 +399,8 @@ function drawNight(ctx, W, H, cam, state, worldLights = []) {
 // left-right flip from its spot, so a forest doesn't repeat. A tree you'd be hidden behind
 // goes see-through. Each tree also gets one of TINTS small colour shifts (Dec 5): its leaves a
 // little more yellow or blue-green, a touch lighter or darker, so no two neighbours match exactly.
+// The mother plant's colour fades out flatter too: less in the middle, more further out, same in all (Dec 6)
+const SOFT_TINT = [[0, 0.71], [0.35, 0.65], [0.7, 0.32], [1, 0]];
 export const TREE_SCALE = (() => { try { const v = +new URLSearchParams(location.search).get("treescale"); return v > 0 ? v : 1; } catch { return 1; } })(); // (?treescale=0.6 to try other sizes; 0.45 until Dec 5, then 0.6, then 1 with trees 3 apart)
 // Each map tree is its own height (Dec 5): 80% to 120% of the average, picked from its spot
 const TREE_VARY = 0.2;

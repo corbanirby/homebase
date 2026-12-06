@@ -49,7 +49,7 @@ export function isPassable(map, col, row) {
 // floor when the map was made; at home the rest show as thick undergrowth.
 // A whole gap counts the square of tiles around the tree; an in-between one like 2.5 counts a
 // circle with the area of a square that size, so it lands between the two whole gaps.
-export const TREE_GAP = (() => { try { const v = new URLSearchParams(location.search).get("treegap"); return v != null ? Math.max(0, Math.min(4, +v || 0)) : 3; } catch { return 3; } })(); // (?treegap=0 for every tree)
+export const TREE_GAP = (() => { try { const v = new URLSearchParams(location.search).get("treegap"); return v != null ? Math.max(0, Math.min(4, +v || 0)) : 2.5; } catch { return 2.5; } })(); // (2.5 since Dec 6) // (?treegap=0 for every tree)
 const treeRank = (x, y) => { let h = (x * 374761393 + y * 668265263 + 31 * 982451653) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
 const isTreeTile = t => t === "tree" || t === "pine";
 export function treeStands(map, c, r) {

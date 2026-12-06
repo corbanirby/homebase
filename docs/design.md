@@ -812,3 +812,7 @@ Three layers of food: **plants → critters → creatures** (plus remains and eg
 - Kudzoon soaks up sunlight through its pod while it's on the vine out in the world, so you can leave it out on a trip and take a break. It feeds at a quarter of its home rate (the vine makes it a quarter as hungry), following Atlanta's real daylight, with no soil bonus (counted as middling soil).
 - Measured: about even on a December day (0.50 full → 0.49 after 24 hours), a slow gain in June (0.50 → 0.56), and a slow drain at night (0.50 → 0.45 over 8 dark hours). Over a week of December it drifts from 0.50 to about 0.46.
 - In the bag it still sleeps with no hunger at all.
+
+## Mother plant light (Dec 6)
+
+- At night the mother plant's light is gentler in the middle (about 55% of what it was right at the plant) and reaches further out at more strength, with the same total light as before. Its green tint follows the same flatter fade.
