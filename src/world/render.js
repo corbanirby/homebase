@@ -321,10 +321,12 @@ function drawNight(ctx, W, H, cam, state, worldLights = []) {
   if (nightCv.width !== Math.ceil(W) || nightCv.height !== Math.ceil(H)) { nightCv.width = Math.ceil(W); nightCv.height = Math.ceil(H); }
   const g = nightCv.getContext("2d");
   g.globalCompositeOperation = "source-over"; g.clearRect(0, 0, W, H);
-  // A dark blue layer; moonlight turns it a paler, cooler blue (Dec 6), so a moonlit night
-  // looks silvery blue rather than just less dark
+  // The night is a blue filter multiplied over the world (Dec 6, after Corban's reference picture):
+  // colours stay rich (grass a deep teal-green, water a deep blue, trees dark silhouettes) instead
+  // of greying out. Moonlight makes the filter paler and cooler. Lights cut holes in it.
   const ml = Math.max(0, Math.min(1, sk.moonlight ?? 0)), mix = (x, y) => Math.round(x + (y - x) * ml);
-  g.fillStyle = `rgba(${mix(8, 38)},${mix(14, 62)},${mix(34, 128)},${a})`; g.fillRect(0, 0, W, H);
+  const am = Math.min(0.97, a + 0.25 * (1 - (sk.day ?? 0))); // (a multiplied layer needs to be stronger to be as dark)
+  g.fillStyle = `rgba(${mix(12, 34)},${mix(28, 58)},${mix(70, 118)},${am})`; g.fillRect(0, 0, W, H);
   const lights = [];
   const pl = state.player, px = pl.col * TS - cam.x, py = pl.row * TS - cam.y;
   // The headlamp: a short beam where you face, and a little light on yourself
@@ -352,7 +354,11 @@ function drawNight(ctx, W, H, cam, state, worldLights = []) {
     else g.arc(L.x, L.y, L.r, 0, Math.PI * 2);
     g.fill();
   }
-  ctx.drawImage(nightCv, 0, 0, W, H);
+  ctx.save(); ctx.globalCompositeOperation = "multiply"; ctx.drawImage(nightCv, 0, 0, W, H);
+  // …and the edges of the view fall away into deeper dark
+  const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.hypot(W, H) * 0.6);
+  vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, `rgba(5,10,30,${0.55 * a})`);
+  ctx.globalCompositeOperation = "source-over"; ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H); ctx.restore();
   // A Glimmerwick's blinking tail shows through the dark, as it does by day
   for (const c of state.creatures) {
     if (c.species !== "glimmerwick" || c.isEgg || hiddenPupa(c)) continue;
