@@ -94,17 +94,24 @@ export function StatusBadges({b}){
   </div>;
 }
 
-export function BattleScreen({playerCreature,wildCreature,onEnd,onCapture,battleInventory,onSwapToFront,onSaveBattleHp,intro=null,canCatch=true,pods=[],onPodBroken=null,biome=null}){
+const youngFoe=c=>{ const s=lifeStage(c).id; return s==="baby"||s==="adolescent"; };
+export function BattleScreen({playerCreature,wildCreature:wildCreature0,foeBench=[],onCaughtMid=null,onEnd,onCapture,battleInventory,onSwapToFront,onSaveBattleHp,intro=null,canCatch=true,pods=[],onPodBroken=null,biome=null}){
   const[showPods,setShowPods]=useState(false);
   const[levelUp,setLevelUp]=useState(null);
   const[phase,setPhase]=useState("player_turn");
   const[player,setPlayer]=useState(()=>makeBattler(playerCreature,biome));
-  const[enemy,setEnemy]=useState(()=>makeBattler({...wildCreature,wild:true},biome));
+  // The wild side can have more than one (part 8, Dec 7): a young one's parent, or the rest of a
+  // Duskhowl pack, wait on its bench and come in one at a time, like a trainer's team
+  const[wildCreature,setWildCreature]=useState(wildCreature0);
+  const foesRef=useRef([wildCreature0,...foeBench]), foeIdxRef=useRef(0), beatenRef=useRef([]);
+  const[foeIdx,setFoeIdx]=useState(0);
+  const[enemy,setEnemy]=useState(()=>makeBattler({...wildCreature0,wild:true},biome));
   const[activeCreature,setActiveCreature]=useState(playerCreature); // tracks sprite
   const[log,setLog]=useState(()=>{
     const l=[intro||("A wild Lv"+(wildCreature.level||1)+" "+speciesOf(wildCreature).name+" appeared!")];
     if(enemy.habitatBonus) l.push(`The ${speciesOf(wildCreature).name} is on its home ground (+10%).`);
     if(player.habitatBonus) l.push(`${playerCreature.name||"Yours"} feels at home here (+10%).`);
+    if(foeBench.length) l.push(youngFoe(wildCreature0)?`Its ${foeBench.length>1?"family is":"parent is"} close by, ready to defend it.`:`The rest of its pack is close by.`);
     return l;
   });
   const[shakeP,setShakeP]=useState(false);
@@ -176,7 +183,10 @@ export function BattleScreen({playerCreature,wildCreature,onEnd,onCapture,battle
   function settleTurn(){
     const p=playerRef.current, e=enemyRef.current;
     // Play Dead fooled the wild one, or a wild Possumbra slipped away
-    if(p.foeLeaves||e.slipsAway){ setPhase("end"); setTimeout(()=>onEnd("flee",{...p,hp:Math.min(1,p.battleHp/p.maxHp)},null,0,battleResults(p)),2000); return; }
+    if(p.foeLeaves||e.slipsAway){
+      if(foeIdxRef.current<foesRef.current.length-1){ const q={...p,foeLeaves:false}; setPlayer(q); playerRef.current=q; nextFoe(); return; } // (the next one still comes in)
+      if(beatenRef.current.length){ setTimeout(()=>endBattle("flee",p,null),1200); return; }
+      setPhase("end"); setTimeout(()=>onEnd("flee",{...p,hp:Math.min(1,p.battleHp/p.maxHp)},null,0,battleResults(p)),2000); return; }
     // Tail Flip: choose who comes in (the foe doesn't get a free hit)
     if(p.flipOut&&p.battleHp>0){
       const others=(battleInventory||[]).filter((c,i)=>i>0&&c&&(c.hp||0)>0.05);
@@ -184,13 +194,25 @@ export function BattleScreen({playerCreature,wildCreature,onEnd,onCapture,battle
       if(others.length){ setPhase("flip_swap"); return; }
       setLog(l=>[...l,"…but there's no one to swap in."]);
     }
-    if(e.battleHp<=0) setTimeout(()=>endBattle("win",p,e),300);
+    if(e.battleHp<=0){
+      if(foeIdxRef.current<foesRef.current.length-1){ beatenRef.current.push({c:foesRef.current[foeIdxRef.current],b:e}); setTimeout(nextFoe,300); }
+      else setTimeout(()=>endBattle("win",p,e),300);
+    }
     else if(p.battleHp<=0){
       const remaining=(battleInventory||[]).filter((_,i)=>i>0&&battleInventory[i]&&(battleInventory[i].hp||0)>0.05);
       if(remaining.length>0) setPhase("forced_swap");
       else setTimeout(()=>endBattle("loss",p,e),300);
     }
     else giveTurnBack();
+  }
+  // The next one on the wild side comes in (you get the next turn)
+  function nextFoe(){
+    const i=++foeIdxRef.current, nx=foesRef.current[i]; if(!nx) return;
+    const nb=makeBattler({...nx,wild:true},biome);
+    setWildCreature(nx); setFoeIdx(i); setEnemy(nb); enemyRef.current=nb;
+    const nm=speciesOf(nx).name;
+    setLog(l=>[...l,youngFoe(foesRef.current[0])&&!youngFoe(nx)?`A wild ${nm} rushes in to defend its young!`:`Another wild ${nm} from the pack comes in!`,...(nb.habitatBonus?[`The ${nm} is on its home ground (+10%).`]:[])]);
+    setTimeout(giveTurnBack,600);
   }
   // A benched creature catches up on the rounds it sat out (poison keeps hurting, stamina comes back)
   function catchUpBench(b,rounds){
@@ -219,9 +241,12 @@ export function BattleScreen({playerCreature,wildCreature,onEnd,onCapture,battle
   }
   function endBattle(result,fp,fe){
     const extra=battleResults(fp);
-    if(result==="win"){
+    // (every wild one beaten this battle: its parent or packmates too)
+    extra.beaten=[...beatenRef.current.map(x=>x.c),...(result==="win"&&fe?[wildCreature]:[])];
+    const totalXp=(result==="win"&&fe?xpForWin(fe):0)+beatenRef.current.reduce((a,x)=>a+xpForWin(x.b),0);
+    if(totalXp>0){
       // XP from how strong the foe really is, split evenly among those that fought
-      const totalXp=xpForWin(fe), numPart=participantIds.size||1;
+      const numPart=participantIds.size||1;
       const xpEach=Math.max(1,Math.floor(totalXp/numPart));
       const keys=[["maxHp","HP"],["atk","Attack"],["def","Defense"],["ele","Elemental"],["res","Resistance"],["spd","Speed"]];
       const nameOf=c=>c.name||c.label||speciesOf(c).name;
@@ -242,15 +267,17 @@ export function BattleScreen({playerCreature,wildCreature,onEnd,onCapture,battle
         gained.push(`${nameOf(c)} gained ${x} XP.`);
         if(b.level>(c.level||1)){ const bu=levelUpMoves(c,b.level); grew.push(`${nameOf(c)} grew to level ${b.level}!`); for(const n of bu.names) grew.push(`${nameOf(c)} learned ${n}!`); screens.push(screenFor(c,b.level,bu.names)); }
       }
-      setLog(l=>[...l,"Won!",...gained,...grew]);
+      setLog(l=>[...l,{win:"Won!",caught:"Caught!",loss:"Your creature fainted...",flee:"Got away!"}[result],...gained,...grew]);
       setPhase("end");
-      const finish=()=>onEnd("win",{...fp,xp:nxp,level:Math.max(fp.level||1,nl),moves:up.moves,learned:up.learned,hp:Math.min(1,fp.battleHp/fp.maxHp)},participantIds,xpEach,extra);
+      const finish=()=>onEnd(result,{...fp,xp:nxp,level:Math.max(fp.level||1,nl),moves:up.moves,learned:up.learned,hp:result==="loss"?0.05:Math.min(1,fp.battleHp/fp.maxHp)},participantIds,xpEach,extra);
       // The XP bar fills (if it levelled, first to the top)
       setPlayer(p=>({...p,xp:lu?xpToNext(p):nxp}));
       if(screens.length){
         // Level-up screens, one per creature that grew, each waiting for Continue
         setTimeout(()=>{ if(lu) setPlayer(p=>({...p,level:nl,xp:nxp})); setLevelUp({screens,i:0,finish}); },lu?700:1600);
       } else setTimeout(finish,2400);
+    } else if(result!=="loss"){ // (nothing beaten after all)
+      setPhase("end"); setTimeout(()=>onEnd(result,{...fp,hp:Math.min(1,fp.battleHp/fp.maxHp)},null,0,extra),1200);
     } else {
       setLog(l=>[...l,"Your creature fainted..."]);
       setPhase("end");
@@ -407,7 +434,10 @@ export function BattleScreen({playerCreature,wildCreature,onEnd,onCapture,battle
       const caught={...wildCreature,hp:Math.min(1,e.battleHp/e.maxHp),level:e.level,statuses:toWorld(e.fx),stamina:e.stamina/e.maxSta,fatigued:!!e.fatigued,clawLost:e.clawLost,clawLostAt:e.clawLostAt,extraMoults:e.extraMoults,forcedMoultAt:e.forcedMoultAt};
       const mine={battleHp:player.battleHp,maxHp:player.maxHp};
       const extra=battleResults(playerRef.current);
-      afterQueueRef.current=()=>{ setPhase("end"); setTimeout(()=>onCapture(caught,mine,pod.id,extra),1600); };
+      // (with more on the wild side, it goes into your pod and the next one comes in)
+      if(foeIdxRef.current<foesRef.current.length-1&&onCaughtMid) afterQueueRef.current=()=>{ onCaughtMid(caught,pod.id); nextFoe(); };
+      else if(beatenRef.current.length&&onCaughtMid) afterQueueRef.current=()=>{ onCaughtMid(caught,pod.id); endBattle("caught",playerRef.current,null); };
+      else afterQueueRef.current=()=>{ setPhase("end"); setTimeout(()=>onCapture(caught,mine,pod.id,extra),1600); };
       setPending([{msg:`You open the ${pod.label.toLowerCase()}... the ${name} steps inside!`}]);
     } else {
       const broke=Math.random()<0.25;
@@ -442,6 +472,7 @@ export function BattleScreen({playerCreature,wildCreature,onEnd,onCapture,battle
   function fleeBattle(){
     if(phase==="end") return;
     const p=playerRef.current;
+    if(beatenRef.current.length){ setPhase("end"); endBattle("flee",p,null); return; }
     setPhase("end"); setLog(l=>[...l,"Got away safely!"]);
     setTimeout(()=>onEnd("flee",{...p,hp:p.battleHp/p.maxHp},null,0,battleResults(p)),1200);
   }
@@ -479,6 +510,7 @@ export function BattleScreen({playerCreature,wildCreature,onEnd,onCapture,battle
           <div style={{display:"flex",flexDirection:"column",gap:4}}>
             <StatusBadges b={enemy}/>
             <HpBar current={enemy.battleHp} max={enemy.maxHp} label={"Wild "+speciesOf(wildCreature).name} level={enemy.level} sex={wildCreature.sex}/>
+            {foesRef.current.length>1&&<div style={{display:"flex",gap:4,justifyContent:"flex-end"}} title="On the wild side">{foesRef.current.map((f,i)=><span key={i} style={{width:8,height:8,borderRadius:4,background:i<foeIdx?"#475569":i===foeIdx?"#fca5a5":"#f87171",opacity:i<foeIdx?0.5:1,border:"1px solid rgba(0,0,0,0.4)"}}/>)}</div>}
           </div>
           <BattleSprite creature={wildCreature} size={120} flipped={true} shake={shakeE} burst={burstE}/>
         </div>

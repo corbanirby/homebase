@@ -142,7 +142,7 @@ export function nextStageIn(c) {
 // a level that rises the farther you go from your door, and any age.
 // Elders are scarcer in the wild: they count at 40% near home, rising to full in areas of level 40+
 export const elderShare = areaLevel => 0.4 + 0.6 * Math.min(1, (areaLevel || 0) / 40);
-export function makeWild(species, col, row, level = 1, youngOnly = false, { areaLevel = 0 } = {}) {
+export function makeWild(species, col, row, level = 1, youngOnly = false, { areaLevel = 0, ageFrac = null } = {}) {
   const sp = SPECIES[species];
   const dna = randomDNA();
   if (sp.temper) dna.aggression = sp.temper[0] + Math.random() * (sp.temper[1] - sp.temper[0]);
@@ -151,6 +151,7 @@ export function makeWild(species, col, row, level = 1, youngOnly = false, { area
   const roll = () => c.maxAge * (youngOnly ? 0.02 + Math.random() * 0.24 : 0.02 + Math.random() * 0.9);
   c.age = roll();
   for (let i = 0; i < 20 && lifeStage(c).id === "elder" && Math.random() > elderShare(areaLevel); i++) c.age = roll();
+  if (ageFrac != null) c.age = c.maxAge * ageFrac; // (a set age: a young one riding its mother, say)
   c.stageId = lifeStage(c).id;
   c.level = typeof level === "function" ? level(c) : level; c.wild = true;
   c.fullness = 0.7 + Math.random() * 0.3;

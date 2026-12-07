@@ -18,6 +18,7 @@ import { sky } from "../world/sky.js";
 import { perchBird, birdStep } from "./birds.js";
 import { shelterOf, findShelter, shelterPos } from "./shelter.js";
 import { habitStep } from "./habits.js";
+import { rideMother, familyGoal, familyStep, waitsToBeFed, guardSpot, eggGuarded } from "./family.js";
 import { tickStatuses, restoreStamina, canHeal } from "../battle/statuses.js";
 
 const STAGE_SPEED = { baby: 0.6, adolescent: 0.85, adult: 1, elder: 0.7 };
@@ -103,6 +104,9 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
       if (pupa) pupaCell = pupaCellAt(land, c);
       newFloats.push({ id: newId(), col, row, text: `${c.name} is now ${aStage(st)}!${pupa ? (pupaCell === "dome" ? " It walls itself into a mud dome." : " It digs into the soil.") : ""}`, color: "#fde68a", tick });
       newEvents.push({ type: "grew", id: c.id, stage: st.id, tick });
+      // Grown up: off it goes to find its own place, away from its parents (part 8)
+      const par = [c.motherId, c.fatherId].map(id => byId.get(id)).find(p => p && !p.isEgg);
+      if (st.id === "adult" && par) { c = { ...c, spot: null, spotPath: null }; newFloats.push({ id: newId(), col, row: row - 0.6, text: `${c.name} leaves ${par.name} to find a place of its own`, color: "#cbd5c0", tick }); }
     }
     if (pupa && !pupaCell) pupaCell = "exposed";
     // Getting hungry, healing, settling into the patch it's on
@@ -119,11 +123,23 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
     const here = land ? likeAt(c, land, plants, col, row, likeCtx) : habitatFit(c, cell);
     habitat += (here - habitat) * Math.min(1, dtMs / (2 * HOUR));
     let spot = c.spot || null, spotPath = c.spotPath || null, spotStall = c.spotStall || 0, flyA = c.flyA;
+    // Riding on its mother (part 8: family.js): it goes where she goes (placed on her after everyone moves)
+    const mom = !pupa ? rideMother({ ...c, age, fullness }, byId) : null;
+    if (mom) {
+      if (c.riding == null) newFloats.push({ id: newId(), col, row: row - 0.4, text: `${c.name} climbs on ${mom.name}`, color: "#fde68a", tick });
+      let out = { ...c, age, fullness, hp, habitat, stageId, state: "wander", targetId: null, path: null, riding: mom.id, lastCol: col, lastRow: row, spot: null, spotPath: null, habit: null };
+      if (c.statuses?.length) out = tickStatuses(out, dtMs, 2, { home: true });
+      if ((c.stamina ?? 1) < 1 || c.fatigued) out = restoreStamina(out, dtMs, 2);
+      return out;
+    }
+    if (c.riding != null) { c = { ...c, riding: null }; col = c.col + 0.4; } // (climbs off beside her)
+    // Family pulls it this way while it idles (following its mother, sitting by its eggs, bringing food)
+    const fg = !pupa && land ? familyGoal({ ...c, col, row, age, state: cs }, creatures, byId, clock) : null;
     // Birds: in the air, up a tree, or setting off on a flight (see birds.js)
     let birdSet = null;
-    if (land && !pupa && (c.air || c.perch || ((cs === "wander" || cs === "seek") && perchBird({ ...c, age })))) {
+    if (land && !pupa && (c.air || c.perch || ((cs === "wander" || cs === "seek") && !fg && perchBird({ ...c, age })))) {
       const tp = cs === "seek" ? plants.find(p => p.id === targetId) : null;
-      const goal = tp ? { col: tp.col, row: tp.row } : cs === "wander" && spot ? { col: spot.col + 0.5, row: spot.row + 0.5 } : null;
+      const goal = tp ? { col: tp.col, row: tp.row } : fg ? { col: fg.col, row: fg.row } : cs === "wander" && spot ? { col: spot.col + 0.5, row: spot.row + 0.5 } : null;
       const b = birdStep({ ...c, col, row, fullness }, { map, clock, tick, day: sky("home").day, player, goal });
       if (b?.handled) {
         let out = { ...c, col, row, age, fullness, hp, habitat, stageId, state: cs, targetId, lastCol: col, lastRow: row, ...b.out };
@@ -141,6 +157,7 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
     if (!pupa && cs === "wander" && fullness >= HUNGRY_AT && !awakeTime(c, homeDay) && (c.wakeUntil ?? 0) <= clock && !c.air && !c.perch) {
       let sh = c.shelter || null, shPath = c.shelterPath || null, noSh = !!c.noShelter;
       if (sh && !shelterOf({ ...c, age })) sh = null;
+      if (fg?.why === "guard") { sh = null; noSh = true; } // (sitting on its eggs, it sleeps by them)
       if (!sh && !noSh) { shPath = null; const taken = new Set(); for (const [id, k] of shelterKeys) if (id !== c.id) taken.add(k); sh = findShelter({ ...c, col, row, age }, map, spot, taken); if (!sh) noSh = true; }
       if (sh) {
         const p = shelterPos(sh), d = Math.hypot(p.col - col, p.row - row);
@@ -187,7 +204,7 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
 
     // Hungry: find the nearest plant it eats that it can walk to (looked up again every few seconds)
     // (It walks around the patch you're standing on, and plans again if it gets stuck.)
-    if (!pupa && cs !== "eat" && fullness < HUNGRY_AT && (cs !== "seek" || stall > 15 || (tick + c.id) % 100 === 0)) {
+    if (!pupa && cs !== "eat" && fullness < HUNGRY_AT && (cs !== "seek" || stall > 15 || (tick + c.id) % 100 === 0) && !waitsToBeFed({ ...c, fullness, age }, creatures, byId, clock)) {
       stall = 0;
       const me = { ...c, col, row, _clock: clock, _diet: dietOf(c) }, avoid = Math.floor(player.col) + "," + Math.floor(player.row);
       // (hunters only scrounge when nearly starving: hunger is what sends them hunting)
@@ -240,6 +257,11 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
       }
       // Ant nests bite: it won't stand around on one
       if ((critters[Math.floor(col) + "," + Math.floor(row)]?.ant || 0) >= 8 && wanderTimer > 10) { wanderTimer = 0; spot = null; }
+      // Family first (part 8): its spot becomes where its mother is, its eggs are, or the one it's feeding
+      if (fg) {
+        const T = { col: Math.floor(fg.col), row: Math.floor(fg.row) }, slack = { follow: 2, drift: 3, guard: 0.5, bring: 0.5 }[fg.why];
+        if (!spot || Math.hypot(spot.col - T.col, spot.row - T.row) > slack) { spot = T; spotPath = null; wanderTimer = Math.min(wanderTimer, 5); }
+      }
       // A grown Glimmerwick at dusk and through the night is always in the air around its spot:
       // slow, drifting loops and curves, never settling (by day it rests in the grass like the rest)
       const nightFlyer = dusk && c.species === "glimmerwick" && (st.id === "adult" || st.id === "elder");
@@ -321,8 +343,10 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
     return out;
   });
 
+  // Riders onto their mothers, carried eggs with theirs, and food brought to the young (part 8)
+  const fam = familyStep(moved, creatures, clock, tick, newFloats);
   // Kudzoons slowly smother the plants right next to them (trees much more slowly)
-  const kz = moved.filter(c => !c.isEgg && dietOf(c).sun);
+  const kz = fam.filter(c => !c.isEgg && dietOf(c).sun);
   // (marked here; the plants' own growth does the smothering, as next to grown kudzu)
   plants = plants.map(p => {
     if (p._remains || p._critter || p.dead) return p;
@@ -331,7 +355,7 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
   });
 
   // Food fights: two hungry creatures at one plant that can't feed them both
-  const fought0 = foodFights(moved, plants, clock, tick, newFloats, newEvents);
+  const fought0 = foodFights(fam, plants, clock, tick, newFloats, newEvents);
   // Predators: a very hungry hunter with nothing else to eat goes after a creature it can beat
   const fought = predation(fought0, plants, state.remains, clock, tick, newFloats, newEvents);
 
@@ -457,7 +481,7 @@ export function predation(creatures, plants, remains, clock, tick, floats, event
     if (!prey) {
       const me = strength(c);
       const options = creatures.map(cur).filter(o => o.id !== c.id && !gone.has(o.id) && !o.diedOf &&
-        (canReachPupa(c, o) || (d.hunts ? !o.isEgg && o.species !== c.species && strength(o) <= me : eggEater && o.isEgg)));
+        (canReachPupa(c, o) || (d.hunts ? !o.isEgg && o.riding == null && o.species !== c.species && strength(o) <= me : eggEater && o.isEgg && !eggGuarded(o, creatures))));
       prey = options.sort((a, b) => Math.hypot(a.col - c.col, a.row - c.row) - Math.hypot(b.col - c.col, b.row - c.row))[0];
       if (!prey) continue;
       changed.set(c.id, { ...c, stalk: { id: prey.id, at: clock } });
@@ -480,6 +504,7 @@ export function predation(creatures, plants, remains, clock, tick, floats, event
       continue;
     }
     if (prey.isEgg) {
+      if (eggGuarded(prey, creatures)) { changed.set(c.id, { ...c, stalk: null }); continue; } // (a parent's by it now)
       gone.add(prey.id);
       changed.set(c.id, { ...c, stalk: null, fullness: Math.min(1, c.fullness + 0.5), state: "wander", targetId: null });
       const text = `${c.name} ate an egg`;

@@ -613,7 +613,7 @@ A dedicated pass on creature numbers, before or alongside building the remaining
 
 ## Behavior stage (planned; merges with Diets and food web)
 
-**Behavior stage plan (Nov 30), in small parts:** 1 Day and night · 2 Daily rhythms (who is active when; nocturnal species and night-only encounters) · 3 Resting and shelter · 4 Flyers at home · 5 Flyers in the wild (flushing) · 6 Reacting to you (approach, freeze, flee, hide, charge; real escapes: playing dead, push-ups and tail drop, startle leap, tail flip, stalking) · 7 Signature habits at home (digging, mud chimneys, push-ups, song, drone) · 8 Family and groups · 9 Signs in the world (tracks, rustling, ripples, song, eyeshine, glow). Then diet shaping stats.
+**Behavior stage plan (Nov 30), in small parts:** 1 Day and night · 2 Daily rhythms (who is active when; nocturnal species and night-only encounters) · 3 Resting and shelter · 4 Flyers at home · 5 Flyers in the wild (flushing) · 6 Reacting to you (approach, freeze, flee, hide, charge; real escapes: playing dead, push-ups and tail drop, startle leap, tail flip, stalking) · 7 Signature habits at home (digging, mud chimneys, push-ups, song, drone) · 8 Family and groups (built Dec 7) · 9 Signs in the world (tracks, rustling, ripples, song, eyeshine, glow). Then diet shaping stats.
 
 **Part 1, Day and night (decided and built Nov 30; `src/world/sky.js`):**
 - **Real time with Atlanta's real sun and moon.** Out in Atlanta it's Atlanta's sky now; at home it's Atlanta's sky at the same time on your own clock (your 9pm looks like Atlanta's 9pm).
@@ -914,3 +914,22 @@ Dug earth and chimneys are saved with the homebase (`props`).
 ## Young ones smaller in battle (Dec 7)
 
 In battle a creature's size now goes by how tall its own drawing is, so a baby stands about 60% as tall as its adult and an adolescent about 80% (the same shares as on the map). Before, babies were drawn at about 82% of the frame size, and a round baby drawing (like the Scuffinch chick, which nearly fills its frame) looked almost as big as its adult.
+
+## Family and groups (Behavior part 8, decided and built Dec 7)
+
+Based on what the real animals do. Code: `src/sim/family.js` (home), `familyOf` in `src/sim/outside.js` (wild), the wild bench in `BattleScreen.jsx`.
+
+**At home**
+- **Young stay close:** babies stay within about 3 tiles of their mother (their father if she isn't home) and follow her. Adolescents roam, but drift back when more than 7 tiles off.
+- **Leaving home:** when a young one grows up, it leaves its parents to find a place of its own ("X leaves Y to find a place of its own"), and from then on grown parents and grown children settle at least about 5 tiles apart.
+- **Carried young:** Possumbra babies ride on their mother's back for the whole baby stage; Shoalclaw babies cling under their mother for the first half of it. A rider goes where she goes, sleeps when she sleeps, and eats when she eats. If it gets quite hungry (under 30%) it climbs off to find food, and climbs back on once it's fed and next to her.
+- **Eggs:** Scuffinch parents take turns sitting by their eggs (2 hours each); a Duskhowl mother stays by hers (and sleeps there); a Shoalclaw mother carries her eggs under her tail until they hatch (always the right climate). Clattershell, Flintback and the rest leave their eggs. An egg with a parent within 2 tiles, or carried, is safe from egg raiders (Possumbra).
+- **Parents feed young:** a fed Scuffinch or Duskhowl parent takes food to a hungry baby of its own, and a Duskhowl father takes food to the mother while she sits on the eggs. It comes out of the parent's own fullness (it gives up to 0.3 of a full bar and is that much hungrier). Those babies, and the Duskhowl mother on her eggs, wait to be fed rather than look for food unless they drop under 20%. (While you're away, babies still feed themselves as before.)
+- **Group displays:** one Duskhowl howling sets the rest off, one after another. Grown Glimmerwick within 6 tiles of each other flash in step (like synchronous fireflies). Thrummet perched within 8 tiles of each other drone together, each joining a moment after the one before.
+
+**In the wild**
+- **Families spawn together:** a grown Possumbra mother carries 1–3 young on her back half the time (a Shoalclaw mother 1–3 under her, 4 times in 10). Duskhowl are always in a pair or pack of 2–4 (a young one is never without a grown one). Grown Scuffinch go in pairs (a male and a female), grown Thrummet in choruses of 2–4. Clattershell, Flintback, Ramtarug, Glimmerwick and Kudzoon go alone. Group members keep near the first one.
+- **Reacting together:** when one of a group runs, the rest that haven't reacted run too. When one of a Duskhowl pack charges, the pack's grown ones charge too.
+- **Protective parents, like a trainer's team:** battle a young one and the grown members of its group within 10 tiles wait on the wild side's bench (dots under its health bar). When you beat or catch the young one, its parent comes in next ("rushes in to defend its young"). Battle a grown Duskhowl and the rest of its pack's grown ones are on the bench the same way. If the one in front slips away or loses interest, the next still comes in. XP counts for every one you beat, even if you then flee or lose. Beat or catch a mother carrying young and they jump off and run.
+
+**Kudzoon (idea from Corban, Dec 7, not built):** a Kudzoon slowly spreads kudzu over time at its favourite spot, until the kudzu swallows a tree and so on. Kudzoon keeps hatching from eggs.

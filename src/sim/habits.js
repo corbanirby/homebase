@@ -35,6 +35,9 @@ export function habitStep(c, e) {
     return out;
   }
   const st = lifeStage(c).id; if (st === "baby" && c.species !== "flintback") return null;
+  // One Duskhowl howling sets off the rest, one after another (part 8, Dec 7)
+  if (c.species === "duskhowl" && st !== "baby" && (c.howledAt ?? -1e15) < e.clock - 60 * MIN && e.others.some(o => o.id !== c.id && o.species === "duskhowl" && o.habit?.kind === "howl") && Math.random() < 0.08)
+    return { busy: true, habit: { kind: "howl", until: e.tick + 70 }, howledAt: e.clock, float: "ow-oooo!" };
   // A Duskhowl yip-howls once each evening, at dusk
   if (c.species === "duskhowl" && st !== "baby" && e.day < 0.6 && e.day > 0.2 && (c.howledAt ?? -1e15) < e.clock - 12 * 60 * MIN)
     return { busy: true, habit: { kind: "howl", until: e.tick + 80 }, howledAt: e.clock, float: "Yip-yip… ow-oooo!" };

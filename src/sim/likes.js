@@ -112,6 +112,9 @@ export const SPOT_RADIUS = 6;
 export function findSpot(c, land, plants, map, others, critters, ctx, avoid = null, radius = SPOT_RADIUS) {
   // (only tiles it can walk to: a short search out over the ground, which also gives the way there)
   const c0 = Math.floor(c.col), r0 = Math.floor(c.row), mate = c.mateId != null ? others.find(o => o.id === c.mateId) : null;
+  // Grown up, it leaves home (part 8, Dec 7): it settles away from its parents (and they from it)
+  const st = lifeStage(c).id, grown = st === "adult" || st === "elder";
+  const kin = grown ? others.filter(o => !o.isEgg && o.id !== c.mateId && ((o.id === c.motherId || o.id === c.fatherId) || ((o.motherId === c.id || o.fatherId === c.id) && ["adult", "elder"].includes(lifeStage(o).id)))) : [];
   const prev = new Map([[c0 + "," + r0, null]]), steps = new Map([[c0 + "," + r0, 0]]), queue = [[c0, r0]];
   let best = null;
   for (let qi = 0; qi < queue.length; qi++) {
@@ -121,6 +124,7 @@ export function findSpot(c, land, plants, map, others, critters, ctx, avoid = nu
     s -= crowd * 0.15 + n * 0.006;
     if ((critters?.[k]?.ant || 0) >= 8) s -= 0.5;
     if (mate) s += Math.max(0, 0.1 - Math.hypot(mate.col - cc, mate.row - r) * 0.02);
+    for (const k of kin) { const kd = Math.hypot((k.spot ? k.spot.col : k.col) - cc, (k.spot ? k.spot.row : k.row) - r); if (kd < 5) s -= 0.4 * (1 - kd / 5); }
     s += Math.random() * 0.04;
     if (!best || s > best.s) best = { col: cc, row: r, s, k };
     if (n >= radius + 3) continue;

@@ -509,9 +509,15 @@ export default function Homebase(){
     const outIds=new Set(foragersOf(s).map(f=>f.id).filter(id=>id!==leadId));
     const vineC=(s.vine||[]).filter(id=>!outIds.has(id)).map(id=>s.creatures.find(c=>c.id===id)).filter(Boolean);
     const lead=leadId!=null?vineC.findIndex(c=>c.id===leadId):vineC.findIndex(c=>(c.hp||0)>0.05);
-    const trip={...s.trip,wilds:s.trip.wilds.filter(w=>w.id!==wild.id)};
+    // Its family on the wild side's bench (part 8, Dec 7): battle a young one and its parent comes in
+    // after it; battle a Duskhowl and the rest of its pack does
+    const grownW=w=>["adult","elder"].includes(lifeStage(w).id), youngW=!grownW(wild);
+    const foeBench=wild.group!=null?s.trip.wilds.filter(w=>w.id!==wild.id&&w.group===wild.group&&!w.air&&!w.perch&&grownW(w)&&(youngW||w.groupKind==="pack")&&Math.hypot(w.col-wild.col,w.row-wild.row)<10)
+      .map(w=>{ const {reactUntil,target,fastUntil,...rest}=w; return {...rest,mood:null,asleep:false,burrowed:false,shelter:null}; }):[];
+    const benchIds=new Set(foeBench.map(w=>w.id));
+    const trip={...s.trip,wilds:s.trip.wilds.filter(w=>w.id!==wild.id&&!benchIds.has(w.id))};
     if(lead<0){
-      stateRef.current={...s,trip};
+      stateRef.current={...s,trip:{...trip,wilds:[...trip.wilds,...s.trip.wilds.filter(w=>benchIds.has(w.id))]}};
       addFloat(`A wild ${speciesOf(wild).name} ${how==="charge"?"charged, but":how==="dive"?"dived at you, but":"appeared, but"} your creatures are too hurt to battle. It ran off.`,"#facc15",s.trip.player);
       return;
     }
@@ -520,7 +526,7 @@ export default function Homebase(){
     stateRef.current={...s,trip};
     // The land you're fighting on (for the habitat advantage)
     const tp=s.trip.player, biome=atlanta().biome[Math.floor(tp.row)]?.[Math.floor(tp.col)]||null;
-    const b={wild,how,biome,key:Date.now()}; battleRef.current=b; setBattle(b);
+    const b={wild,how,biome,foeBench,key:Date.now()}; battleRef.current=b; setBattle(b);
   };
   // Walked over to your foraging creature's fight: it becomes a real battle, your creature in front
   const helpFight=id=>{
@@ -592,19 +598,36 @@ export default function Homebase(){
       const c=applyBattleResults(c0,extra);
       if(i===0) return {...c,hp:leadHp,xp:fp.xp??c.xp,level:fp.level??c.level,moves:fp.moves??c.moves,learned:fp.learned??c.learned};
       let u={...c,hp:Math.max(0.05,Math.min(partyHp(c),c.hp??1))};
-      if(result==="win"&&xpEach&&partIds?.has?.(c.id)) u=giveXp(u,withBonus(u,xpEach));
+      if(xpEach&&partIds?.has?.(c.id)) u=giveXp(u,withBonus(u,xpEach));
       return u;
     });
     settleParty(ups);
+    // Every wild one beaten (a young one's parent, packmates) faints and dies out there
+    const beaten=extra?.beaten||(result==="win"&&wild?[wild]:[]);
+    for(const w of beaten) wildBeaten(w);
     const s=stateRef.current;
     if(result==="loss"){
       stateRef.current={...s,creatures:s.creatures.map(c=>(s.vine||[]).includes(c.id)?{...c,hp:Math.min(c.hp,0.1)}:c)};
       goHome(true); return;
     }
     // A wild creature that faints in battle dies: one fewer of its kind in this area
-    if(wild&&result==="win"){ stateRef.current={...s,world:addWildRemains(disturbArea(dropReleased(takeFromPop(s.world,wild.col,wild.row,wild.species,wild),wild.id),wild.col,wild.row),wild,wild.col,wild.row,s.clock||0),remembered:wild.released?releasedGone(s.remembered,[{id:wild.id,cause:"battle"}]):s.remembered}; addFloat(wild.released?`${wild.name} fainted and didn't survive`:`The wild ${speciesOf(wild).name} fainted and didn't survive`,"#cbd5c0",s.trip.player); }
-    else if(wild) addFloat("You got away","#cbd5c0",s.trip.player);
+    if(wild&&result==="flee") addFloat("You got away","#cbd5c0",s.trip.player);
     refreshUi(); saveNow();
+  };
+  // A wild one that fainted in battle: one fewer of its kind in this area, its remains left there,
+  // and any young riding on it jump off and run
+  const wildBeaten=wild=>{
+    const s=stateRef.current;
+    stateRef.current={...s,world:addWildRemains(disturbArea(dropReleased(takeFromPop(s.world,wild.col,wild.row,wild.species,wild),wild.id),wild.col,wild.row),wild,wild.col,wild.row,s.clock||0),remembered:wild.released?releasedGone(s.remembered,[{id:wild.id,cause:"battle"}]):s.remembered};
+    addFloat(wild.released?`${wild.name} fainted and didn't survive`:`The wild ${speciesOf(wild).name} fainted and didn't survive`,"#cbd5c0",s.trip.player);
+    dropRiders(wild);
+  };
+  const dropRiders=wild=>{
+    if(!wild?.riders?.length) return;
+    const s=stateRef.current, tp=s.trip.player;
+    const run=wild.riders.map((r,i)=>({...r,col:tp.col+1.2+i*0.4,row:tp.row+0.3*(i%2?1:-1),dcol:0,drow:0,mood:"flee",wanderTimer:0}));
+    stateRef.current={...s,trip:{...s.trip,wilds:[...s.trip.wilds,...run]}};
+    addFloat(`${run.length===1?"A young one jumps":`${run.length} young ones jump`} off its back and run${run.length===1?"s":""}!`,"#fde68a",tp);
   };
   const breakPod=podId=>{ const s=stateRef.current; stateRef.current={...s,pods:(s.pods||[]).filter(p=>p.id!==podId)}; refreshUi(); };
   const handleBattleCapture=(caught,mine,podId,extra)=>{
@@ -612,11 +635,15 @@ export default function Homebase(){
     endBattle();
     const leadHp=mine?.battleHp!=null&&mine?.maxHp?Math.min(1,Math.max(0.05,mine.battleHp/mine.maxHp)):p[0]?.hp??1;
     settleParty(p.map((c0,i)=>{ const c=applyBattleResults(c0,extra); return {...c,hp:i===0?leadHp:Math.max(0.05,Math.min(partyHp(c),c.hp??1))}; }));
+    addCaught(caught,podId);
+  };
+  // A caught wild one joins you (also partway through a battle, when more of its family are still to come)
+  const addCaught=(caught,podId)=>{
     const s=stateRef.current;
     // One you released before comes back as itself
     const back=!!caught.released;
     const name=back?caught.name:pickName(s.creatures.map(c=>c.name),[],caught.dna);
-    const pet={...caught,wild:false,released:undefined,tailDropped:undefined,startFx:undefined,stalked:undefined,air:null,perch:null,asleep:false,burrowed:false,shelter:null,homeCol:undefined,homeRow:undefined,releasedAt:undefined,greeted:undefined,name,mood:null,state:"wander",targetId:null,path:null,dcol:0,drow:0,battleHp:null,maxHp:undefined,
+    const pet={...caught,wild:false,released:undefined,riders:undefined,group:undefined,groupKind:undefined,tailDropped:undefined,startFx:undefined,stalked:undefined,air:null,perch:null,asleep:false,burrowed:false,shelter:null,homeCol:undefined,homeRow:undefined,releasedAt:undefined,greeted:undefined,name,mood:null,state:"wander",targetId:null,path:null,dcol:0,drow:0,battleHp:null,maxHp:undefined,
       moves:caught.moves||deriveMoves(caught.dna,speciesOf(caught).types),habitat:1,petAt:0};
     if(hasLearnset(pet)) Object.assign(pet,initLearnset(pet));
     const toVine=(s.vine||[]).length<6;
@@ -628,6 +655,7 @@ export default function Homebase(){
       remembered:back?(s.remembered||[]).filter(r=>r.id!==caught.id):s.remembered,
       pods:(s.pods||[]).map(p=>p.id===want?.id?{...p,creatureId:pet.id}:p)};
     addFloat(back?`${name} is back with you!${toVine?"":" (in your bag)"}`:`Caught a ${speciesOf(pet).name}! Meet ${name}${toVine?"":" (in your bag)"}`,"#86efac",s.trip.player);
+    dropRiders(caught);
     refreshUi(); saveNow();
   };
 
@@ -1652,6 +1680,8 @@ export default function Homebase(){
         <BattleScreen key={battle.key}
           playerCreature={party[0]}
           wildCreature={battle.wild}
+          foeBench={battle.foeBench||[]}
+          onCaughtMid={addCaught}
           intro={battle.how==="help"?`You jump in to help ${party[0]?.name}!`:battle.how==="charge"?`A wild ${speciesOf(battle.wild).name} charges at you!`:battle.how==="dive"?`A wild ${speciesOf(battle.wild).name} dives at you from the tree!`:battle.how==="asleep"?`You sneak up on a sleeping wild ${speciesOf(battle.wild).name}. It wakes up drowsy!`:battle.how==="dead"?`The wild ${speciesOf(battle.wild).name} is playing dead… your first attack will miss it.`:battle.how==="stalk"?`A wild ${speciesOf(battle.wild).name} has been stalking you! It lunges out of the dark.`:battle.how==="dug"?`You dig a sleeping wild ${speciesOf(battle.wild).name} out of its burrow. It wakes up drowsy!`:battle.how==="rustle"?`A wild ${speciesOf(battle.wild).name} jumps out of the cover!`:battle.how==="found"?`You uncover a wild ${speciesOf(battle.wild).name} pupa!`:null}
           canCatch={vine.length<VINE_MAX||(uiState.bag||[]).length<BAG_MAX}
           pods={(()=>{ const empty=(uiState.pods||[]).filter(p=>p.creatureId==null); return empty.length?[{id:empty[0].id,label:"Pod",count:empty.length,fit:1,fitWord:""}]:[]; })()}

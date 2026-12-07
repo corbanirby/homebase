@@ -1,4 +1,5 @@
 import { newId } from "../engine/ids.js";
+import { CARRIES_EGGS } from "../sim/family.js";
 import { randomDNA } from "./dna.js";
 import { SPECIES, lifeStage } from "./species.jsx";
 import { HOUR, DAY, habitatFit, conditionOf, pickName } from "./resident.js";
@@ -155,10 +156,12 @@ export function stepBreeding(creatures, land, ms, clock, { away = false, nest = 
       if (!dad) continue;
       const p = breedParams(f.species), fert = Math.max(0, Math.min(1, ((f.dna.fertility ?? 0.7) - 0.4) / 0.6));
       const n = Math.max(1, Math.round(p.clutch[0] + (p.clutch[1] - p.clutch[0]) * fert + (Math.random() - 0.5)));
-      const spot = nest ? nest(f) : { col: f.col, row: f.row };
+      // (a Shoalclaw mother carries her eggs under her tail until they hatch: part 8, Dec 7)
+      const carry = CARRIES_EGGS[f.species], spot = carry ? { col: f.col, row: f.row } : nest ? nest(f) : { col: f.col, row: f.row };
       for (let i = 0; i < n; i++) {
         const a = (i / n) * Math.PI * 2;
-        list.push(makeEgg(f, dad, spot.col + Math.cos(a) * 0.35, spot.row + Math.sin(a) * 0.25, clock));
+        const egg = makeEgg(f, dad, spot.col + Math.cos(a) * (carry ? 0.1 : 0.35), spot.row + Math.sin(a) * (carry ? 0.03 : 0.25), clock);
+        list.push(carry ? { ...egg, carriedBy: f.id } : egg);
       }
       f.lastClutch = clock;
       f.children = (f.children || 0) + n; dad.children = (dad.children || 0) + n;
@@ -170,7 +173,7 @@ export function stepBreeding(creatures, land, ms, clock, { away = false, nest = 
   list = list.map(e => {
     if (!e.isEgg) return e;
     const cell = land?.cells[Math.floor(e.row)]?.[Math.floor(e.col)];
-    const k = eggClimate(e, cell);
+    const k = e.carriedBy != null && byId.has(e.carriedBy) ? 1 : eggClimate(e, cell); // (carried by its mother, it's always right)
     // On ground that doesn't suit it at all, an egg fails after three times its hatching time
     const stalled = k === 0 ? (e.stalled || 0) + ms : 0;
     if (stalled >= 3 * breedParams(e.species).incubationMs) { events.push({ type: "eggFailed", laidBy: e.laidBy, col: e.col, row: e.row }); return null; }

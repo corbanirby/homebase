@@ -3,7 +3,7 @@ import { newId } from "../engine/ids.js";
 import { isPassable, isCover } from "../world/tiles.js";
 import { atlanta, WORLD_V } from "../world/atlanta.js";
 import { zones, zoneKey, zoneOf } from "../world/zones.js";
-import { SPECIES, ATLANTA_SPECIES, lifeStage, aStage, isPupa, awakeTime } from "../creatures/species.jsx";
+import { SPECIES, ATLANTA_SPECIES, lifeStage, aStage, isPupa, awakeTime, stageEnds } from "../creatures/species.jsx";
 import { wildPupaCell } from "./pupa.js";
 import { makeWild, DAY, HOUR, hungerRate } from "../creatures/resident.js";
 import { movePlayer } from "./movement.js";
@@ -188,13 +188,39 @@ function pickReleased(world, col, row, skip) {
   if (!free.length || Math.random() >= free.length / total) return null;
   return free[Math.floor(Math.random() * free.length)];
 }
+// ─── Families and groups in the wild (part 8, Dec 7) ──────────────────────────
+// - A grown Possumbra mother carries 1–3 young on her back half the time (a Shoalclaw mother
+//   1–3 under her, 4 times in 10). They ride along; beat or catch her and they jump off and run.
+// - Duskhowl go about in pairs or packs of 2–4 (any ages). Scuffinch in pairs (a male and a
+//   female); grown Thrummet in choruses of 2–4. The rest go alone.
+// Members keep near the first one, react together, and come to each other's defence (App.jsx).
+export function familyOf(world, wd, map) {
+  const sp = wd.species, st = lifeStage(wd).id, grown = st === "adult" || st === "elder";
+  // (one of the wanted stage: an age picked inside that stage)
+  const ends = SPECIES[sp]?.stageEnds || stageEnds({ species: sp });
+  const span = { baby: [0.1, 0.45].map(k => k * ends[0]), adult: [ends[1] + 0.1 * (ends[2] - ends[1]), ends[2] - 0.05 * (ends[2] - ends[1])] };
+  const pick = (want, sex) => {
+    const sp0 = want && span[want[0]], f = sp0 ? sp0[0] + Math.random() * (sp0[1] - sp0[0]) : null;
+    const m = wildAt(world, wd.col, wd.row, sp, f); return m ? { ...m, ...(sex ? { sex } : {}), asleep: !!wd.asleep && !awakeTime(m, sky("out").day), mood: null } : null;
+  };
+  const place = m => { for (let i = 0; i < 12; i++) { const a = Math.random() * Math.PI * 2, d = 0.7 + Math.random() * 1; const col = wd.col + Math.cos(a) * d, row = wd.row + Math.sin(a) * d; if (isPassable(map, col, row)) return { ...m, col, row, dcol: 0, drow: 0 }; } return null; };
+  const ride = (k) => { if (!(grown && wd.sex === "F" && Math.random() < k)) return null; const n = 1 + Math.floor(Math.random() * 3), r = []; for (let i = 0; i < n; i++) { const b = pick(["baby"]); if (b) r.push(b); } return r.length ? r : null; };
+  if (sp === "possumbra" || sp === "shoalclaw") { const r = ride(sp === "possumbra" ? 0.5 : 0.4); return { lead: r ? { ...wd, riders: r } : wd, more: [] }; }
+  let more = [], kind = null;
+  if (sp === "duskhowl") { const roll = Math.random(), n = roll < 0.5 ? 1 : roll < 0.8 ? 2 : 3; kind = "pack"; for (let i = 0; i < n; i++) more.push(pick(i === 0 && !grown ? ["adult"] : null)); } // (a young one is never out without a grown one)
+  else if (sp === "scuffinch" && grown) { kind = "pair"; more.push(pick(["adult"], wd.sex === "F" ? "M" : "F")); }
+  else if (sp === "thrummet" && st === "adult" && !wd.asleep) { kind = "chorus"; const n = 1 + Math.floor(Math.random() * 3); for (let i = 0; i < n; i++) more.push(pick(["adult"])); }
+  more = more.filter(Boolean).map(place).filter(Boolean);
+  if (!more.length) return { lead: wd, more: [] };
+  return { lead: { ...wd, group: wd.id, groupKind: kind }, more: more.map(m => ({ ...m, group: wd.id, groupKind: kind })) };
+}
 // A wild creature here: its level spreads around the zone's level (young ones lower, old ones higher)
-export function wildAt(world, col, row, sp = null) {
+export function wildAt(world, col, row, sp = null, ageFrac = null) {
   sp = sp || pickSpecies(world, col, row); if (!sp) return null;
   const d = distFromDoor(col, row), L = areaLevel(world, zoneKey(col, row));
   // Young ones come in lower than the zone's level, old ones a little higher
   const lvAt = c => Math.max(1, Math.round(L * ({ baby: 0.6, adolescent: 0.8, adult: 1, elder: 1.1 }[lifeStage(c).id]) * (0.9 + Math.random() * 0.2)));
-  const wd = makeWild(sp, col, row, lvAt, d < 12, { areaLevel: L });
+  const wd = makeWild(sp, col, row, lvAt, d < 12, { areaLevel: L, ageFrac });
   // Outside its active time it's asleep (Dec 6): sneak up on it and it starts the battle drowsy
   return wd && !isPupa(wd) && !awakeTime(wd, sky("out").day) ? { ...wd, asleep: true } : wd;
 }
@@ -319,9 +345,13 @@ export function simulateOutside(state, tick, input, dtMs) {
       const rel = pickReleased(world, c, r, id => wilds.some(x => x.id === id) || rustles.some(x => x.wild?.id === id));
       let wd = rel ? { ...rel, col: c, row: r, dcol: 0, drow: 0 } : wildAt(world, c, r);
       // Asleep (outside its active time): found in its shelter near there (part 3, Dec 7)
-      if (wd?.asleep) { const sh = findShelter(wd, map, null, new Set(), 4); if (sh) { const sp = shelterPos(sh); wd = { ...wd, ...sp, shelter: sh, burrowed: sh.kind === "burrow" }; } } if (wd) wilds = [...wilds, { ...wd, mood: null, ...(isPupa(wd) ? { pupaCell: wildPupaCell(atlanta().tiles[Math.floor(r)]?.[Math.floor(c)]), dcol: 0, drow: 0 } : {}) }]; }
+      if (wd?.asleep) { const sh = findShelter(wd, map, null, new Set(), 4); if (sh) { const sp = shelterPos(sh); wd = { ...wd, ...sp, shelter: sh, burrowed: sh.kind === "burrow" }; } }
+      // Its family or group with it (part 8: a mother with young on her back, a pack, a pair, a chorus)
+      if (wd && !rel) { const g = familyOf(world, wd, map); wd = g.lead; wilds = [...wilds, ...g.more]; }
+      if (wd) wilds = [...wilds, { ...wd, mood: null, ...(isPupa(wd) ? { pupaCell: wildPupaCell(atlanta().tiles[Math.floor(r)]?.[Math.floor(c)]), dcol: 0, drow: 0 } : {}) }]; }
   }
   const leftBehind = [], birdClock = (state.clock || 0) + dtMs;
+  const before = new Map(wilds.map(w => [w.id, w]));
   wilds = wilds.map(c => {
     if (c.mood === "stalk") return c; // closing in on your foraging creature (moved in forage.js)
     let { col, row, dcol, drow, wanderTimer, mood } = c;
@@ -383,6 +413,10 @@ export function simulateOutside(state, tick, input, dtMs) {
         if (td < 0.3) { rustles = [...rustles.filter(x => !(x.c === cv.c && x.r === cv.r)), { c: cv.c, r: cv.r, species: c.species, wild: { ...c, ...x }, until: tick + 400 }]; return null; }
         dcol = (tx - col) / td * spd * 1.3; drow = (ty - row) / td * spd * 1.3;
       }
+    } else if (c.group != null && c.group !== c.id && before.get(c.group) && Math.hypot(before.get(c.group).col - col, before.get(c.group).row - row) > 2.2) {
+      // Keeping up with its group (part 8): it heads back to the one it goes about with
+      const L = before.get(c.group), ld = Math.hypot(L.col - col, L.row - row);
+      dcol = (L.col - col) / ld * spd * 1.1; drow = (L.row - row) / ld * spd * 1.1; wanderTimer = 10;
     } else if (--wanderTimer <= 0) {
       // (decided Dec 2) It drifts toward the land its kind likes, and lingers once it's there
       const tier = b => landTier(c.species, b), bAt = (x, y) => w.biome[y]?.[x], hereT = tier(bAt(Math.floor(col), Math.floor(row)));
@@ -396,6 +430,24 @@ export function simulateOutside(state, tick, input, dtMs) {
     if (Math.hypot(pc - col, pr - row) > 18) { if (c.released) leftBehind.push({ id: c.id, col, row }); return null; } // wandered off (one you released stays out there)
     return { ...c, ...x, col, row, dcol, drow, wanderTimer, mood };
   }).filter(Boolean);
+  // A group reacts together (part 8): when one of a Duskhowl pack charges, the rest of the pack's
+  // grown ones charge too; when one of a group runs, the rest that haven't reacted yet run with it
+  const groups = new Map();
+  for (const w of wilds) if (w.group != null) (groups.get(w.group) || groups.set(w.group, []).get(w.group)).push(w);
+  if (groups.size) {
+    const set = new Map();
+    for (const g of groups.values()) {
+      if (g.length < 2) continue;
+      const charge = g.some(w => w.mood === "charge" && w.groupKind === "pack"), run = g.some(w => w.mood === "flee" || w.mood === "leave");
+      for (const w of g) {
+        if (w.air || w.perch || w.asleep) continue;
+        const grown = ["adult", "elder"].includes(lifeStage(w).id);
+        if (charge && grown && w.mood !== "charge" && !["dead", "flee", "leave", "hide"].includes(w.mood)) set.set(w.id, { ...w, mood: "charge" });
+        else if (run && !w.mood) set.set(w.id, { ...w, mood: "flee" });
+      }
+    }
+    if (set.size) wilds = wilds.map(w => set.get(w.id) || w);
+  }
   // (a released creature you walked away from stays where it was)
   if (leftBehind.length) world = { ...world, released: (world.released || []).map(r => { const lb = leftBehind.find(x => x.id === r.id); return lb ? { ...r, col: lb.col, row: lb.row } : r; }) };
 

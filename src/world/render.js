@@ -260,7 +260,8 @@ export function drawWorld(ctx, W, H, state, map, ground, tick, overlay = null, l
   // Things creatures leave about (part 7): a patch of dug earth, a Shoalclaw's mud chimney
   for (const pr of state.props || []) items.push({ y: pr.type === "dug" ? pr.row - 0.6 : pr.row, draw: () => drawProp(ctx, pr, cam) });
   // (a perched bird draws just after its tree; one in the air over everything on the ground)
-  for (const cr of state.creatures) items.push({ y: cr.perch ? cr.perch.r + 0.96 : cr.air ? 1e6 : cr.row, draw: () => drawCreature(ctx, cr, tick, cam, cr.id === focusId) });
+  prepFamilies(state.creatures);
+  for (const cr of state.creatures) if (cr.riding == null && !(cr.isEgg && cr.carriedBy != null)) items.push({ y: cr.perch ? cr.perch.r + 0.96 : cr.air ? 1e6 : cr.row, draw: () => drawCreature(ctx, cr, tick, cam, cr.id === focusId) });
   items.push({ y: state.player.row, draw: () => drawPlayer(ctx, state.player, cam) });
   items.sort((a, b) => a.y - b.y);
   for (const it of items) it.draw();
@@ -302,7 +303,7 @@ function creatureLight(c, follow, tick, clock = 0) {
     // (decided Dec 1) Glowworms and pupae give no light. An adult or elder only blinks its tail
     // (drawn over the dark below) unless its light is on.
     if (st === "baby" || st === "adolescent") return null;
-    const lv = glowLevel(c, st);
+    const lv = glowOf(c, st);
     if (lead) return { r: 4 * (0.75 + 0.25 * lv), k: LEAD_K, col: [200, 255, 100], lead: true };
     return null;
   }
@@ -368,7 +369,7 @@ function drawNight(ctx, W, H, cam, state, worldLights = []) {
     const st = lifeStage(c).id; if (st === "baby" || st === "adolescent") continue;
     const at = drawnAt.get(c.id); if (!at || at.frame !== frameNo) continue;
     const img = creatureSprite(c, st, facingOf(c)), L = lanternOf(img); if (!L?.only) continue;
-    const lv = Math.max(0, Math.min(1, glowLevel(c, st)));
+    const lv = Math.max(0, Math.min(1, glowOf(c, st)));
     ctx.save(); ctx.globalAlpha = lv; ctx.imageSmoothingEnabled = false;
     ctx.drawImage(L.only, at.left, Math.round(at.top), Math.round(at.h), Math.round(at.h)); ctx.restore();
     drawHalo(ctx, at.left + L.cx * at.h / L.w, at.top + L.cy * at.h / L.w, L.r * at.h / L.w * 2.4, lv, L.color);
@@ -787,7 +788,7 @@ function drawBird(ctx, c, tick, cam, focused) {
   if (focused) { ctx.globalAlpha = 0.55 + Math.sin(tick * 0.15) * 0.2; ctx.strokeStyle = "#fde68a"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(x, footY - lift - 1, h * 0.4, h * 0.15, 0, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1; }
   ctx.drawImage(img, left, Math.round(top), Math.round(h), Math.round(h));
   if (c.asleep) drawZzz(ctx, x + h * 0.22, top + h * 0.3, tick, c.id);
-  else if (pp && c.species === "thrummet" && ((tick + (Number(c.id) || 0) * 53) % 900) < 360) drawDrone(ctx, x, top + h * 0.45, h, tick);
+  else if (pp && c.species === "thrummet" && droning(c, tick)) drawDrone(ctx, x, top + h * 0.45, h, tick);
   else if (pp && pp.kind === "top" && c.species === "scuffinch" && ((tick + (Number(c.id) || 0) * 41) % 700) < 200) drawNotes(ctx, x, top + h * 0.3, tick); // (singing up on its treetop)
   if (pp && pp.kind === "roost") { // the leaves in front of it
     const b = pp.box, cut = Math.round(top + h * 0.62);
@@ -801,6 +802,51 @@ function drawBird(ctx, c, tick, cam, focused) {
     ctx.fillStyle = focused ? "#fde68a" : "#f1f5e8"; ctx.fillText(label, x, footY - lift + 10); ctx.textAlign = "left";
   }
   return true;
+}
+// ─── Families and groups (part 8, Dec 7) ──────────────────────────────────────
+// Young riding their mother (yours at home: separate creatures with `riding`; wild ones: the
+// mother's `riders`), eggs a Shoalclaw carries, Glimmerwick flashing in step, Thrummet droning together.
+let ridersOf = new Map(), eggsOf = new Map(), syncOf = new Map();
+function prepFamilies(list) {
+  ridersOf = new Map(); eggsOf = new Map(); syncOf = new Map();
+  for (const c of list) {
+    if (c.riding != null) (ridersOf.get(c.riding) || ridersOf.set(c.riding, []).get(c.riding)).push(c);
+    if (c.isEgg && c.carriedBy != null) eggsOf.set(c.carriedBy, (eggsOf.get(c.carriedBy) || 0) + 1);
+  }
+  // Grown Glimmerwick within 6 tiles of each other flash together (like synchronous fireflies);
+  // perched Thrummet within 8 tiles drone together, one joining after another
+  const group = (sp, R, ok) => {
+    const g = list.filter(c => c.species === sp && !c.isEgg && ok(c)).sort((a, b) => (Number(a.id) || 0) - (Number(b.id) || 0));
+    for (const c of g) {
+      const near = g.filter(o => Math.hypot(o.col - c.col, o.row - c.row) < R);
+      if (near.length > 1) syncOf.set(c.id, { key: Number(near[0].id) || 0, rank: near.indexOf(c) });
+    }
+  };
+  group("glimmerwick", 6, c => lifeStage(c).id === "adult" && !c.asleep);
+  group("thrummet", 8, c => !!c.perch && !c.asleep);
+}
+function glowOf(c, st) {
+  const s = syncOf.get(c.id);
+  if (!s || st !== "adult" || c.species !== "glimmerwick") return glowLevel(c, st);
+  return glowLevel({ ...c, id: s.key }, st, performance.now() - ((Number(c.id) || 0) % 5) * 25); // (in step, a hair apart)
+}
+function droning(c, tick) {
+  const s = syncOf.get(c.id), id = s ? s.key : Number(c.id) || 0, lag = s ? s.rank * 25 : 0;
+  return ((((tick - lag + id * 53) % 900) + 900) % 900) < 360;
+}
+function drawRiders(ctx, c, x, top, h, footY, faceDir) {
+  const riders = c.riders || ridersOf.get(c.id), eggs = eggsOf.get(c.id) || 0;
+  if (eggs) { // a clutch of dark eggs tucked under her tail
+    for (let i = 0; i < Math.min(eggs, 6); i++) { const ex = x + (i - eggs / 2) * 2.4, ey = footY - 3 - (i % 2); ctx.fillStyle = "#3b2a22"; ctx.beginPath(); ctx.arc(ex, ey, 1.6, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = "#7a5a40"; ctx.fillRect(ex - 1, ey - 1, 1, 1); }
+  }
+  if (!riders?.length) return;
+  const under = c.species === "shoalclaw";
+  riders.forEach((r, i) => {
+    const st = lifeStage(r), sp = speciesOf(r), img = creatureSprite(r, st.id, faceDir); if (!img) return;
+    const rh = 50 * (r.dna?.size ?? 1) * st.scale * (sp.sizeMul || 1) * (under ? 0.7 : 0.8);
+    const rx = x + (i - (riders.length - 1) / 2) * h * 0.18, ry = under ? footY - rh * 0.75 : top + h * 0.42 - rh * 0.75;
+    ctx.drawImage(img, Math.round(rx - rh / 2), Math.round(ry), Math.round(rh), Math.round(rh));
+  });
 }
 function drawCreature(ctx, c, tick, cam, focused) {
   if (c.isEgg) return drawEgg(ctx, c, tick, cam, focused);
@@ -839,10 +885,11 @@ function drawCreature(ctx, c, tick, cam, focused) {
     if (c.mood === "dead") { // playing dead: keeled over on its side
       ctx.save(); ctx.translate(Math.round(x), Math.round(footY - h * 0.25)); ctx.rotate(Math.PI / 2); ctx.drawImage(img, -Math.round(h / 2), -Math.round(h / 2), Math.round(h), Math.round(h)); ctx.restore();
     }
-    else if (sp.glow) drawGlowing(ctx, img, c.mood === "freeze" ? 0 : glowLevel(c, st.id), Math.round(x - h / 2), Math.round(top), Math.round(h), Math.round(h)); // (frozen, its glow goes out)
+    else if (sp.glow) drawGlowing(ctx, img, c.mood === "freeze" ? 0 : glowOf(c, st.id), Math.round(x - h / 2), Math.round(top), Math.round(h), Math.round(h)); // (frozen, its glow goes out)
     else ctx.drawImage(img, Math.round(x - h / 2), Math.round(top), Math.round(h), Math.round(h));
     ctx.globalAlpha = 1;
   } else { ctx.fillStyle = dnaColor(c.dna, 55); ctx.beginPath(); ctx.arc(x, footY - r, r, 0, Math.PI * 2); ctx.fill(); }
+  drawRiders(ctx, c, x, top, h, footY, faceDir);
   if (c.asleep) drawZzz(ctx, x + h * 0.22, top + h * 0.3, tick, c.id);
   // Its habit at work (part 7)
   if (c.habit?.kind === "dig") drawFlecks(ctx, x + h * 0.25, footY - 2, tick, "#7a5636");
