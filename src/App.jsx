@@ -444,8 +444,8 @@ export default function Homebase(){
       const s=stateRef.current;
       // A grown Glimmerwick lights up for a while when you pet it
       const glows=c.species==="glimmerwick"&&["adult","elder"].includes(lifeStage(c).id);
-      stateRef.current={...s,creatures:s.creatures.map(o=>o.id===c.id?{...o,petAt:s.clock||0,dcol:0,drow:0,wanderTimer:40,...(glows?{litUntil:(s.clock||0)+PET_LIGHT_MS}:{})}:o)};
-      addFloat(glows?"♥ ✨":"♥","#f9a8d4",{col:c.col,row:c.row-0.4});
+      stateRef.current={...s,creatures:s.creatures.map(o=>o.id===c.id?{...o,petAt:s.clock||0,dcol:0,drow:0,wanderTimer:40,asleep:false,wakeUntil:(s.clock||0)+30*60000,...(glows?{litUntil:(s.clock||0)+PET_LIGHT_MS}:{})}:o)};
+      addFloat((glows?"♥ ✨":"♥")+(c.asleep?" (wakes up)":""),"#f9a8d4",{col:c.col,row:c.row-0.4});
       refreshUi(); setCardId(c.id); setRenaming(null);
       return;
     }
@@ -497,6 +497,8 @@ export default function Homebase(){
   // ── Battles out in the shared world
   const startBattle=(wild,how,leadId=null)=>{
     const s=stateRef.current; if(!s||battleRef.current) return;
+    // Caught asleep (its rest time): it starts the battle drowsy (Dec 6)
+    if(wild?.asleep){ wild={...wild,asleep:false,statuses:[...(wild.statuses||[]).filter(x=>x.id!=="drowsy"),{id:"drowsy",ms:3*TURN_MS}]}; how="asleep"; }
     // A creature out foraging isn't with you (unless you've come to help it)
     const outIds=new Set(foragersOf(s).map(f=>f.id).filter(id=>id!==leadId));
     const vineC=(s.vine||[]).filter(id=>!outIds.has(id)).map(id=>s.creatures.find(c=>c.id===id)).filter(Boolean);
@@ -1644,7 +1646,7 @@ export default function Homebase(){
         <BattleScreen key={battle.key}
           playerCreature={party[0]}
           wildCreature={battle.wild}
-          intro={battle.how==="help"?`You jump in to help ${party[0]?.name}!`:battle.how==="charge"?`A wild ${speciesOf(battle.wild).name} charges at you!`:battle.how==="dive"?`A wild ${speciesOf(battle.wild).name} dives at you from the tree!`:battle.how==="rustle"?`A wild ${speciesOf(battle.wild).name} jumps out of the cover!`:battle.how==="found"?`You uncover a wild ${speciesOf(battle.wild).name} pupa!`:null}
+          intro={battle.how==="help"?`You jump in to help ${party[0]?.name}!`:battle.how==="charge"?`A wild ${speciesOf(battle.wild).name} charges at you!`:battle.how==="dive"?`A wild ${speciesOf(battle.wild).name} dives at you from the tree!`:battle.how==="asleep"?`You sneak up on a sleeping wild ${speciesOf(battle.wild).name}. It wakes up drowsy!`:battle.how==="rustle"?`A wild ${speciesOf(battle.wild).name} jumps out of the cover!`:battle.how==="found"?`You uncover a wild ${speciesOf(battle.wild).name} pupa!`:null}
           canCatch={vine.length<VINE_MAX||(uiState.bag||[]).length<BAG_MAX}
           pods={(()=>{ const empty=(uiState.pods||[]).filter(p=>p.creatureId==null); return empty.length?[{id:empty[0].id,label:"Pod",count:empty.length,fit:1,fitWord:""}]:[]; })()}
           onPodBroken={breakPod}

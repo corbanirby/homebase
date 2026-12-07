@@ -3,7 +3,7 @@ import { newId } from "../engine/ids.js";
 import { isPassable, isCover } from "../world/tiles.js";
 import { atlanta, WORLD_V } from "../world/atlanta.js";
 import { zones, zoneKey, zoneOf } from "../world/zones.js";
-import { SPECIES, ATLANTA_SPECIES, lifeStage, aStage, isPupa } from "../creatures/species.jsx";
+import { SPECIES, ATLANTA_SPECIES, lifeStage, aStage, isPupa, awakeTime } from "../creatures/species.jsx";
 import { wildPupaCell } from "./pupa.js";
 import { makeWild, DAY, HOUR, hungerRate } from "../creatures/resident.js";
 import { movePlayer } from "./movement.js";
@@ -169,7 +169,9 @@ function pickSpecies(world, col, row) {
   const w = atlanta(), zk = zoneKey(col, row), b = w.biome[Math.floor(row)]?.[Math.floor(col)];
   const L = areaLevel(world, zk), nat = natives(zk).w, intro = world.intro?.[zk] || {};
   const list = [...new Set([...Object.keys(nat), ...Object.keys(intro)])];
-  const weights = list.map(sp => L < (SPECIES[sp]?.minAreaLevel || 0) ? 0 : ((nat[sp] || 0) + (intro[sp] || 0)) * (landTier(sp, b) > 0 ? 1 + 2 * landTier(sp, b) : 0.15));
+  // (outside its active time a species turns up a quarter as often: Dec 6)
+  const day = sky("out").day;
+  const weights = list.map(sp => L < (SPECIES[sp]?.minAreaLevel || 0) ? 0 : ((nat[sp] || 0) + (intro[sp] || 0)) * (landTier(sp, b) > 0 ? 1 + 2 * landTier(sp, b) : 0.15) * (awakeTime({ species: sp }, day) ? 1 : 0.25));
   const total = weights.reduce((a, x) => a + x, 0); if (total < 0.05) return null;
   let r = Math.random() * total;
   for (let i = 0; i < weights.length; i++) { r -= weights[i]; if (r <= 0) return list[i]; }
@@ -190,7 +192,9 @@ export function wildAt(world, col, row, sp = null) {
   const d = distFromDoor(col, row), L = areaLevel(world, zoneKey(col, row));
   // Young ones come in lower than the zone's level, old ones a little higher
   const lvAt = c => Math.max(1, Math.round(L * ({ baby: 0.6, adolescent: 0.8, adult: 1, elder: 1.1 }[lifeStage(c).id]) * (0.9 + Math.random() * 0.2)));
-  return makeWild(sp, col, row, lvAt, d < 12, { areaLevel: L });
+  const wd = makeWild(sp, col, row, lvAt, d < 12, { areaLevel: L });
+  // Outside its active time it's asleep (Dec 6): sneak up on it and it starts the battle drowsy
+  return wd && !isPupa(wd) && !awakeTime(wd, sky("out").day) ? { ...wd, asleep: true } : wd;
 }
 export function distFromDoor(col, row) { const { door } = atlanta(); return Math.hypot(col - (door.c + 0.5), row - (door.r + 0.5)); }
 export function releaseToWild(world, c, col, row, now = Date.now()) {
@@ -320,6 +324,16 @@ export function simulateOutside(state, tick, input, dtMs) {
     const dx = pc - col, dy = pr - row, d = Math.hypot(dx, dy);
     // A wild pupa lies still in its cell (buried ones you only find by stepping on them)
     if (c.pupaCell) { if (d < 0.55) events.push({ type: "encounter", wild: c, how: "found" }); return d > 18 ? null : c; }
+    // Asleep in its rest time (Dec 6): it lies still until its time comes round. Moving within
+    // 4 tiles of it you might wake it (likelier the closer you are; standing still makes no
+    // sound); woken, it reacts to you by its temper. Reach it asleep and the battle starts with it drowsy.
+    if (c.asleep) {
+      if (awakeTime(c, sky("out").day)) c = { ...c, asleep: false };
+      else if (d < 4 && (input?.dx || input?.dy) && Math.random() < 0.06 * (1 - d / 4)) {
+        c = { ...c, asleep: false, mood: null }; mood = null;
+        floats.push({ id: newId(), col, row: row - 0.2, text: "!", color: "#fde68a", tick });
+      } else return d > 18 ? (c.released && leftBehind.push({ id: c.id, col, row }), null) : { ...c, dcol: 0, drow: 0 };
+    }
     const st = lifeStage(c);
     const spd = c.dna.speed * (SPECIES[c.species]?.base?.spd ?? 1) * 0.03 * (st.id === "baby" ? 0.6 : st.id === "adolescent" ? 0.85 : 1);
     // Birds: perching, roosting and flying, and how they take to the trees when you come near (birds.js)

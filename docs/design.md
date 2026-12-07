@@ -834,3 +834,18 @@ Real brown thrashers live mostly on or near the ground (foraging in leaf litter,
   - A perched or roosting wild bird flies on to another tree when you come within 3 tiles. It's out of reach up there (no Battle on Act); Scuffinch are caught on the ground or after a dive.
   - No tree around: it falls back on running, hiding or charging on foot, like other creatures.
 - Only trees that are drawn (standing out within the tree gap) count as perches.
+
+## Daily rhythms (Behavior part 2, decided and built Dec 6)
+
+Each species has an active time, from its real animal (`active` in species.jsx, `awakeTime`):
+- **Day** (daylight 0.5 and up): Kudzoon, Scuffinch, Flintback, Thrummet.
+- **Night** (daylight under 0.5): Shoalclaw, Glimmerwick, Possumbra, Ramtarug (like swamp amphibians).
+- **Dusk to dawn** (daylight under 0.85, so also twilight): Clattershell, Duskhowl.
+
+**At home:** outside its active time a creature sleeps where it is (still, no pottering), with small z's drifting up from it, and is half as hungry. It wakes when its time comes round, when it gets hungry (to go and eat), or for 30 minutes after you pet it. A Scuffinch roosting in a tree counts as asleep. (Catching up while you're away doesn't halve hunger for sleep yet.)
+
+**In the wild:**
+- Outside its active time a species turns up a quarter as often, and the ones you meet are asleep, lying still.
+- Moving within 4 tiles of a sleeping one may wake it (each step a chance, up to 6% right next to it, less further off; standing still makes no sound). Woken, it reacts to you by its temper (charge, run, hide, or for birds fly to a tree or dive).
+- Reach it while it's still asleep (Battle with Act, or step into its cover) and the battle starts with it **Drowsy** (3 turns): "You sneak up on a sleeping wild …. It wakes up drowsy!"
+- Creatures you released appear awake.

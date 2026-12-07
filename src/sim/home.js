@@ -1,7 +1,7 @@
 import { COLS, ROWS } from "../config.js";
 import { newId } from "../engine/ids.js";
 import { isPassable } from "../world/tiles.js";
-import { SPECIES, lifeStage, aStage, isPupa, instarOf, moulting, clawGone, turnFacing } from "../creatures/species.jsx";
+import { SPECIES, lifeStage, aStage, isPupa, instarOf, moulting, clawGone, turnFacing, awakeTime } from "../creatures/species.jsx";
 import { pupaCellAt, canReachPupa, eatsBugs } from "./pupa.js";
 import { HOUR, HUNGRY_AT, WEAK_AT, habitatFit, hungerRate } from "../creatures/resident.js";
 import { eatPlant, PLANT_SPECIES } from "../plants/plants.js";
@@ -80,7 +80,7 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
   const byId = new Map(creatures.map(c => [c.id, c]));
   const likeCtx = land ? spotContext(land, plants) : null;
   // Dusk and night at home (for night flyers)
-  const dusk = sky("home").day < 0.6;
+  const homeDay = sky("home").day, dusk = homeDay < 0.6;
   const surfacedEaten = new Set();
   const moved = creatures.map(c => {
     if (c.isEgg) return c; // eggs sit where they were laid
@@ -100,7 +100,7 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
     }
     if (pupa && !pupaCell) pupaCell = "exposed";
     // Getting hungry, healing, settling into the patch it's on
-    fullness = Math.max(0, fullness - dtMs * hungerRate(c));
+    fullness = Math.max(0, fullness - dtMs * hungerRate(c) * (c.asleep ? 0.5 : 1)); // (half as hungry asleep)
     if (SPECIES[c.species]?.appetite && dietOf(c).sun) {
       const cell0 = land?.cells[Math.floor(row)]?.[Math.floor(col)];
       fullness = Math.min(1, fullness + dtMs * sunGain(cell0, sky("home").day));
@@ -123,9 +123,19 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
         let out = { ...c, col, row, age, fullness, hp, habitat, stageId, state: cs, targetId, lastCol: col, lastRow: row, ...b.out };
         if (c.statuses?.length) out = tickStatuses(out, dtMs, 2, { home: true });
         if ((c.stamina ?? 1) < 1 || c.fatigued) out = restoreStamina(out, dtMs, 2);
+        out.asleep = !!(out.perch && out.perch.kind === "roost"); // (roosting in a tree for the night)
         return out;
       }
       if (b) birdSet = b.out;
+    }
+    // Asleep in its rest time, by its kind's daily rhythm (decided Dec 6): it settles where it is,
+    // stays still, and is half as hungry. It wakes when its time comes round, when it gets
+    // hungry, or for a while after you pet it.
+    if (!pupa && cs === "wander" && fullness >= HUNGRY_AT && !awakeTime(c, homeDay) && (c.wakeUntil ?? 0) <= clock && !c.air && !c.perch) {
+      let out = { ...c, col, row, dcol: 0, drow: 0, age, fullness, hp, habitat, stageId, state: cs, lastCol: col, lastRow: row, spot, ...birdSet, asleep: true };
+      if (c.statuses?.length) out = tickStatuses(out, dtMs, 2, { home: true });
+      if ((c.stamina ?? 1) < 1 || c.fatigued) out = restoreStamina(out, dtMs, 2);
+      return out;
     }
 
     const weak = fullness < WEAK_AT;
@@ -252,7 +262,7 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
       if (ok(col, row + drow)) row += drow; else { drow = -drow; if (cs === "wander") wanderTimer = 0; }
       col = Math.max(0.5, Math.min(COLS - 0.5, col)); row = Math.max(0.5, Math.min(ROWS - 0.5, row));
     }
-    let out = { ...c, col, row, dcol, drow, path, stall, lastCol, lastRow, age, fullness, hp, habitat, wanderTimer, state: cs, targetId, biteTimer, stageId, spot, spotPath, spotStall, flyA, ...birdSet };
+    let out = { ...c, col, row, dcol, drow, path, stall, lastCol, lastRow, age, fullness, hp, habitat, wanderTimer, state: cs, targetId, biteTimer, stageId, spot, spotPath, spotStall, flyA, ...birdSet, asleep: false };
     if (pupa) out.pupaCell = pupaCell; else if (c.pupaCell) delete out.pupaCell;
     // A Shoalclaw moulting into its next size: soft and pale for a few hours, and a lost claw grows back
     if (SPECIES[c.species]?.moults) {

@@ -682,6 +682,17 @@ function drawEgg(ctx, c, tick, cam, focused) {
   if (focused) { ctx.strokeStyle = "#fde68a"; ctx.lineWidth = 1.5; ctx.globalAlpha = 0.6 + Math.sin(tick * 0.15) * 0.2; ctx.beginPath(); ctx.ellipse(x, y + 1, 8, 3, 0, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1; }
 }
 let curMap = null;
+// Asleep (its rest time): little z's drifting up from it
+function drawZzz(ctx, x, y, tick, id) {
+  ctx.save(); ctx.font = "bold 9px Georgia"; ctx.textAlign = "center";
+  for (let i = 0; i < 3; i++) {
+    const p = ((tick + (Number(id) || 0) * 13) / 70 + i / 3) % 1;
+    ctx.globalAlpha = Math.sin(p * Math.PI) * 0.9; ctx.font = `bold ${7 + Math.round(p * 5)}px Georgia`;
+    ctx.fillStyle = "rgba(0,0,0,0.5)"; ctx.fillText("z", x + p * 8 + 1, y - p * 16 + 1);
+    ctx.fillStyle = "#e0e7ff"; ctx.fillText("z", x + p * 8, y - p * 16);
+  }
+  ctx.restore();
+}
 // A bird up a tree or in the air (birds.js): perched it stands on its branch (tucked into the
 // leaves to roost, the leaves in front of its lower half); flying it flaps (its two flight
 // drawings in turn) above its shadow on the ground
@@ -702,6 +713,7 @@ function drawBird(ctx, c, tick, cam, focused) {
   drawnAt.set(c.id, { x, top, h, left, frame: frameNo });
   if (focused) { ctx.globalAlpha = 0.55 + Math.sin(tick * 0.15) * 0.2; ctx.strokeStyle = "#fde68a"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(x, footY - lift - 1, h * 0.4, h * 0.15, 0, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1; }
   ctx.drawImage(img, left, Math.round(top), Math.round(h), Math.round(h));
+  if (c.asleep) drawZzz(ctx, x + h * 0.22, top + h * 0.3, tick, c.id);
   if (pp && pp.kind === "roost") { // the leaves in front of it
     const b = pp.box, cut = Math.round(top + h * 0.62);
     ctx.save(); ctx.beginPath(); ctx.rect(left, cut, Math.round(h), Math.round(h)); ctx.clip();
@@ -746,6 +758,7 @@ function drawCreature(ctx, c, tick, cam, focused) {
     else ctx.drawImage(img, Math.round(x - h / 2), Math.round(top), Math.round(h), Math.round(h));
     ctx.globalAlpha = 1;
   } else { ctx.fillStyle = dnaColor(c.dna, 55); ctx.beginPath(); ctx.arc(x, footY - r, r, 0, Math.PI * 2); ctx.fill(); }
+  if (c.asleep) drawZzz(ctx, x + h * 0.22, top + h * 0.3, tick, c.id);
   // Name under its feet, and a bubble when it's hungry or weak
   ctx.font = "bold 9px Georgia"; ctx.textAlign = "center";
   // Roaming wild creatures carry no label, for surprise; you see level and sex in the battle
