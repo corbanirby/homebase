@@ -10,9 +10,15 @@ How creature sprites are made and added. Every species has real sprites now; `sr
 - **Files:** `public/sprites/<species>/<stage>/<direction>.png`, e.g. `public/sprites/scuffinch/adult/south-east.png`. Species folder names are the lowercase ids in `src/creatures/species.jsx` (`kudzoon`, `thrummet`, `scuffinch`, `flintback`, `shoalclaw`, `glimmerwick`, `possumbra`, `clattershell`, `duskhowl`).
 - **Look:** Heroes of Might and Magic III–style pixel art, readable at small size on a top-down map and big in battle. Look at `public/sprites/ramtarug/` before starting a new species.
 
-## Flying sets (later)
+## Flying sets
 
-Make the **standing** set for every species now (walking, battle, menus). Flyers will later also need a **flying/perched** set in 8 directions, but only for the stages that fly (adolescent and adult; babies can't fly, elders fly less). These are made when the Behavior stage is built, from the same PixelLab character so they match. Don't make them yet.
+Make the **standing** set for every species first (walking, battle, menus). Flyers also get a **flying** set in 8 directions, only for the stages that fly, made from the same PixelLab character so they match. Perched birds use the standing set.
+
+- **Files:** `public/sprites/<species>/<stage>/<direction>-fly1.png` (wings up) and `<direction>-fly2.png` (wings down), 96×96 like the rest; the two alternate as a flap.
+- **Scuffinch (done Dec 6):** adolescent, adult, elder (babies don't fly). Made as PixelLab states of the Scuffinch character ("Fly up" / "Fly down", and the adolescent and elder versions), then:
+  - North-east and north-west are redrawn from one adult north-east pair (seen from behind, no face showing), recoloured for each age with a reference edit, and north-west is the mirror of north-east.
+  - The body rises about 5 px on the downstroke and drops on the upstroke in every direction (frames shifted to even this out; the adolescent's were up to 19 px apart).
+  - The adolescent keeps its two grey downy wisps on the crown.
 
 ## Art first, genes to match
 
