@@ -291,6 +291,8 @@ let nightCv = null;
 // you've used its light-the-way move on it (on until you put it out) or just petted it (a while)
 export const PET_LIGHT_MS = 30 * 60000;
 const lightOn = (c, clock) => !!c.lightOn || (c.litUntil != null && clock < c.litUntil);
+// How strongly a creature lighting the way cuts the dark (0.95 until Dec 6; softer now)
+const LEAD_K = 0.75;
 function creatureLight(c, follow, tick, clock = 0) {
   const sp = c.species, st = lifeStage(c).id, lead = (follow && follow.id === c.id && follow.light) || lightOn(c, clock);
   if (sp === "glimmerwick") {
@@ -298,13 +300,13 @@ function creatureLight(c, follow, tick, clock = 0) {
     // (drawn over the dark below) unless its light is on.
     if (st === "baby" || st === "adolescent") return null;
     const lv = glowLevel(c, st);
-    if (lead) return { r: 4 * (0.75 + 0.25 * lv), k: 0.95, col: [200, 255, 100] };
+    if (lead) return { r: 4 * (0.75 + 0.25 * lv), k: LEAD_K, col: [200, 255, 100] };
     return null;
   }
   if (sp === "flintback") {
     const fl = 0.9 + 0.1 * Math.sin(tick * 0.37 + c.id) * Math.sin(tick * 0.13);
     const by = { baby: [1.4, [255, 140, 45]], adolescent: [2.2, [255, 125, 35]], adult: [3.6, [255, 110, 25]], elder: [1.8, [230, 70, 35]] }[st] || [1.4, [255, 150, 55]];
-    if (lead) return { r: by[0] * fl, k: 0.95, col: by[1] };
+    if (lead) return { r: by[0] * fl, k: LEAD_K, col: by[1] };
     if (st === "adult") return { r: 1.3 * fl, k: 0.7, col: by[1] };           // on fire anyway
     if (st === "elder") return { r: 0.7, k: 0.45, col: by[1] };               // a red coal
   }

@@ -66,8 +66,9 @@ export function skyAt(ms) {
   // Daylight: full above 6°, gone by 12° below the horizon (dusk and dawn in between)
   const day = clamp((sun + 12) / 18, 0, 1);
   const moonlight = override?.moon != null ? lit : lit * clamp((malt + 2) / 10, 0, 1);
-  // How dark the night layer is: a full moon about 0.5, a half moon about 0.68, no moon 0.86 (the floor)
-  const dark = (1 - day) * (0.86 - 0.36 * moonlight);
+  // How dark the night layer is: a full moon about 0.46, a half moon about 0.63, no moon 0.8 (the floor)
+  // (a little lighter on Dec 6: was 0.5 / 0.68 / 0.86)
+  const dark = (1 - day) * (0.8 - 0.34 * moonlight);
   const phase = day >= 1 ? "day" : day <= 0 ? "night" : sun > -3 && dark < 0.5 ? (new Date(ms).getUTCHours() - 5 + 24) % 24 < 12 ? "dawn" : "dusk" : "night";
   return { dark, day, sun, moonUp: malt > 0, moon: lit, moonlight, phase };
 }

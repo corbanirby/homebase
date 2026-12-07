@@ -617,7 +617,7 @@ A dedicated pass on creature numbers, before or alongside building the remaining
 
 **Part 1, Day and night (decided and built Nov 30; `src/world/sky.js`):**
 - **Real time with Atlanta's real sun and moon.** Out in Atlanta it's Atlanta's sky now; at home it's Atlanta's sky at the same time on your own clock (your 9pm looks like Atlanta's 9pm).
-- **Darkness follows the moon:** a dark blue layer, from about 0.5 on a full moon (0.68 a half moon; made brighter Nov 30 since the moon isn't up all night) to 0.86 with no moon (a floor: shapes still show faintly). Dusk and dawn fade in and out between the sun 6° up and 12° down. Battles darken a little too.
+- **Darkness follows the moon:** a dark blue layer, from about 0.46 on a full moon (0.63 a half moon) to 0.8 with no moon (a floor: shapes still show faintly). (Made brighter Nov 30 since the moon isn't up all night, and a little brighter again Dec 6: it was 0.5 / 0.68 / 0.86.) Dusk and dawn fade in and out between the sun 6° up and 12° down. Battles darken a little too.
 - **Headlamp:** a warm yellow beam the way you face, about 5 tiles, fading smoothly to dark (was 3 tiles; changed Nov 30), plus a little light on yourself.
 - **Your door out in Atlanta** shines into the dark, about 3 tiles, fading to dark (the homebase's green-white light).
 - **Glowing creatures give light:** a Glimmerwick's lantern (blinking), an adult Flintback's flames, an elder's red coal, a buried pupa's faint glow.
@@ -627,6 +627,7 @@ A dedicated pass on creature numbers, before or alongside building the remaining
 - **Light at the homebase (Nov 30):** the mother plant glows at night, lighting about 15 tiles around it, bright close by and fading smoothly to dark (a soft green-white, gently pulsing). Each den glows faintly (about 1.6 tiles), so a busy homebase is brighter in the middle. Flintbacks living at home light the yard around them (an adult is on fire anyway). Later: glowing fungus plants (foxfire, jack-o'-lantern mushrooms) and built lights (lanterns, torches, a fire pit).
 - **Glimmerwick light (Dec 1):** glowworms and pupae give no light. A grown Glimmerwick (adult or elder), at home or in the wild, only blinks its tail at night, as by day; its blink shows through the dark. Its real light (about 4 tiles) is on only when it's lighting the way for you in Atlanta, or at home when you use its light-the-way move from its card (on until you put it out), or for about 30 minutes after you pet it. The light-the-way move only shows once it's grown.
 - Testing: `?sky=22:30` sets Atlanta's clock time, `?moon=0..1` the moonlight.
+- **Light the way, softer (Dec 6):** a creature lighting the way cuts the dark at 0.75 instead of 0.95, so its circle isn't so bright against the night.
 
 How each species moves, rests, forages, hides and reacts to you, built after the Stats pass. Includes real diets, whole-plant eating and predation (from the Diets and food web plans), plus:
 
