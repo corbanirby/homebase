@@ -321,7 +321,10 @@ function drawNight(ctx, W, H, cam, state, worldLights = []) {
   if (nightCv.width !== Math.ceil(W) || nightCv.height !== Math.ceil(H)) { nightCv.width = Math.ceil(W); nightCv.height = Math.ceil(H); }
   const g = nightCv.getContext("2d");
   g.globalCompositeOperation = "source-over"; g.clearRect(0, 0, W, H);
-  g.fillStyle = `rgba(8,14,34,${a})`; g.fillRect(0, 0, W, H); // a dark blue layer
+  // A dark blue layer; moonlight turns it a paler, cooler blue (Dec 6), so a moonlit night
+  // looks silvery blue rather than just less dark
+  const ml = Math.max(0, Math.min(1, sk.moonlight ?? 0)), mix = (x, y) => Math.round(x + (y - x) * ml);
+  g.fillStyle = `rgba(${mix(8, 38)},${mix(14, 62)},${mix(34, 128)},${a})`; g.fillRect(0, 0, W, H);
   const lights = [];
   const pl = state.player, px = pl.col * TS - cam.x, py = pl.row * TS - cam.y;
   // The headlamp: a short beam where you face, and a little light on yourself
