@@ -204,7 +204,7 @@ export default function Homebase(){
   const pausedRef=useRef(false);
   const inputRef=useRef({dx:0,dy:0});
   // Test hook: with ?debug in the address, automated tests can steer and read the world
-  useEffect(()=>{ if(/[?&]debug/.test(window.location.search)) window.__hb={stateRef,landRef,inputRef,battleRef,wildPlantSpots,moveById,engine:{makeBattler,executeBattleMove,endOfRound,aiPickMove,leechDrain}}; if(window.__hb) window.__hb.fn=fnRef; },[]);
+  useEffect(()=>{ if(/[?&]debug/.test(window.location.search)) window.__hb={stateRef,landRef,mapRef,inputRef,battleRef,wildPlantSpots,moveById,engine:{makeBattler,executeBattleMove,endOfRound,aiPickMove,leechDrain}}; if(window.__hb) window.__hb.fn=fnRef; },[]);
 
   const[saveInfo,setSaveInfo]=useState(()=>readSave());
   const[screen,setScreen]=useState("title"); // title | game
@@ -314,7 +314,8 @@ export default function Homebase(){
   const nearestCreature=()=>{
     const s=stateRef.current; if(!s) return null;
     let best=null, bd=ACT_DIST;
-    for(const c of s.creatures){ if(c.id===s.holding||hiddenPupa(c)) continue; const d=Math.hypot(c.col-s.player.col,c.row-s.player.row); if(d<bd){bd=d;best=c;} } // a buried pupa is hidden
+    for(const c of s.creatures){ if(c.id===s.holding||hiddenPupa(c)||c.air) continue; // (not a bird in the air)
+       const d=Math.hypot(c.col-s.player.col,c.row-s.player.row); if(d<bd){bd=d;best=c;} } // a buried pupa is hidden
     return best;
   };
   // The mother plant is your door to the shared world
@@ -355,7 +356,7 @@ export default function Homebase(){
     // Carrying an egg: at the door you take it out with you, anywhere else you set it down
     if(s.holding!=null) return nearMother()?{kind:"out",label:"Go out"}:{kind:"setdown",label:"Set egg down"};
     const c=nearestCreature();
-    const look=c&&(c.isEgg?{kind:"pet",label:"Look at egg",id:c.id}:{kind:"pet",label:"Pet "+c.name,id:c.id});
+    const look=c&&(c.isEgg?{kind:"pet",label:"Look at egg",id:c.id}:c.perch?{kind:"pet",label:"Call "+c.name+" down",id:c.id}:{kind:"pet",label:"Pet "+c.name,id:c.id});
     if(c&&!c.isEgg&&Math.hypot(c.col-s.player.col,c.row-s.player.row)<1) return look;
     // The mother plant heals your team fully (Nov 30); then it's the door out
     if(nearMother()) return teamHurt(s)?{kind:"heal",label:"Heal at the mother plant"}:{kind:"out",label:"Go out"};
@@ -437,6 +438,8 @@ export default function Homebase(){
     }
     const c=hint?.kind==="pet"?stateRef.current.creatures.find(o=>o.id===hint.id):null;
     if(c&&c.isEgg){ refreshUi(); setCardId(c.id); return; }
+    // A bird up a tree: call it down beside you (it flies down next step)
+    if(c&&c.perch){ const s=stateRef.current; stateRef.current={...s,creatures:s.creatures.map(o=>o.id===c.id?{...o,callDown:true}:o)}; addFloat("♪","#fde68a",{col:c.col,row:c.row-2}); refreshUi(); return; }
     if(c){
       const s=stateRef.current;
       // A grown Glimmerwick lights up for a while when you pet it
@@ -501,7 +504,7 @@ export default function Homebase(){
     const trip={...s.trip,wilds:s.trip.wilds.filter(w=>w.id!==wild.id)};
     if(lead<0){
       stateRef.current={...s,trip};
-      addFloat(`A wild ${speciesOf(wild).name} ${how==="charge"?"charged, but":"appeared, but"} your creatures are too hurt to battle. It ran off.`,"#facc15",s.trip.player);
+      addFloat(`A wild ${speciesOf(wild).name} ${how==="charge"?"charged, but":how==="dive"?"dived at you, but":"appeared, but"} your creatures are too hurt to battle. It ran off.`,"#facc15",s.trip.player);
       return;
     }
     const ordered=[vineC[lead],...vineC.filter((_,i)=>i!==lead)];
@@ -1641,7 +1644,7 @@ export default function Homebase(){
         <BattleScreen key={battle.key}
           playerCreature={party[0]}
           wildCreature={battle.wild}
-          intro={battle.how==="help"?`You jump in to help ${party[0]?.name}!`:battle.how==="charge"?`A wild ${speciesOf(battle.wild).name} charges at you!`:battle.how==="rustle"?`A wild ${speciesOf(battle.wild).name} jumps out of the cover!`:battle.how==="found"?`You uncover a wild ${speciesOf(battle.wild).name} pupa!`:null}
+          intro={battle.how==="help"?`You jump in to help ${party[0]?.name}!`:battle.how==="charge"?`A wild ${speciesOf(battle.wild).name} charges at you!`:battle.how==="dive"?`A wild ${speciesOf(battle.wild).name} dives at you from the tree!`:battle.how==="rustle"?`A wild ${speciesOf(battle.wild).name} jumps out of the cover!`:battle.how==="found"?`You uncover a wild ${speciesOf(battle.wild).name} pupa!`:null}
           canCatch={vine.length<VINE_MAX||(uiState.bag||[]).length<BAG_MAX}
           pods={(()=>{ const empty=(uiState.pods||[]).filter(p=>p.creatureId==null); return empty.length?[{id:empty[0].id,label:"Pod",count:empty.length,fit:1,fitWord:""}]:[]; })()}
           onPodBroken={breakPod}

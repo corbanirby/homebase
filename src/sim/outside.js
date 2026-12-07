@@ -13,6 +13,7 @@ import { tickStatuses, restoreStamina, canHeal } from "../battle/statuses.js";
 import { surfaceOutside, JAR_MAX, jarCount, critterName } from "./critters.js";
 import { HELP_DIST, foragersOf } from "./forage.js";
 import { vineSunGain } from "./home.js";
+import { perchBird, wildBirdStep } from "./birds.js";
 import { dietOf } from "../creatures/diet.js";
 import { sky, skyAt } from "../world/sky.js";
 
@@ -193,7 +194,7 @@ export function wildAt(world, col, row, sp = null) {
 }
 export function distFromDoor(col, row) { const { door } = atlanta(); return Math.hypot(col - (door.c + 0.5), row - (door.r + 0.5)); }
 export function releaseToWild(world, c, col, row, now = Date.now()) {
-  const r = { ...c, wild: true, released: true, col, row, homeCol: col, homeRow: row, zone: zoneKey(col, row), releasedAt: now, mood: null, state: null, targetId: null, path: null, dcol: 0, drow: 0, wanderTimer: 30, battleHp: null, maxHp: undefined, pupaCell: undefined };
+  const r = { ...c, air: null, perch: null, wild: true, released: true, col, row, homeCol: col, homeRow: row, zone: zoneKey(col, row), releasedAt: now, mood: null, state: null, targetId: null, path: null, dcol: 0, drow: 0, wanderTimer: 30, battleHp: null, maxHp: undefined, pupaCell: undefined };
   return foundPops({ ...world, released: [...(world.released || []).filter(o => o.id !== c.id), r] });
 }
 // It's gone from the wild (beaten, or caught again)
@@ -312,7 +313,7 @@ export function simulateOutside(state, tick, input, dtMs) {
       const rel = pickReleased(world, c, r, id => wilds.some(x => x.id === id) || rustles.some(x => x.wild?.id === id));
       const wd = rel ? { ...rel, col: c, row: r, dcol: 0, drow: 0 } : wildAt(world, c, r); if (wd) wilds = [...wilds, { ...wd, mood: null, ...(isPupa(wd) ? { pupaCell: wildPupaCell(atlanta().tiles[Math.floor(r)]?.[Math.floor(c)]), dcol: 0, drow: 0 } : {}) }]; }
   }
-  const leftBehind = [];
+  const leftBehind = [], birdClock = (state.clock || 0) + dtMs;
   wilds = wilds.map(c => {
     if (c.mood === "stalk") return c; // closing in on your foraging creature (moved in forage.js)
     let { col, row, dcol, drow, wanderTimer, mood } = c;
@@ -321,6 +322,14 @@ export function simulateOutside(state, tick, input, dtMs) {
     if (c.pupaCell) { if (d < 0.55) events.push({ type: "encounter", wild: c, how: "found" }); return d > 18 ? null : c; }
     const st = lifeStage(c);
     const spd = c.dna.speed * (SPECIES[c.species]?.base?.spd ?? 1) * 0.03 * (st.id === "baby" ? 0.6 : st.id === "adolescent" ? 0.85 : 1);
+    // Birds: perching, roosting and flying, and how they take to the trees when you come near (birds.js)
+    if (perchBird(c) || c.air || c.perch) {
+      const b = wildBirdStep(c, { map, clock: birdClock, tick, day: sky("out").day, player: { col: pc, row: pr }, goal: null });
+      if (b?.float) floats.push({ id: newId(), col, row: row - 0.2, text: b.float, color: b.float === "!" ? "#f87171" : "#e2e8f0", tick });
+      if (b?.event) events.push({ type: "encounter", wild: { ...c, ...b.out, air: null, perch: null, mood: null }, how: "dive" });
+      if (b?.handled) { const o = { ...c, ...b.out }; return Math.hypot(pc - o.col, pr - o.row) > 18 && !o.air ? (c.released && leftBehind.push({ id: c.id, col: o.col, row: o.row }), null) : o; }
+      if (b) ({ mood = mood } = b.out);
+    }
     // Close enough to notice you: each decides once, by its temper
     if (!mood && d < 4) {
       const ag = c.dna.aggression;
@@ -454,7 +463,7 @@ export function outsideAct(state) {
   const p = state.trip.player;
   const fighting = foragersOf(state).find(f => f.fight && Math.hypot(f.fight.col - p.col, f.fight.row - p.row) < HELP_DIST);
   if (fighting) return { kind: "help", label: "Help!", id: fighting.id };
-  const near = state.trip.wilds.map(c => ({ c, d: Math.hypot(c.col - p.col, c.row - p.row) })).filter(x => x.d < 1.6).sort((a, b) => a.d - b.d)[0];
+  const near = state.trip.wilds.filter(c => !c.air && !c.perch).map(c => ({ c, d: Math.hypot(c.col - p.col, c.row - p.row) })).filter(x => x.d < 1.6).sort((a, b) => a.d - b.d)[0];
   if (near) return { kind: "battle", label: "Battle", wild: near.c };
   const pl = nearWildPlant(state);
   if (pl && PLANT_SPECIES[pl.species].tree && (state.world.gathered?.[pl.key] || 0) > Date.now()) return { kind: "none", label: pl.species === "pine" ? "No cones yet" : "No acorns yet" };

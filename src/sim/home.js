@@ -15,6 +15,7 @@ import { SOILS } from "../world/land.js";
 import { movePlayer, softCollide } from "./movement.js";
 import { likeAt, findSpot, spotContext, pathToSpot } from "./likes.js";
 import { sky } from "../world/sky.js";
+import { perchBird, birdStep } from "./birds.js";
 import { tickStatuses, restoreStamina, canHeal } from "../battle/statuses.js";
 
 const STAGE_SPEED = { baby: 0.6, adolescent: 0.85, adult: 1, elder: 0.7 };
@@ -112,6 +113,20 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
     const here = land ? likeAt(c, land, plants, col, row, likeCtx) : habitatFit(c, cell);
     habitat += (here - habitat) * Math.min(1, dtMs / (2 * HOUR));
     let spot = c.spot || null, spotPath = c.spotPath || null, spotStall = c.spotStall || 0, flyA = c.flyA;
+    // Birds: in the air, up a tree, or setting off on a flight (see birds.js)
+    let birdSet = null;
+    if (land && !pupa && (c.air || c.perch || ((cs === "wander" || cs === "seek") && perchBird({ ...c, age })))) {
+      const tp = cs === "seek" ? plants.find(p => p.id === targetId) : null;
+      const goal = tp ? { col: tp.col, row: tp.row } : cs === "wander" && spot ? { col: spot.col + 0.5, row: spot.row + 0.5 } : null;
+      const b = birdStep({ ...c, col, row, fullness }, { map, clock, tick, day: sky("home").day, player, goal });
+      if (b?.handled) {
+        let out = { ...c, col, row, age, fullness, hp, habitat, stageId, state: cs, targetId, lastCol: col, lastRow: row, ...b.out };
+        if (c.statuses?.length) out = tickStatuses(out, dtMs, 2, { home: true });
+        if ((c.stamina ?? 1) < 1 || c.fatigued) out = restoreStamina(out, dtMs, 2);
+        return out;
+      }
+      if (b) birdSet = b.out;
+    }
 
     const weak = fullness < WEAK_AT;
     const spd = c.dna.speed * (SPECIES[c.species]?.base?.spd ?? 1) * 0.03 * (STAGE_SPEED[st.id] || 1) * (weak ? 0.4 : 1);
@@ -237,7 +252,7 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
       if (ok(col, row + drow)) row += drow; else { drow = -drow; if (cs === "wander") wanderTimer = 0; }
       col = Math.max(0.5, Math.min(COLS - 0.5, col)); row = Math.max(0.5, Math.min(ROWS - 0.5, row));
     }
-    let out = { ...c, col, row, dcol, drow, path, stall, lastCol, lastRow, age, fullness, hp, habitat, wanderTimer, state: cs, targetId, biteTimer, stageId, spot, spotPath, spotStall, flyA };
+    let out = { ...c, col, row, dcol, drow, path, stall, lastCol, lastRow, age, fullness, hp, habitat, wanderTimer, state: cs, targetId, biteTimer, stageId, spot, spotPath, spotStall, flyA, ...birdSet };
     if (pupa) out.pupaCell = pupaCell; else if (c.pupaCell) delete out.pupaCell;
     // A Shoalclaw moulting into its next size: soft and pale for a few hours, and a lost claw grows back
     if (SPECIES[c.species]?.moults) {

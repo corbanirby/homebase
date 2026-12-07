@@ -255,7 +255,9 @@ export function drawWorld(ctx, W, H, state, map, ground, tick, overlay = null, l
   }
   for (const rm of state.remains || []) items.push({ y: rm.row - 0.3, draw: () => drawRemains(ctx, rm, cam, state.clock || 0) });
   for (const cr of state.surfaced || []) items.push({ y: cr.row - 0.2, draw: () => drawCritter(ctx, cr, tick, cam, state.clock || 0) });
-  for (const cr of state.creatures) items.push({ y: cr.row, draw: () => drawCreature(ctx, cr, tick, cam, cr.id === focusId) });
+  curMap = map;
+  // (a perched bird draws just after its tree; one in the air over everything on the ground)
+  for (const cr of state.creatures) items.push({ y: cr.perch ? cr.perch.r + 0.96 : cr.air ? 1e6 : cr.row, draw: () => drawCreature(ctx, cr, tick, cam, cr.id === focusId) });
   items.push({ y: state.player.row, draw: () => drawPlayer(ctx, state.player, cam) });
   items.sort((a, b) => a.y - b.y);
   for (const it of items) it.draw();
@@ -464,6 +466,51 @@ function drawTreeArt(ctx, kind, c, r, cam, player) {
   const shape = "grown" + (1 + Math.floor(tileHash(c, r, 1) * 3)), flip = tileHash(c, r, 2) < 0.5;
   return drawTreeAt(ctx, kind, shape, flip, c * TS + TS / 2 - cam.x, r * TS + TS - 2 - cam.y, player, cam, Math.floor(tileHash(c, r, 3) * TINTS), 1 - TREE_VARY + 2 * TREE_VARY * tileHash(c, r, 4));
 }
+// ─── Birds in trees (Dec 6) ───────────────────────────────────────────────────
+// Where a tree tile's drawing sits, in world pixels (as drawTreeArt draws it)
+function treeBox(map, c, r) {
+  const t = map[r]?.[c], kind = t === "pine" ? "pine" : t === "tree" ? "oak" : null; if (!kind) return null;
+  const shape = "grown" + (1 + Math.floor(tileHash(c, r, 1) * 3)), flip = tileHash(c, r, 2) < 0.5;
+  const img = treeImage(kind, shape, flip, Math.floor(tileHash(c, r, 3) * TINTS)); if (!img) return null;
+  const size = 1 - TREE_VARY + 2 * TREE_VARY * tileHash(c, r, 4), w = Math.round(img.width * size), h = Math.round(img.height * size);
+  const x = c * TS + TS / 2, y = r * TS + TS - 2;
+  return { img, w, h, left: Math.round(x - w / 2), top: Math.round(y - h + 2), baseY: y };
+}
+// The outline of a tree drawing: for each column, its topmost leafy pixel (cached per drawing)
+const treeTops = new WeakMap();
+function topsOf(img) {
+  let t = treeTops.get(img); if (t) return t;
+  const g = img.getContext("2d"), d = g.getImageData(0, 0, img.width, img.height).data, W = img.width, H = img.height;
+  const top = new Array(W).fill(-1), solid = y => { const out = []; for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] > 200) out.push(x); return out; };
+  for (let x = 0; x < W; x++) for (let y = 0; y < H; y++) if (d[(y * W + x) * 4 + 3] > 200) { top[x] = y; break; }
+  t = { top, solid, W, H }; treeTops.set(img, t); return t;
+}
+// Where a perched bird's feet go, in world pixels: out on top of the canopy ("top"), or
+// tucked into the leaves about two fifths of the way down ("roost")
+function perchPoint(map, p) {
+  const b = treeBox(map, p.c, p.r); if (!b) return null;
+  const T = topsOf(b.img), k = b.w / T.W;
+  if (p.kind === "top") {
+    // a column near the middle whose top is among the highest
+    const xs = []; for (let x = Math.floor(T.W * 0.25); x < T.W * 0.75; x++) if (T.top[x] >= 0) xs.push(x);
+    if (!xs.length) return null;
+    const hi = Math.min(...xs.map(x => T.top[x])), good = xs.filter(x => T.top[x] <= hi + T.H * 0.06);
+    const x = good[Math.floor(p.s * good.length)];
+    return { x: b.left + x * k, y: b.top + (T.top[x] + 3) * k, box: b, kind: "top" };
+  }
+  const y = Math.round(T.H * 0.42), row = T.solid(y); if (!row.length) return null;
+  const a = row[0], z = row[row.length - 1], x = Math.round(a + (z - a) * (0.25 + 0.5 * p.s));
+  return { x: b.left + x * k, y: b.top + y * k, box: b, kind: "roost" };
+}
+// How high above the ground a bird is: perched, or along its flight (rising from or
+// dropping to a perch, or in a low arc between two spots on the ground)
+function birdLift(map, c, h) {
+  const at = p => { if (!p) return 0; const q = perchPoint(map, p); return q ? Math.max(0, (p.r + 0.95) * TS + 6 - q.y - h * 0.1) : 0; };
+  if (c.perch) return at(c.perch);
+  const a = c.air; if (!a) return 0;
+  const t = a.t, ease = t * t * (3 - 2 * t), d = Math.hypot(a.tc - a.fc, a.tr - a.fr);
+  return at(a.fp) * (1 - ease) + at(a.tp) * ease + Math.sin(Math.PI * t) * Math.min(26, 8 + d * 2);
+}
 function drawTree(ctx, c, r, cam) {
   const x = c * TS - cam.x, y = r * TS - cam.y;
   ctx.globalAlpha = 0.25; ctx.fillStyle = "#000"; ctx.beginPath(); ctx.ellipse(x + TS / 2, y + TS - 3, 12, 4, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
@@ -634,8 +681,43 @@ function drawEgg(ctx, c, tick, cam, focused) {
   ctx.restore();
   if (focused) { ctx.strokeStyle = "#fde68a"; ctx.lineWidth = 1.5; ctx.globalAlpha = 0.6 + Math.sin(tick * 0.15) * 0.2; ctx.beginPath(); ctx.ellipse(x, y + 1, 8, 3, 0, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1; }
 }
+let curMap = null;
+// A bird up a tree or in the air (birds.js): perched it stands on its branch (tucked into the
+// leaves to roost, the leaves in front of its lower half); flying it flaps (its two flight
+// drawings in turn) above its shadow on the ground
+function drawBird(ctx, c, tick, cam, focused) {
+  const st = lifeStage(c), sp = speciesOf(c), h = 50 * c.dna.size * st.scale * (sp.sizeMul || 1);
+  const dir = facingOf(c);
+  let x, footY, lift = 0, pp = null;
+  if (c.perch) { pp = perchPoint(curMap, c.perch); if (!pp) return false; x = pp.x - cam.x; footY = pp.y - cam.y + h * 0.1; }
+  else { x = c.col * TS - cam.x; footY = c.row * TS - cam.y + 6; lift = birdLift(curMap, c, h); }
+  const img = c.air ? creatureSprite(c, st.id, dir + "-fly" + (Math.floor(tick / 4) % 2 ? 2 : 1)) || creatureSprite(c, st.id, dir) : creatureSprite(c, st.id, dir);
+  if (!img) return false;
+  if (c.air) { // its shadow on the ground, fainter the higher it is
+    const sh = groundShadow(img, false), k = h / 96;
+    if (sh) { ctx.save(); ctx.imageSmoothingEnabled = false; ctx.globalAlpha = Math.max(0.15, 0.6 - lift / 120);
+      ctx.drawImage(sh.cv, Math.round(x - h / 2 + sh.dx * k), Math.round(footY - h + (sh.dy + 10) * k), Math.round(sh.cv.width * k), Math.max(1, Math.round(sh.cv.height * k))); ctx.restore(); }
+  }
+  const top = footY - h - lift, left = Math.round(x - h / 2);
+  drawnAt.set(c.id, { x, top, h, left, frame: frameNo });
+  if (focused) { ctx.globalAlpha = 0.55 + Math.sin(tick * 0.15) * 0.2; ctx.strokeStyle = "#fde68a"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(x, footY - lift - 1, h * 0.4, h * 0.15, 0, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1; }
+  ctx.drawImage(img, left, Math.round(top), Math.round(h), Math.round(h));
+  if (pp && pp.kind === "roost") { // the leaves in front of it
+    const b = pp.box, cut = Math.round(top + h * 0.62);
+    ctx.save(); ctx.beginPath(); ctx.rect(left, cut, Math.round(h), Math.round(h)); ctx.clip();
+    ctx.drawImage(b.img, b.left - cam.x, b.top - cam.y, b.w, b.h); ctx.restore();
+  }
+  if (!c.wild || c.released) {
+    const label = (c.name || "") + (c.sex === "F" ? " ♀" : c.sex === "M" ? " ♂" : "");
+    ctx.font = "bold 9px Georgia"; ctx.textAlign = "center";
+    ctx.fillStyle = "rgba(0,0,0,0.55)"; ctx.fillText(label, x + 1, footY - lift + 11);
+    ctx.fillStyle = focused ? "#fde68a" : "#f1f5e8"; ctx.fillText(label, x, footY - lift + 10); ctx.textAlign = "left";
+  }
+  return true;
+}
 function drawCreature(ctx, c, tick, cam, focused) {
   if (c.isEgg) return drawEgg(ctx, c, tick, cam, focused);
+  if ((c.perch || c.air) && curMap && drawBird(ctx, c, tick, cam, focused)) return;
   const x0 = c.col * TS - cam.x, footY = c.row * TS - cam.y + 6;
   const st = lifeStage(c), sp = speciesOf(c);
   // A buried pupa shows only as a faint glow through the soil (yours too, like a wild one)

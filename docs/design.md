@@ -816,3 +816,21 @@ Three layers of food: **plants → critters → creatures** (plus remains and eg
 ## Mother plant light (Dec 6)
 
 - At night the mother plant's light is gentler in the middle (about 55% of what it was right at the plant) and reaches further out at more strength, with the same total light as before. Its green tint follows the same flatter fade.
+
+## Scuffinch flying and perching (decided and built Dec 6)
+
+Real brown thrashers live mostly on or near the ground (foraging in leaf litter, slipping into thickets, flying low and short); males sing from the top of a tall tree in spring; they rest low in dense cover. The Scuffinch follows that, with treetop perching all year so you see it. Code: `src/sim/birds.js`.
+
+- **Who flies:** adolescent, adult and elder Scuffinch, all the same. Babies stay on the ground. Flying uses the 2-frame flight drawings; perched, the standing ones.
+- **By day:** it lives on the ground around its favourite spot as before. Every 20–60 minutes (first time 2–20 minutes in), if not hungry, it flies to the top of a tree within 8 tiles and perches out on the canopy for 3–10 minutes, then flies back down.
+- **Long walks fly:** heading back to its spot or to food more than 6 tiles away, it flies there low and short instead of walking.
+- **Hungry by day:** it comes straight down from a perch to eat.
+- **Night:** at dusk it flies to the nearest tree within 12 tiles and roosts tucked into the leaves (the leaves drawn over its lower half) until morning. No tree near: it stays on the ground.
+- **At home:** walking up does nothing. Act on a perched bird ("Call … down") brings it down beside you; it stays down a couple of minutes before going about its day.
+- **In the wild,** when you come within 4 tiles of one on the ground it decides once, by temper:
+  - Timid (aggression under 0.35): flies to a tree 3–10 tiles away, away from you, and perches.
+  - Middling: half hide in cover (a rustle), half fly to a tree.
+  - Aggressive (over 0.7): flies up into a tree within 5 tiles, then 1.5 seconds later dives at you; the dive starts the battle ("dives at you from the tree!"), with no extra advantage.
+  - A perched or roosting wild bird flies on to another tree when you come within 3 tiles. It's out of reach up there (no Battle on Act); Scuffinch are caught on the ground or after a dive.
+  - No tree around: it falls back on running, hiding or charging on foot, like other creatures.
+- Only trees that are drawn (standing out within the tree gap) count as perches.
