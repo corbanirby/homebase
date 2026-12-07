@@ -126,7 +126,7 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
         let out = { ...c, col, row, age, fullness, hp, habitat, stageId, state: cs, targetId, lastCol: col, lastRow: row, ...b.out };
         if (c.statuses?.length) out = tickStatuses(out, dtMs, 2, { home: true });
         if ((c.stamina ?? 1) < 1 || c.fatigued) out = restoreStamina(out, dtMs, 2);
-        out.asleep = !!(out.perch && out.perch.kind === "roost"); // (roosting in a tree for the night)
+        out.asleep = !!(out.perch && (out.perch.kind === "roost" || !awakeTime(out, homeDay))); // (roosting in a tree for the night)
         return out;
       }
       if (b) birdSet = b.out;

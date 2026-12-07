@@ -871,3 +871,14 @@ When its rest time comes, a creature goes to a shelter that suits its real anima
 - Cover hides a sleeper's lower half as usual. In a burrow only the mound and hole show, with z's.
 - At home petting still wakes it, and it comes out.
 - **In the wild** sleeping creatures you meet in the open are found in their shelter near there. One in a burrow doesn't hear you and can't be battled: Act shows "A burrow" ("Something's asleep down there. A creature that knows Dig could reach it."). With a creature on your vine that knows **Dig** (as a field move), Act says "Dig it out (name)": your digger leads the battle and the wild one starts drowsy ("You dig a sleeping wild … out of its burrow. It wakes up drowsy!"). At its active time it comes out by itself.
+
+## Thrummet in the trees (Behavior part 4, decided and built Dec 7)
+
+Grown Thrummet (adult and elder; a dog-day cicada) live up in the trees, the other way round from the Scuffinch (same code: `FLIERS` in `src/sim/birds.js`).
+- By day it clings to a standing tree's trunk, below the leaves, for 10–30 minutes, then flies on to another tree within 10 tiles.
+- It only comes down to eat (hungry by day), and flies back up 1–3 minutes after landing.
+- Perched by day it drones now and then: sound waves pulse out from it.
+- At dusk it flies to a tree within 12 tiles and sleeps on the trunk until morning (no tree: its shelter from part 3).
+- Walks over 6 tiles become flights; at home Act calls one down, like the Scuffinch.
+- In the wild it reacts to you like the Scuffinch (timid ones fly to another tree, middling ones hide or fly, aggressive ones fly up and dive at you), landing on trunks.
+- **Flight drawings (Dec 7):** a real 2-frame flap from Corban's slow-motion cicada video: wings raised high in a V / wings swept down and spread, body tilted head-up, legs hanging, wing membranes see-through (veins solid). The frames flip every step (fast buzz) instead of every 4 like the Scuffinch. Moving about on the ground (hovering), it flaps too.

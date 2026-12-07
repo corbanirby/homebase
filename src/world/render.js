@@ -2,6 +2,7 @@ import { TS } from "../config.js";
 import { PLANT_SPECIES } from "../plants/plants.js";
 import { TILES, treeStands } from "./tiles.js";
 import { lifeStage, speciesOf, creatureSprite, facingOf, glowLevel, drawGlowing, drawHalo, lanternOf, groundShadow, liesFlat, flies } from "../creatures/species.jsx";
+import { FLIERS } from "../sim/birds.js";
 import { hiddenPupa } from "../sim/pupa.js";
 import { dnaColor } from "../creatures/dna.js";
 
@@ -512,6 +513,9 @@ function perchPoint(map, p) {
     const x = good[Math.floor(p.s * good.length)];
     return { x: b.left + x * k, y: b.top + (T.top[x] + 3) * k, box: b, kind: "top" };
   }
+  if (p.kind === "trunk") { // clinging to the trunk, below the leaves (a Thrummet)
+    return { x: b.left + b.w * (0.47 + 0.06 * p.s), y: b.baseY - b.h * (0.16 + 0.1 * p.s), box: b, kind: "trunk" };
+  }
   const y = Math.round(T.H * 0.42), row = T.solid(y); if (!row.length) return null;
   const a = row[0], z = row[row.length - 1], x = Math.round(a + (z - a) * (0.25 + 0.5 * p.s));
   return { x: b.left + x * k, y: b.top + y * k, box: b, kind: "roost" };
@@ -696,6 +700,16 @@ function drawEgg(ctx, c, tick, cam, focused) {
   if (focused) { ctx.strokeStyle = "#fde68a"; ctx.lineWidth = 1.5; ctx.globalAlpha = 0.6 + Math.sin(tick * 0.15) * 0.2; ctx.beginPath(); ctx.ellipse(x, y + 1, 8, 3, 0, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1; }
 }
 let curMap = null;
+// A Thrummet droning up in its tree (now and then, by day): sound waves pulsing out both sides
+function drawDrone(ctx, x, y, h, tick) {
+  ctx.save(); ctx.strokeStyle = "#fef3c7"; ctx.lineWidth = 1.2;
+  for (let i = 0; i < 3; i++) {
+    const p = ((tick / 18) + i / 3) % 1, r = h * (0.28 + p * 0.35);
+    ctx.globalAlpha = (1 - p) * 0.8;
+    for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(x, y, r, s < 0 ? Math.PI * 0.8 : -Math.PI * 0.2, s < 0 ? Math.PI * 1.2 : Math.PI * 0.2); ctx.stroke(); }
+  }
+  ctx.restore();
+}
 // Asleep in a burrow (shelter.js): only the mound of dug earth and the dark hole show, with z's
 function drawBurrow(ctx, c, tick, cam, focused) {
   const x = c.col * TS - cam.x, y = c.row * TS - cam.y + 4;
@@ -729,7 +743,8 @@ function drawBird(ctx, c, tick, cam, focused) {
   let x, footY, lift = 0, pp = null;
   if (c.perch) { pp = perchPoint(curMap, c.perch); if (!pp) return false; x = pp.x - cam.x; footY = pp.y - cam.y + h * 0.1; }
   else { x = c.col * TS - cam.x; footY = c.row * TS - cam.y + 6; lift = birdLift(curMap, c, h); }
-  const img = c.air ? creatureSprite(c, st.id, dir + "-fly" + (Math.floor(tick / 4) % 2 ? 2 : 1)) || creatureSprite(c, st.id, dir) : creatureSprite(c, st.id, dir);
+  const flap = FLIERS[c.species]?.flap || 4; // (ticks per wing position: a Thrummet buzzes, a Scuffinch flaps)
+  const img = c.air ? creatureSprite(c, st.id, dir + "-fly" + (Math.floor(tick / flap) % 2 ? 2 : 1)) || creatureSprite(c, st.id, dir) : creatureSprite(c, st.id, dir);
   if (!img) return false;
   if (c.air) { // its shadow on the ground, fainter the higher it is
     const sh = groundShadow(img, false), k = h / 96;
@@ -741,6 +756,7 @@ function drawBird(ctx, c, tick, cam, focused) {
   if (focused) { ctx.globalAlpha = 0.55 + Math.sin(tick * 0.15) * 0.2; ctx.strokeStyle = "#fde68a"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(x, footY - lift - 1, h * 0.4, h * 0.15, 0, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1; }
   ctx.drawImage(img, left, Math.round(top), Math.round(h), Math.round(h));
   if (c.asleep) drawZzz(ctx, x + h * 0.22, top + h * 0.3, tick, c.id);
+  else if (pp && c.species === "thrummet" && ((tick + (Number(c.id) || 0) * 53) % 900) < 360) drawDrone(ctx, x, top + h * 0.45, h, tick);
   if (pp && pp.kind === "roost") { // the leaves in front of it
     const b = pp.box, cut = Math.round(top + h * 0.62);
     ctx.save(); ctx.beginPath(); ctx.rect(left, cut, Math.round(h), Math.round(h)); ctx.clip();
@@ -763,7 +779,8 @@ function drawCreature(ctx, c, tick, cam, focused) {
   const st = lifeStage(c), sp = speciesOf(c);
   // A buried pupa shows only as a faint glow through the soil (yours too, like a wild one)
   if (hiddenPupa(c)) { drawHalo(ctx, x0, footY - 2, 9, Math.min(1, glowLevel(c, st.id) * 3)); return; }
-  const img = creatureSprite(c, st.id, facingOf(c));
+  const movingNow = Math.hypot(c.dcol, c.drow) > 0.004, fl = FLIERS[c.species];
+  const img = (flies(c) && movingNow && fl && creatureSprite(c, st.id, facingOf(c) + "-fly" + (Math.floor(tick / fl.flap) % 2 ? 2 : 1))) || creatureSprite(c, st.id, facingOf(c));
   const h = 50 * c.dna.size * st.scale * (sp.sizeMul || 1), r = h * 0.3;
   if (focused) { // the creature the Act button would reach
     ctx.globalAlpha = 0.55 + Math.sin(tick * 0.15) * 0.2; ctx.strokeStyle = "#fde68a"; ctx.lineWidth = 1.5;

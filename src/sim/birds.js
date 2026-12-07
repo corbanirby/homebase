@@ -14,14 +14,25 @@ import { HUNGRY_AT } from "../creatures/resident.js";
 // - At home, Act on a perched bird calls it down beside you (it stays down a couple of minutes).
 // Adolescents, adults and elders all fly the same; babies stay on the ground.
 // While flying it uses its flight drawings (wings up / wings down); perched, its standing ones.
-export const PERCH_STAGES = { scuffinch: ["adolescent", "adult", "elder"] };
-export const perchBird = c => !c.isEgg && !!PERCH_STAGES[c.species]?.includes(lifeStage(c).id);
-
+//
+// ─── Thrummet in the trees (Behavior part 4, decided Dec 7) ──────────────────
+// Grown Thrummet (a dog-day cicada) live up in the trees, the other way round from the
+// Scuffinch: it clings to a tree's trunk for 10–30 minutes, then flies to another tree near
+// it; it only comes down to eat (and goes back up 1–3 minutes later), and spends the night
+// asleep on its trunk. Perched by day it drones now and then (drawn as little sound waves).
+// Flying it flaps its two flight drawings fast (every step, not every 4).
 const MIN = 60000;
+export const FLIERS = {
+  scuffinch: { stages: ["adolescent", "adult", "elder"], up: "top", night: "roost", every: [20 * MIN, 60 * MIN], stay: [3 * MIN, 10 * MIN], range: 8, hop: false, flap: 4 },
+  thrummet: { stages: ["adult", "elder"], up: "trunk", night: "trunk", every: [1 * MIN, 3 * MIN], stay: [10 * MIN, 30 * MIN], range: 10, hop: true, flap: 1 },
+};
+export const PERCH_STAGES = Object.fromEntries(Object.entries(FLIERS).map(([k, v]) => [k, v.stages]));
+export const perchBird = c => !c.isEgg && !!PERCH_STAGES[c.species]?.includes(lifeStage(c).id);
+const cfgOf = c => FLIERS[c.species] || FLIERS.scuffinch;
+
 const FLY_SPEED = 0.16;           // tiles a tick in the air (about 3 tiles a second)
 const LONG_WALK = 6;              // further than this on foot, it flies
-const PERCH_RANGE = 8, ROOST_RANGE = 12;
-const PERCH_EVERY = [20 * MIN, 60 * MIN], PERCH_STAY = [3 * MIN, 10 * MIN];
+const ROOST_RANGE = 12;
 const isTree = t => t === "tree" || t === "pine";
 const rnd = ([a, b]) => a + Math.random() * (b - a);
 
@@ -61,37 +72,44 @@ export function birdStep(c, e) {
     const a = c.air, t = Math.min(1, a.t + 1 / a.dur);
     const dcol = (a.tc - a.fc) / a.dur, drow = (a.tr - a.fr) / a.dur;
     if (t >= 1) {
-      if (a.tp) return { handled: true, out: { col: a.tc, row: a.tr, air: null, perch: { ...a.tp, at: e.clock, until: a.tp.kind === "top" ? e.clock + rnd(PERCH_STAY) : null }, dcol: dcol * 0.01, drow: drow * 0.01 } };
+      if (a.tp) return { handled: true, out: { col: a.tc, row: a.tr, air: null, perch: { ...a.tp, at: e.clock, until: a.tp.kind === "roost" ? null : e.clock + rnd(cfgOf(c).stay) }, dcol: dcol * 0.01, drow: drow * 0.01 } };
       return { handled: true, out: { col: a.tc, row: a.tr, air: null, perch: null, dcol: 0, drow: 0, wanderTimer: 30, path: null } };
     }
     return { handled: true, out: { col: a.fc + (a.tc - a.fc) * t, row: a.fr + (a.tr - a.fr) * t, dcol, drow, air: { ...a, t } } };
   }
   const night = e.day < 0.6;
   // Perched: stay until it's time to come down
+  const cfg = cfgOf(c);
   if (c.perch) {
     const p = c.perch, stands = isTree(e.map[p.r]?.[p.c]) && treeStands(e.map, p.c, p.r);
     const hungry = !night && c.fullness < HUNGRY_AT;
-    const leave = !stands || c.callDown || hungry || (p.kind === "roost" ? !night : e.clock >= (p.until ?? 0));
+    // (a Thrummet stays on its trunk all night; a Scuffinch tucked in to roost stays till morning)
+    const leave = !stands || c.callDown || hungry || (p.kind === "roost" || (night && cfg.night === p.kind) ? !night : e.clock >= (p.until ?? 0));
     if (!leave) return { handled: true, out: { dcol: 0, drow: 0 } };
+    // A tree-dweller moves on to another tree rather than coming down (unless it's hungry or called)
+    if (cfg.hop && stands && !hungry && !c.callDown && !night) {
+      const ts = treesNear(e.map, c.col, c.row, cfg.range).filter(t => t.c !== p.c || t.r !== p.r);
+      if (ts.length) { const t = ts[Math.floor(Math.random() * Math.min(4, ts.length))]; return { handled: true, out: { air: flight(c, { col: t.c + 0.5, row: t.r + 0.95 }, perchOn(t, cfg.up)), perch: null } }; }
+    }
     const toward = c.callDown && e.player ? e.player : e.goal || { col: p.c + 0.5, row: p.r + 2 };
     let land = c.callDown && e.player ? nearPlayer(e.map, e.player) : null;
     land = land || groundBy(e.map, p.c, p.r, toward) || { col: p.c + 0.5, row: p.r + 1.5 };
-    return { handled: true, out: { air: flight(c, land), perch: null, callDown: false, nextPerch: e.clock + rnd(PERCH_EVERY), ...(c.callDown ? { stayUntil: e.clock + 2 * MIN } : {}) } };
+    return { handled: true, out: { air: flight(c, land), perch: null, callDown: false, nextPerch: e.clock + rnd(cfg.every), ...(c.callDown ? { stayUntil: e.clock + 2 * MIN } : {}) } };
   }
   // On the ground. Dusk: off to roost in a tree near it (looked for now and then, not every step)
   if (night && (e.tick + (Number(c.id) || 0)) % 40 === 0) {
     const t = treesNear(e.map, c.col, c.row, ROOST_RANGE)[0];
-    if (t) return { handled: true, out: { air: flight(c, { col: t.c + 0.5, row: t.r + 0.95 }, perchOn(t, "roost")), path: null } };
+    if (t) return { handled: true, out: { air: flight(c, { col: t.c + 0.5, row: t.r + 0.95 }, perchOn(t, cfg.night)), path: null } };
   }
   if (night) return null;
   // (called down to you: it stays on the ground with you a couple of minutes)
   if ((c.stayUntil ?? 0) > e.clock) return null;
   // By day, now and then: up to the top of a tree near it for a few minutes
-  if (c.nextPerch == null) return { handled: false, out: { nextPerch: e.clock + rnd([2 * MIN, 20 * MIN]) } };
+  if (c.nextPerch == null) return { handled: false, out: { nextPerch: e.clock + (cfg.hop ? rnd(cfg.every) : rnd([2 * MIN, 20 * MIN])) } };
   if (e.clock >= c.nextPerch && c.fullness >= HUNGRY_AT) {
-    const ts = treesNear(e.map, c.col, c.row, PERCH_RANGE);
-    if (ts.length) { const t = ts[Math.floor(Math.random() * Math.min(4, ts.length))]; return { handled: true, out: { air: flight(c, { col: t.c + 0.5, row: t.r + 0.95 }, perchOn(t, "top")), nextPerch: e.clock + rnd(PERCH_EVERY), path: null } }; }
-    return { handled: false, out: { nextPerch: e.clock + rnd(PERCH_EVERY) } };
+    const ts = treesNear(e.map, c.col, c.row, cfg.range);
+    if (ts.length) { const t = ts[Math.floor(Math.random() * Math.min(4, ts.length))]; return { handled: true, out: { air: flight(c, { col: t.c + 0.5, row: t.r + 0.95 }, perchOn(t, cfg.up)), nextPerch: e.clock + rnd(cfg.every), path: null } }; }
+    return { handled: false, out: { nextPerch: e.clock + rnd(cfg.every) } };
   }
   // A long way to walk: fly it instead, low and short
   if (e.goal && Math.hypot(e.goal.col - c.col, e.goal.row - c.row) > LONG_WALK) {
@@ -116,7 +134,7 @@ function nearPlayer(map, pl) {
 export const airT = c => c.air ? c.air.t : null;
 
 // ─── Wild birds and you (decided Dec 6) ──────────────────────────────────────
-// When you come within 4 tiles of a wild Scuffinch on the ground, it decides once, by its temper:
+// When you come within 4 tiles of a wild Scuffinch (or grown Thrummet, the same way, Dec 7) on the ground, it decides once, by its temper:
 // - Timid: flies off to a tree 3–10 tiles away (away from you) and perches.
 // - Middling: half the time hides in cover (a rustle, as other creatures do), otherwise flies to a tree.
 // - Aggressive: flies up into a tree near you, then a moment later dives at you from there;
@@ -147,7 +165,7 @@ export function wildBirdStep(c, e) {
     }
     if (d < 3) {
       const t = treeAway(e.map, c, pl, 3, 10);
-      if (t) return { handled: true, out: { air: flight(c, { col: t.c + 0.5, row: t.r + 0.95 }, perchOn(t, "top")), perch: null } };
+      if (t) return { handled: true, out: { air: flight(c, { col: t.c + 0.5, row: t.r + 0.95 }, perchOn(t, cfgOf(c).up)), perch: null } };
     }
     return birdStep(c, e);
   }
@@ -157,7 +175,7 @@ export function wildBirdStep(c, e) {
     if (mood === "hide") return { handled: false, out: { mood }, float: "…" };
     const t = mood === "dive" ? treesNear(e.map, c.col, c.row, 5)[0] : treeAway(e.map, c, pl, 3, 10);
     if (!t) return { handled: false, out: { mood: mood === "dive" ? "charge" : "flee" }, float: mood === "dive" ? "!" : "?!" };
-    return { handled: true, out: { air: flight(c, { col: t.c + 0.5, row: t.r + 0.95 }, perchOn(t, "top")), mood: mood === "dive" ? "dive" : "wary" }, float: mood === "dive" ? "!" : "?!" };
+    return { handled: true, out: { air: flight(c, { col: t.c + 0.5, row: t.r + 0.95 }, perchOn(t, cfgOf(c).up)), mood: mood === "dive" ? "dive" : "wary" }, float: mood === "dive" ? "!" : "?!" };
   }
   if (c.mood && c.mood !== "wary") return null;
   return birdStep(c, e);
