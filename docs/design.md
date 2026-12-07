@@ -899,3 +899,14 @@ A wild creature that notices you (within 4 tiles) reacts the way its real animal
 | Others | By temper (charge, run, hide); a calm one (aggression under 0.5) is sometimes curious first and steps toward you for up to 3 s. |
 
 Caught creatures don't keep these map-only marks (a dropped tail, Stalk ready).
+
+## Signature habits at home (Behavior part 7, decided and built Dec 7)
+
+Every 3–10 minutes, a creature that's awake, fed and idle at home does what its real animal is known for. They're for looks only: none changes stats or the land. Code: `src/sim/habits.js`.
+- **Clattershell** roots in the ground for grubs (earth flying); it leaves a patch of dug earth for 30 minutes.
+- **Shoalclaw**, next to water, builds a mud chimney over 15 seconds; the chimney stands 3 days, one per Shoalclaw.
+- **Flintback** bobs push-ups now and then, and when another creature comes within 2.5 tiles (at most once a minute).
+- **Scuffinch** sings (♪ ♪ floating up); perched on a treetop it sings now and then too.
+- **Duskhowl** yip-howls once each evening at dusk ("Yip-yip… ow-oooo!").
+- **Thrummet** drones up in its tree (part 4).
+Dug earth and chimneys are saved with the homebase (`props`).

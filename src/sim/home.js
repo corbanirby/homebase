@@ -17,6 +17,7 @@ import { likeAt, findSpot, spotContext, pathToSpot } from "./likes.js";
 import { sky } from "../world/sky.js";
 import { perchBird, birdStep } from "./birds.js";
 import { shelterOf, findShelter, shelterPos } from "./shelter.js";
+import { habitStep } from "./habits.js";
 import { tickStatuses, restoreStamina, canHeal } from "../battle/statuses.js";
 
 const STAGE_SPEED = { baby: 0.6, adolescent: 0.85, adult: 1, elder: 0.7 };
@@ -83,6 +84,8 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
   // Dusk and night at home (for night flyers)
   const homeDay = sky("home").day, dusk = homeDay < 0.6;
   const surfacedEaten = new Set();
+  // Things creatures leave about (part 7: dug earth, mud chimneys), each for a while
+  const props = (state.props || []).filter(p => p.until > clock);
   // (shelters already taken, so two creatures don't sleep in the same one)
   const shelterKeys = creatures.filter(o => o.shelter).map(o => [o.id, o.shelter.col + "," + o.shelter.row]);
   const moved = creatures.map(c => {
@@ -158,6 +161,22 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
       if (c.statuses?.length) out = tickStatuses(out, dtMs, 2, { home: true });
       if ((c.stamina ?? 1) < 1 || c.fatigued) out = restoreStamina(out, dtMs, 2);
       return out;
+    }
+    // Its signature habit now and then (part 7: habits.js), when it's awake, fed and idle
+    let habitSet = null;
+    if (!pupa && cs === "wander" && !c.air && !c.perch && fullness >= HUNGRY_AT) {
+      const hb = habitStep({ ...c, col, row, age }, { map, clock, tick, day: homeDay, props, others: creatures, idle: Math.hypot(c.dcol || 0, c.drow || 0) < 0.002 });
+      if (hb) {
+        if (hb.prop) props.push(hb.prop);
+        if (hb.float) newFloats.push({ id: newId(), col, row: row - 0.3, text: hb.float, color: "#fde68a", tick });
+        habitSet = { habit: hb.habit !== undefined ? hb.habit : c.habit ?? null, nextHabit: hb.nextHabit ?? c.nextHabit, howledAt: hb.howledAt ?? c.howledAt, rivalAt: hb.rivalAt ?? c.rivalAt };
+        if (hb.busy) {
+          let out = { ...c, col, row, dcol: 0, drow: 0, age, fullness, hp, habitat, stageId, state: cs, lastCol: col, lastRow: row, spot, ...birdSet, ...habitSet, asleep: false };
+          if (c.statuses?.length) out = tickStatuses(out, dtMs, 2, { home: true });
+          if ((c.stamina ?? 1) < 1 || c.fatigued) out = restoreStamina(out, dtMs, 2);
+          return out;
+        }
+      }
     }
 
     const weak = fullness < WEAK_AT;
@@ -284,7 +303,7 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
       if (ok(col, row + drow)) row += drow; else { drow = -drow; if (cs === "wander") wanderTimer = 0; }
       col = Math.max(0.5, Math.min(COLS - 0.5, col)); row = Math.max(0.5, Math.min(ROWS - 0.5, row));
     }
-    let out = { ...c, col, row, dcol, drow, path, stall, lastCol, lastRow, age, fullness, hp, habitat, wanderTimer, state: cs, targetId, biteTimer, stageId, spot, spotPath, spotStall, flyA, ...birdSet, asleep: false, shelter: null, shelterPath: null, noShelter: false, burrowed: false };
+    let out = { ...c, col, row, dcol, drow, path, stall, lastCol, lastRow, age, fullness, hp, habitat, wanderTimer, state: cs, targetId, biteTimer, stageId, spot, spotPath, spotStall, flyA, ...birdSet, ...habitSet, asleep: false, shelter: null, shelterPath: null, noShelter: false, burrowed: false };
     if (pupa) out.pupaCell = pupaCell; else if (c.pupaCell) delete out.pupaCell;
     // A Shoalclaw moulting into its next size: soft and pale for a few hours, and a lost claw grows back
     if (SPECIES[c.species]?.moults) {
@@ -332,7 +351,7 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
     ...state, clock, player,
     plants: plants.filter(p => !p._remains && !p._critter), critters, surfaced, jar,
     remains: (state.remains || []).map(r => { const f = plants.find(p => p._remains && p.id === r.id); return f ? { ...r, energy: f.energy < r.energy ? 0 : r.energy } : r; }), // one meal: eaten from once, they're gone
-    creatures: softCollide(fought, player, map),
+    creatures: softCollide(fought, player, map), props,
     floats: newFloats, events: [...events.slice(-30), ...newEvents], tick,
   };
 }

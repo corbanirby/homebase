@@ -257,6 +257,8 @@ export function drawWorld(ctx, W, H, state, map, ground, tick, overlay = null, l
   for (const rm of state.remains || []) items.push({ y: rm.row - 0.3, draw: () => drawRemains(ctx, rm, cam, state.clock || 0) });
   for (const cr of state.surfaced || []) items.push({ y: cr.row - 0.2, draw: () => drawCritter(ctx, cr, tick, cam, state.clock || 0) });
   curMap = map;
+  // Things creatures leave about (part 7): a patch of dug earth, a Shoalclaw's mud chimney
+  for (const pr of state.props || []) items.push({ y: pr.type === "dug" ? pr.row - 0.6 : pr.row, draw: () => drawProp(ctx, pr, cam) });
   // (a perched bird draws just after its tree; one in the air over everything on the ground)
   for (const cr of state.creatures) items.push({ y: cr.perch ? cr.perch.r + 0.96 : cr.air ? 1e6 : cr.row, draw: () => drawCreature(ctx, cr, tick, cam, cr.id === focusId) });
   items.push({ y: state.player.row, draw: () => drawPlayer(ctx, state.player, cam) });
@@ -700,6 +702,35 @@ function drawEgg(ctx, c, tick, cam, focused) {
   if (focused) { ctx.strokeStyle = "#fde68a"; ctx.lineWidth = 1.5; ctx.globalAlpha = 0.6 + Math.sin(tick * 0.15) * 0.2; ctx.beginPath(); ctx.ellipse(x, y + 1, 8, 3, 0, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1; }
 }
 let curMap = null;
+function drawProp(ctx, p, cam) {
+  const x = p.col * TS - cam.x, y = p.row * TS - cam.y;
+  if (p.type === "dug") { // rooted-up earth with a few crumbs
+    ctx.fillStyle = "rgba(74,52,32,0.85)"; ctx.beginPath(); ctx.ellipse(x, y + 4, 10, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#8a6440"; for (const [dx, dy] of [[-9, 1], [8, 3], [-4, -1], [11, 6], [3, 8]]) ctx.fillRect(Math.round(x + dx), Math.round(y + dy), 2, 2);
+  } else if (p.type === "chimney") drawChimney(ctx, x, y, 1);
+}
+// A crayfish mud chimney: a little tower of mud pellets with a hole in the top (k: how built, 0–1)
+function drawChimney(ctx, x, y, k) {
+  const rows = Math.max(1, Math.round(5 * k));
+  for (let i = 0; i < rows; i++) {
+    const w = 9 - i * 0.9, yy = y + 4 - i * 3.2;
+    ctx.fillStyle = i % 2 ? "#7a5a3a" : "#6a4c30"; ctx.beginPath(); ctx.ellipse(x, yy, w, 3, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#8f6d48"; ctx.fillRect(Math.round(x - w + 2), Math.round(yy - 2), 2, 1); ctx.fillRect(Math.round(x + w - 4), Math.round(yy - 1), 2, 1);
+  }
+  if (k >= 1) { ctx.fillStyle = "#2a1c12"; ctx.beginPath(); ctx.ellipse(x, y + 4 - (rows - 1) * 3.2 - 0.5, 3, 1.4, 0, 0, Math.PI * 2); ctx.fill(); }
+}
+// Earth or mud flying from a creature at work (digging, building)
+function drawFlecks(ctx, x, y, tick, col) {
+  ctx.fillStyle = col;
+  for (let i = 0; i < 9; i++) { const p = ((tick * 0.07) + i / 9) % 1, a = i * 1.3; ctx.globalAlpha = 1 - p * 0.8; ctx.fillRect(Math.round(x + Math.cos(a) * 16 * p), Math.round(y - Math.sin(p * Math.PI) * 14 - 2), 3, 3); }
+  ctx.globalAlpha = 1;
+}
+// A Scuffinch's song: notes drifting up
+function drawNotes(ctx, x, y, tick) {
+  ctx.save(); ctx.textAlign = "center";
+  for (let i = 0; i < 2; i++) { const p = ((tick / 40) + i / 2) % 1; ctx.globalAlpha = Math.sin(p * Math.PI); ctx.font = `bold ${9 + i * 2}px serif`; ctx.fillStyle = "#fef3c7"; ctx.fillText("♪", x + 6 + p * 10 + i * 4, y - p * 14); }
+  ctx.restore();
+}
 // A Thrummet droning up in its tree (now and then, by day): sound waves pulsing out both sides
 function drawDrone(ctx, x, y, h, tick) {
   ctx.save(); ctx.strokeStyle = "#fef3c7"; ctx.lineWidth = 1.2;
@@ -757,6 +788,7 @@ function drawBird(ctx, c, tick, cam, focused) {
   ctx.drawImage(img, left, Math.round(top), Math.round(h), Math.round(h));
   if (c.asleep) drawZzz(ctx, x + h * 0.22, top + h * 0.3, tick, c.id);
   else if (pp && c.species === "thrummet" && ((tick + (Number(c.id) || 0) * 53) % 900) < 360) drawDrone(ctx, x, top + h * 0.45, h, tick);
+  else if (pp && pp.kind === "top" && c.species === "scuffinch" && ((tick + (Number(c.id) || 0) * 41) % 700) < 200) drawNotes(ctx, x, top + h * 0.3, tick); // (singing up on its treetop)
   if (pp && pp.kind === "roost") { // the leaves in front of it
     const b = pp.box, cut = Math.round(top + h * 0.62);
     ctx.save(); ctx.beginPath(); ctx.rect(left, cut, Math.round(h), Math.round(h)); ctx.clip();
@@ -796,7 +828,7 @@ function drawCreature(ctx, c, tick, cam, focused) {
   // (a flyer on the wing bobs gently up and down above its shadow)
   const hover = fly && moving ? 3 + Math.sin(tick * 0.09 + c.id) * 2.5 : 0;
   // Reacting to you (part 6): push-ups bounce it, a startle leap throws it straight up
-  const react = c.mood === "pushups" ? Math.round(Math.abs(Math.sin(tick * 0.5)) * 5) : c.mood === "leap" ? Math.round(Math.sin(Math.PI * Math.max(0, Math.min(1, 1 - ((c.reactUntil ?? tick) - tick) / 16))) * 26) : 0;
+  const react = c.mood === "pushups" || c.habit?.kind === "pushups" ? Math.round(Math.abs(Math.sin(tick * 0.5)) * 5) : c.mood === "leap" ? Math.round(Math.sin(Math.PI * Math.max(0, Math.min(1, 1 - ((c.reactUntil ?? tick) - tick) / 16))) * 26) : 0;
   const top = footY - h + (fly ? 0 : bob * (c.state === "eat" ? 1 : -1)) - hover - react, x = x0;
   // Its own silhouette as its shadow, on the ground under it (flying ones: further down, fainter)
   if (sh) { const k = h / 96, gTop = footY - h; ctx.save(); ctx.imageSmoothingEnabled = false; if (fly) ctx.globalAlpha = 0.6;
@@ -812,6 +844,10 @@ function drawCreature(ctx, c, tick, cam, focused) {
     ctx.globalAlpha = 1;
   } else { ctx.fillStyle = dnaColor(c.dna, 55); ctx.beginPath(); ctx.arc(x, footY - r, r, 0, Math.PI * 2); ctx.fill(); }
   if (c.asleep) drawZzz(ctx, x + h * 0.22, top + h * 0.3, tick, c.id);
+  // Its habit at work (part 7)
+  if (c.habit?.kind === "dig") drawFlecks(ctx, x + h * 0.25, footY - 2, tick, "#7a5636");
+  else if (c.habit?.kind === "chimney") { drawChimney(ctx, x + 0.35 * TS, footY - 6 + 0.05 * TS, Math.max(0.2, 1 - (c.habit.until - tick) / 300)); drawFlecks(ctx, x + 0.3 * TS, footY - 4, tick, "#6a4c30"); }
+  else if (c.habit?.kind === "song") drawNotes(ctx, x, top + h * 0.3, tick);
   // Name under its feet, and a bubble when it's hungry or weak
   ctx.font = "bold 9px Georgia"; ctx.textAlign = "center";
   // Roaming wild creatures carry no label, for surprise; you see level and sex in the battle
