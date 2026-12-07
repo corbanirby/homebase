@@ -10,7 +10,7 @@ import { deriveMoves } from "../battle/moves.js";
 // ─── World simulation ─────────────────────────────────────────────────────────
 export function simulate(state, tick, inputRef, map) {
   let {creatures,plants,player,inventory,events,floats} = state;
-  const newEvents=[]; let newFloats=floats.filter(f=>tick-f.tick<45);
+  const newEvents=[]; let newFloats=floats.filter(f=>tick-f.tick<(f.kind==="tail"?100:45));
 
   // Player movement (each axis separately, so you slide along water and trees)
   let {col:pc,row:pr,facing,moveAnim}=player;

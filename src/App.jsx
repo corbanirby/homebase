@@ -500,6 +500,9 @@ export default function Homebase(){
   // ── Battles out in the shared world
   const startBattle=(wild,how,leadId=null)=>{
     const s=stateRef.current; if(!s||battleRef.current) return;
+    // Playing dead on the map (a Possumbra): its first turn is a free Play Dead (Dec 7)
+    if(wild?.mood==="dead"){ wild={...wild,startFx:[...(wild.startFx||[]),{id:"playdead",turns:2}]}; how="dead"; }
+    if(wild){ const {reactUntil,target,fastUntil,...rest}=wild; wild={...rest,mood:null}; }
     // Caught asleep (its rest time): it starts the battle drowsy (Dec 6)
     if(wild?.asleep){ wild={...wild,asleep:false,burrowed:false,shelter:null,statuses:[...(wild.statuses||[]).filter(x=>x.id!=="drowsy"),{id:"drowsy",ms:3*TURN_MS}]}; how=how==="dug"?"dug":"asleep"; }
     // A creature out foraging isn't with you (unless you've come to help it)
@@ -613,7 +616,7 @@ export default function Homebase(){
     // One you released before comes back as itself
     const back=!!caught.released;
     const name=back?caught.name:pickName(s.creatures.map(c=>c.name),[],caught.dna);
-    const pet={...caught,wild:false,released:undefined,homeCol:undefined,homeRow:undefined,releasedAt:undefined,greeted:undefined,name,mood:null,state:"wander",targetId:null,path:null,dcol:0,drow:0,battleHp:null,maxHp:undefined,
+    const pet={...caught,wild:false,released:undefined,tailDropped:undefined,startFx:undefined,stalked:undefined,air:null,perch:null,asleep:false,burrowed:false,shelter:null,homeCol:undefined,homeRow:undefined,releasedAt:undefined,greeted:undefined,name,mood:null,state:"wander",targetId:null,path:null,dcol:0,drow:0,battleHp:null,maxHp:undefined,
       moves:caught.moves||deriveMoves(caught.dna,speciesOf(caught).types),habitat:1,petAt:0};
     if(hasLearnset(pet)) Object.assign(pet,initLearnset(pet));
     const toVine=(s.vine||[]).length<6;
@@ -1649,7 +1652,7 @@ export default function Homebase(){
         <BattleScreen key={battle.key}
           playerCreature={party[0]}
           wildCreature={battle.wild}
-          intro={battle.how==="help"?`You jump in to help ${party[0]?.name}!`:battle.how==="charge"?`A wild ${speciesOf(battle.wild).name} charges at you!`:battle.how==="dive"?`A wild ${speciesOf(battle.wild).name} dives at you from the tree!`:battle.how==="asleep"?`You sneak up on a sleeping wild ${speciesOf(battle.wild).name}. It wakes up drowsy!`:battle.how==="dug"?`You dig a sleeping wild ${speciesOf(battle.wild).name} out of its burrow. It wakes up drowsy!`:battle.how==="rustle"?`A wild ${speciesOf(battle.wild).name} jumps out of the cover!`:battle.how==="found"?`You uncover a wild ${speciesOf(battle.wild).name} pupa!`:null}
+          intro={battle.how==="help"?`You jump in to help ${party[0]?.name}!`:battle.how==="charge"?`A wild ${speciesOf(battle.wild).name} charges at you!`:battle.how==="dive"?`A wild ${speciesOf(battle.wild).name} dives at you from the tree!`:battle.how==="asleep"?`You sneak up on a sleeping wild ${speciesOf(battle.wild).name}. It wakes up drowsy!`:battle.how==="dead"?`The wild ${speciesOf(battle.wild).name} is playing dead… your first attack will miss it.`:battle.how==="stalk"?`A wild ${speciesOf(battle.wild).name} has been stalking you! It lunges out of the dark.`:battle.how==="dug"?`You dig a sleeping wild ${speciesOf(battle.wild).name} out of its burrow. It wakes up drowsy!`:battle.how==="rustle"?`A wild ${speciesOf(battle.wild).name} jumps out of the cover!`:battle.how==="found"?`You uncover a wild ${speciesOf(battle.wild).name} pupa!`:null}
           canCatch={vine.length<VINE_MAX||(uiState.bag||[]).length<BAG_MAX}
           pods={(()=>{ const empty=(uiState.pods||[]).filter(p=>p.creatureId==null); return empty.length?[{id:empty[0].id,label:"Pod",count:empty.length,fit:1,fitWord:""}]:[]; })()}
           onPodBroken={breakPod}

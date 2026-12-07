@@ -882,3 +882,20 @@ Grown Thrummet (adult and elder; a dog-day cicada) live up in the trees, the oth
 - Walks over 6 tiles become flights; at home Act calls one down, like the Scuffinch.
 - In the wild it reacts to you like the Scuffinch (timid ones fly to another tree, middling ones hide or fly, aggressive ones fly up and dive at you), landing on trunks.
 - **Flight drawings (Dec 7):** a real 2-frame flap from Corban's slow-motion cicada video: wings raised high in a V / wings swept down and spread, body tilted head-up, legs hanging, wing membranes see-through (veins solid). The frames flip every step (fast buzz) instead of every 4 like the Scuffinch. Moving about on the ground (hovering), it flaps too.
+
+## Reacting to you (Behavior part 6, decided and built Dec 7)
+
+A wild creature that notices you (within 4 tiles) reacts the way its real animal would, on the map, before any battle. Code: `src/sim/reactions.js` and the wild loop in `outside.js`.
+
+| Species | Reaction |
+|---|---|
+| Possumbra | Timid and middling: falls over and plays dead (drawn on its side) for 20–40 s, then gets up and wanders off. Act on it then and the battle starts with it playing dead: its first turn is a free Play Dead (your first attack misses). Aggressive: hisses ("Hss!") and charges. |
+| Flintback | Stops and bobs push-ups for 3 s ("!"); if you're still within 4 tiles, bold ones charge and the rest run. Nearly caught while running (you within 1.5 tiles), it drops its tail (left wriggling on the ground, "tail drop!") and dashes off at double speed; in a battle after that it has no tail to drop. |
+| Shoalclaw | Flips backward fast to the nearest water within 8 tiles, still facing you, and is gone ("splash"). No water: runs. |
+| Clattershell | Surprised within 2 tiles (or woken that close): leaps straight up, then runs. Otherwise by temper. |
+| Duskhowl | Aggressive, at night: notices you from 10 tiles and stalks you, 6–8 tiles behind, quiet, for up to a minute, then charges ("!"): the battle starts with its Stalk ready (first hit a sure critical): "A wild Duskhowl has been stalking you!" Otherwise it slips away. |
+| Kudzoon, Glimmerwick, Ramtarug | Freeze (a Glimmerwick's glow goes out); within 2 tiles they hide, run or charge by temper. |
+| Scuffinch, Thrummet | Fly off or dive (part 4/5). |
+| Others | By temper (charge, run, hide); a calm one (aggression under 0.5) is sometimes curious first and steps toward you for up to 3 s. |
+
+Caught creatures don't keep these map-only marks (a dropped tail, Stalk ready).

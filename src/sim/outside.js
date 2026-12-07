@@ -15,6 +15,7 @@ import { HELP_DIST, foragersOf } from "./forage.js";
 import { vineSunGain } from "./home.js";
 import { perchBird, wildBirdStep } from "./birds.js";
 import { findShelter, shelterPos } from "./shelter.js";
+import { firstReaction, noticeRange, byTemper, temperFloat } from "./reactions.js";
 import { dietOf } from "../creatures/diet.js";
 import { sky, skyAt } from "../world/sky.js";
 
@@ -276,7 +277,7 @@ function nearestCover(map, col, row, rad = 6) {
 export function simulateOutside(state, tick, input, dtMs) {
   const w = atlanta(), map = w.tiles;
   let trip = state.trip, world = state.world;
-  let floats = (state.floats || []).filter(f => tick - f.tick < 45);
+  let floats = (state.floats || []).filter(f => tick - f.tick < (f.kind === "tail" ? 100 : 45)); // (a dropped tail wriggles a bit longer)
   const events = [];
   const carried = new Set([...(state.vine || []), ...(trip.bag || [])]);
   const player = movePlayer(trip.player, input, trip.wilds, map);
@@ -347,20 +348,39 @@ export function simulateOutside(state, tick, input, dtMs) {
       if (b?.handled) { const o = { ...c, ...b.out }; return Math.hypot(pc - o.col, pr - o.row) > 18 && !o.air ? (c.released && leftBehind.push({ id: c.id, col: o.col, row: o.row }), null) : o; }
       if (b) ({ mood = mood } = b.out);
     }
-    // Close enough to notice you: each decides once, by its temper
-    if (!mood && d < 4) {
-      const ag = c.dna.aggression;
-      mood = ag > 0.7 ? "charge" : ag < 0.35 ? "flee" : "hide";
-      floats.push({ id: newId(), col, row: row - 0.2, text: mood === "charge" ? "!" : mood === "flee" ? "?!" : "…", color: mood === "charge" ? "#f87171" : "#e2e8f0", tick });
+    // Close enough to notice you: each decides once, by its kind and temper (part 6, Dec 7: reactions.js)
+    const night = sky("out").day < 0.5, ag = c.dna.aggression, x = {};
+    const say = f => f && floats.push({ id: newId(), col, row: row - 0.2, text: f[0], color: f[1], tick });
+    if (!mood && d < noticeRange(c, night)) { const r = firstReaction(c, d, tick, night, map); mood = r.mood; Object.assign(x, r.set || {}); say(r.float); }
+    const until = x.reactUntil ?? c.reactUntil ?? 0, away = (k = 1) => { dcol = -dx / (d || 1) * spd * k; drow = -dy / (d || 1) * spd * k; };
+    if (mood === "dead") { dcol = 0; drow = 0; if (tick > until) mood = "leave"; } // playing dead, then off it goes
+    else if (mood === "pushups") { dcol = 0; drow = 0; if (tick > until) { mood = d < 4 ? (ag > 0.7 ? "charge" : "flee") : "wary"; say(mood === "charge" ? temperFloat("charge") : null); } }
+    else if (mood === "leap") { dcol = 0; drow = 0; if (tick > until) mood = "flee"; } // straight up, then it runs
+    else if (mood === "freeze") { dcol = 0; drow = 0; if (d < 2) { mood = byTemper(ag); say(temperFloat(mood)); } }
+    else if (mood === "curious") { if (d < 2.5 || tick > until) { mood = byTemper(ag); say(temperFloat(mood)); dcol = 0; drow = 0; } else { dcol = dx / d * spd * 0.6; drow = dy / d * spd * 0.6; } }
+    else if (mood === "leave") away(1);
+    else if (mood === "backflip") { // backward to the water, fast, then gone
+      const t = x.target || c.target, td = t ? Math.hypot(t.col - col, t.row - row) : 0;
+      if (!t) mood = "flee";
+      else if (td < 0.9) { floats.push({ id: newId(), col: t.col, row: t.row - 0.2, text: "splash", color: "#7dd3fc", tick }); return null; }
+      else { dcol = (t.col - col) / td * spd * 2.2; drow = (t.row - row) / td * spd * 2.2; }
     }
-    if (mood === "charge") { dcol = dx / d * spd * 1.4; drow = dy / d * spd * 1.4; if (d < 0.65) events.push({ type: "encounter", wild: c, how: "charge" }); }
-    else if (mood === "flee") { dcol = -dx / (d || 1) * spd * 1.5; drow = -dy / (d || 1) * spd * 1.5; }
+    else if (mood === "prowl") { // stalking you at night: 6–8 tiles behind, then the charge
+      if (tick > until || !night) { if (night) { mood = "charge"; x.startFx = [{ id: "stalk", turns: 5 }]; x.stalked = true; say(["!", "#f87171"]); } else mood = "flee"; }
+      else if (d > 8) { dcol = dx / d * spd; drow = dy / d * spd; } else if (d < 6) away(0.8); else { dcol = dx / d * 0.0001; drow = dy / d * 0.0001; }
+    }
+    if (mood === "charge") { dcol = dx / d * spd * 1.4; drow = dy / d * spd * 1.4; if (d < 0.65) events.push({ type: "encounter", wild: { ...c, ...x, startFx: x.startFx || c.startFx }, how: (x.stalked || c.stalked) ? "stalk" : "charge" }); }
+    else if (mood === "flee") {
+      // A Flintback nearly caught drops its tail (left wriggling) and dashes off at double speed
+      if (c.species === "flintback" && !c.tailDropped && d < 1.5) { x.tailDropped = true; x.fastUntil = tick + 80; floats.push({ id: newId(), kind: "tail", col, row, text: "", color: "#000", tick }); say(["tail drop!", "#fde68a"]); }
+      away((x.fastUntil ?? c.fastUntil ?? 0) > tick ? 3 : 1.5);
+    }
     else if (mood === "hide") {
       const cv = nearestCover(map, col, row);
       if (!cv) mood = "flee";
       else {
         const tx = cv.c + 0.5, ty = cv.r + 0.5, td = Math.hypot(tx - col, ty - row);
-        if (td < 0.3) { rustles = [...rustles.filter(x => !(x.c === cv.c && x.r === cv.r)), { c: cv.c, r: cv.r, species: c.species, wild: c, until: tick + 400 }]; return null; }
+        if (td < 0.3) { rustles = [...rustles.filter(x => !(x.c === cv.c && x.r === cv.r)), { c: cv.c, r: cv.r, species: c.species, wild: { ...c, ...x }, until: tick + 400 }]; return null; }
         dcol = (tx - col) / td * spd * 1.3; drow = (ty - row) / td * spd * 1.3;
       }
     } else if (--wanderTimer <= 0) {
@@ -374,7 +394,7 @@ export function simulateOutside(state, tick, input, dtMs) {
     if (isPassable(map, col + dcol, row)) col += dcol; else { dcol = -dcol; wanderTimer = 0; }
     if (isPassable(map, col, row + drow)) row += drow; else { drow = -drow; wanderTimer = 0; }
     if (Math.hypot(pc - col, pr - row) > 18) { if (c.released) leftBehind.push({ id: c.id, col, row }); return null; } // wandered off (one you released stays out there)
-    return { ...c, col, row, dcol, drow, wanderTimer, mood };
+    return { ...c, ...x, col, row, dcol, drow, wanderTimer, mood };
   }).filter(Boolean);
   // (a released creature you walked away from stays where it was)
   if (leftBehind.length) world = { ...world, released: (world.released || []).map(r => { const lb = leftBehind.find(x => x.id === r.id); return lb ? { ...r, col: lb.col, row: lb.row } : r; }) };

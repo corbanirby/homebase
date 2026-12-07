@@ -92,7 +92,7 @@ export function makeBattler(c, biome = null, carry = null) {
     ...s, battleHp, habitatBonus: habitatAdvantage(c, biome) > 1,
     status: carry?.status ?? null,
     statMods: carry?.statMods ? { ...carry.statMods } : { atk:0, def:0, spd:0, ele:0, res:0 },
-    fx: carry?.fx ? [...carry.fx] : toBattle(c.statuses),
+    fx: carry?.fx ? [...carry.fx] : [...toBattle(c.statuses), ...(c.startFx || [])], // (startFx: a wild one's head start from the map, e.g. playing dead, Stalk ready)
     maxSta, stamina: carry?.stamina ?? Math.round((c.stamina ?? 1) * maxSta), fatigued: carry?.fatigued ?? !!c.fatigued,
     kdGuard: carry?.kdGuard ?? 0, attacked: false };
 }

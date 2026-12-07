@@ -780,7 +780,9 @@ function drawCreature(ctx, c, tick, cam, focused) {
   // A buried pupa shows only as a faint glow through the soil (yours too, like a wild one)
   if (hiddenPupa(c)) { drawHalo(ctx, x0, footY - 2, 9, Math.min(1, glowLevel(c, st.id) * 3)); return; }
   const movingNow = Math.hypot(c.dcol, c.drow) > 0.004, fl = FLIERS[c.species];
-  const img = (flies(c) && movingNow && fl && creatureSprite(c, st.id, facingOf(c) + "-fly" + (Math.floor(tick / fl.flap) % 2 ? 2 : 1))) || creatureSprite(c, st.id, facingOf(c));
+  // (flipping backward to the water, a Shoalclaw keeps facing you)
+  const faceDir = c.mood === "backflip" ? facingOf({ ...c, dcol: -c.dcol, drow: -c.drow }) : facingOf(c);
+  const img = (flies(c) && movingNow && fl && creatureSprite(c, st.id, faceDir + "-fly" + (Math.floor(tick / fl.flap) % 2 ? 2 : 1))) || creatureSprite(c, st.id, faceDir);
   const h = 50 * c.dna.size * st.scale * (sp.sizeMul || 1), r = h * 0.3;
   if (focused) { // the creature the Act button would reach
     ctx.globalAlpha = 0.55 + Math.sin(tick * 0.15) * 0.2; ctx.strokeStyle = "#fde68a"; ctx.lineWidth = 1.5;
@@ -793,14 +795,19 @@ function drawCreature(ctx, c, tick, cam, focused) {
   const bob = moving ? Math.round(Math.abs(Math.sin(tick * 0.25 + c.id)) * 1.5) : c.state === "eat" ? Math.round(Math.abs(Math.sin(tick * 0.12)) * 2) : 0;
   // (a flyer on the wing bobs gently up and down above its shadow)
   const hover = fly && moving ? 3 + Math.sin(tick * 0.09 + c.id) * 2.5 : 0;
-  const top = footY - h + (fly ? 0 : bob * (c.state === "eat" ? 1 : -1)) - hover, x = x0;
+  // Reacting to you (part 6): push-ups bounce it, a startle leap throws it straight up
+  const react = c.mood === "pushups" ? Math.round(Math.abs(Math.sin(tick * 0.5)) * 5) : c.mood === "leap" ? Math.round(Math.sin(Math.PI * Math.max(0, Math.min(1, 1 - ((c.reactUntil ?? tick) - tick) / 16))) * 26) : 0;
+  const top = footY - h + (fly ? 0 : bob * (c.state === "eat" ? 1 : -1)) - hover - react, x = x0;
   // Its own silhouette as its shadow, on the ground under it (flying ones: further down, fainter)
   if (sh) { const k = h / 96, gTop = footY - h; ctx.save(); ctx.imageSmoothingEnabled = false; if (fly) ctx.globalAlpha = 0.6;
     ctx.drawImage(sh.cv, Math.round(x - h / 2 + sh.dx * k), Math.round(gTop + (sh.dy + (fly ? 10 : 0)) * k), Math.round(sh.cv.width * k), Math.max(1, Math.round(sh.cv.height * k))); ctx.restore(); }
   drawnAt.set(c.id, { x, top, h, left: Math.round(x - h / 2), frame: frameNo });
   if (img) {
     if (weak) ctx.globalAlpha = 0.75;
-    if (sp.glow) drawGlowing(ctx, img, glowLevel(c, st.id), Math.round(x - h / 2), Math.round(top), Math.round(h), Math.round(h));
+    if (c.mood === "dead") { // playing dead: keeled over on its side
+      ctx.save(); ctx.translate(Math.round(x), Math.round(footY - h * 0.25)); ctx.rotate(Math.PI / 2); ctx.drawImage(img, -Math.round(h / 2), -Math.round(h / 2), Math.round(h), Math.round(h)); ctx.restore();
+    }
+    else if (sp.glow) drawGlowing(ctx, img, c.mood === "freeze" ? 0 : glowLevel(c, st.id), Math.round(x - h / 2), Math.round(top), Math.round(h), Math.round(h)); // (frozen, its glow goes out)
     else ctx.drawImage(img, Math.round(x - h / 2), Math.round(top), Math.round(h), Math.round(h));
     ctx.globalAlpha = 1;
   } else { ctx.fillStyle = dnaColor(c.dna, 55); ctx.beginPath(); ctx.arc(x, footY - r, r, 0, Math.PI * 2); ctx.fill(); }
@@ -828,6 +835,12 @@ function drawPlayer(ctx, p, cam) {
 }
 function drawFloats(ctx, floats, tick, cam) {
   for (const f of floats) {
+    if (f.kind === "tail") { // a dropped Flintback tail, wriggling on the ground for a few seconds
+      const age = tick - f.tick; if (age > 100) continue;
+      const x = f.col * TS - cam.x, y = f.row * TS - cam.y + 4, w = Math.sin(tick * 0.6) * 3 * (1 - age / 100);
+      ctx.save(); ctx.strokeStyle = "#6b5a3a"; ctx.lineWidth = 3; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(x - 9, y); ctx.quadraticCurveTo(x - 2, y + w, x + 4, y - w * 0.6); ctx.lineTo(x + 9, y + w * 0.4); ctx.stroke();
+      ctx.strokeStyle = "#a08a5a"; ctx.lineWidth = 1; ctx.stroke(); ctx.restore(); continue;
+    }
     const age = tick - f.tick, a = Math.max(0, 1 - age / 45);
     ctx.globalAlpha = a; ctx.fillStyle = f.color; ctx.font = "bold 12px Georgia"; ctx.textAlign = "center";
     ctx.fillText(f.text, f.col * TS - cam.x, f.row * TS - cam.y - 50 - age * 0.6);
