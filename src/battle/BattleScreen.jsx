@@ -2,7 +2,7 @@ import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { addXp, xpForWin, xpToNext, withBonus } from "../creatures/leveling.js";
 import { sky } from "../world/sky.js";
 import { BattleBackdrop } from "./backdrops.jsx";
-import { lifeStage, speciesOf, creatureSprite, useSpritesLoaded, CreatureIcon, glowLevel, drawGlowing, groundShadow, liesFlat, flies } from "../creatures/species.jsx";
+import { lifeStage, speciesOf, creatureSprite, useSpritesLoaded, CreatureIcon, glowLevel, drawGlowing, groundShadow, liesFlat, flies, spriteImage } from "../creatures/species.jsx";
 import { typeBg, typeEdge } from "../creatures/typeTint.js";
 import { levelUpMoves, TYPE_COLORS } from "./moves.js";
 import { moveEffectText, FIELDS } from "./movelist.js";
@@ -10,12 +10,26 @@ import { makeBattler, battleStats, executeBattleMove, endOfRound, aiPickMove, go
 import { STATUS, toWorld, toBattle } from "./statuses.js";
 
 // ─── Battle components ────────────────────────────────────────────────────────
+// How much of its frame a stage's drawing fills, top to bottom (0–1; null until loaded)
+const fillCache={};
+function artFill(sp,stage){
+  const key=sp.name+"/"+stage; if(fillCache[key]!=null) return fillCache[key];
+  const img=spriteImage(sp,stage,"south"), W=img?.naturalWidth||img?.width, H=img?.naturalHeight||img?.height; if(!img||img.complete===false||!W) return null;
+  const cv=document.createElement("canvas"); cv.width=W; cv.height=H; const g=cv.getContext("2d"); g.drawImage(img,0,0);
+  const d=g.getImageData(0,0,cv.width,cv.height).data; let top=-1,bot=-1;
+  for(let y=0;y<cv.height;y++){ let any=false; for(let x=0;x<cv.width;x++) if(d[(y*cv.width+x)*4+3]>20){any=true;break;} if(any){ if(top<0) top=y; bot=y; } }
+  return (fillCache[key]=top<0?null:(bot-top+1)/cv.height);
+}
 export function BattleSprite({creature,size=90,flipped=false,shake=false,burst=0}){
   useSpritesLoaded();
   // Wild foe faces the player (front three-quarter); yours is seen from behind
   const st=lifeStage(creature), sp=speciesOf(creature);
   const img=creatureSprite(creature,st.id,flipped?"south-west":"north-east");
-  const px=Math.round(size*Math.min(1.25,Math.max(0.75,creature.dna.size))*(0.55+0.45*st.scale));
+  // Young ones are drawn smaller (Dec 7): each stage's drawing fills its frame differently (a round
+  // baby Scuffinch nearly fills it), so the size goes by how tall the creature itself is drawn,
+  // and a baby stands about 60% as tall as its adult, an adolescent about 80% (as on the map)
+  const fill=artFill(sp,st.id), adultFill=artFill(sp,"adult"), stageK=fill&&adultFill?Math.min(1.15,st.scale*adultFill/fill):(0.55+0.45*st.scale);
+  const px=Math.round(size*Math.min(1.25,Math.max(0.75,creature.dna.size))*stageK);
   const style={imageRendering:"pixelated",position:"relative",filter:shake?"brightness(1.6) saturate(1.5)":"none",transition:"filter 0.08s"};
   // Its own silhouette as its shadow (flying ones: further down and fainter)
   const sh=img?groundShadow(img,liesFlat(creature)):null, k=px/96, fly=flies(creature);

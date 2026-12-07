@@ -910,3 +910,7 @@ Every 3–10 minutes, a creature that's awake, fed and idle at home does what it
 - **Duskhowl** yip-howls once each evening at dusk ("Yip-yip… ow-oooo!").
 - **Thrummet** drones up in its tree (part 4).
 Dug earth and chimneys are saved with the homebase (`props`).
+
+## Young ones smaller in battle (Dec 7)
+
+In battle a creature's size now goes by how tall its own drawing is, so a baby stands about 60% as tall as its adult and an adolescent about 80% (the same shares as on the map). Before, babies were drawn at about 82% of the frame size, and a round baby drawing (like the Scuffinch chick, which nearly fills its frame) looked almost as big as its adult.
