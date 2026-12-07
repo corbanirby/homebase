@@ -850,3 +850,24 @@ Each species has an active time, from its real animal (`active` in species.jsx, 
 - Moving within 4 tiles of a sleeping one may wake it (each step a chance, up to 6% right next to it, less further off; standing still makes no sound). Woken, it reacts to you by its temper (charge, run, hide, or for birds fly to a tree or dive).
 - Reach it while it's still asleep (Battle with Act, or step into its cover) and the battle starts with it **Drowsy** (3 turns): "You sneak up on a sleeping wild …. It wakes up drowsy!"
 - Creatures you released appear awake.
+
+## Resting and shelter (Behavior part 3, decided and built Dec 7)
+
+When its rest time comes, a creature goes to a shelter that suits its real animal, within 8 tiles (one near its favourite spot preferred; not one another creature has taken), and sleeps there. No shelter near: it sleeps where it is. Code: `src/sim/shelter.js`.
+
+| Species | Shelter |
+|---|---|
+| Kudzoon | none: sleeps where it is (rooted) |
+| Scuffinch | roosts in a tree (birds.js); no tree: reeds, tall grass or kudzu |
+| Flintback | stone or granite (tucked into a crack) |
+| Thrummet | baby and adolescent dig into the ground (burrow); grown ones cling to a tree trunk (drawn a little way up it), or cover with no tree |
+| Shoalclaw | marsh, reeds or sand next to water |
+| Glimmerwick | reeds or tall grass |
+| Possumbra | curled at the foot of a tree; no tree: cover |
+| Clattershell | digs a burrow (dirt, clay, grass, pine needles, sand) |
+| Duskhowl | tall grass, kudzu or reeds |
+| Ramtarug | reeds or marsh next to water |
+
+- Cover hides a sleeper's lower half as usual. In a burrow only the mound and hole show, with z's.
+- At home petting still wakes it, and it comes out.
+- **In the wild** sleeping creatures you meet in the open are found in their shelter near there. One in a burrow doesn't hear you and can't be battled: Act shows "A burrow" ("Something's asleep down there. A creature that knows Dig could reach it."). With a creature on your vine that knows **Dig** (as a field move), Act says "Dig it out (name)": your digger leads the battle and the wild one starts drowsy ("You dig a sleeping wild … out of its burrow. It wakes up drowsy!"). At its active time it comes out by itself.

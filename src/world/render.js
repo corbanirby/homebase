@@ -696,6 +696,19 @@ function drawEgg(ctx, c, tick, cam, focused) {
   if (focused) { ctx.strokeStyle = "#fde68a"; ctx.lineWidth = 1.5; ctx.globalAlpha = 0.6 + Math.sin(tick * 0.15) * 0.2; ctx.beginPath(); ctx.ellipse(x, y + 1, 8, 3, 0, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1; }
 }
 let curMap = null;
+// Asleep in a burrow (shelter.js): only the mound of dug earth and the dark hole show, with z's
+function drawBurrow(ctx, c, tick, cam, focused) {
+  const x = c.col * TS - cam.x, y = c.row * TS - cam.y + 4;
+  if (focused) { ctx.globalAlpha = 0.55 + Math.sin(tick * 0.15) * 0.2; ctx.strokeStyle = "#fde68a"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(x, y, 13, 5.5, 0, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1; }
+  ctx.fillStyle = "#5b3f28"; ctx.beginPath(); ctx.ellipse(x, y - 1, 11, 5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#7a5636"; ctx.beginPath(); ctx.ellipse(x - 2, y - 3, 8, 3.2, 0, Math.PI, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#1c120b"; ctx.beginPath(); ctx.ellipse(x + 3, y, 4.2, 2.6, 0, 0, Math.PI * 2); ctx.fill();
+  drawZzz(ctx, x + 4, y - 8, tick, c.id);
+  if (!c.wild || c.released) {
+    ctx.font = "bold 9px Georgia"; ctx.textAlign = "center"; ctx.fillStyle = "rgba(0,0,0,0.55)"; ctx.fillText(c.name || "", x + 1, y + 13);
+    ctx.fillStyle = focused ? "#fde68a" : "#f1f5e8"; ctx.fillText(c.name || "", x, y + 12); ctx.textAlign = "left";
+  }
+}
 // Asleep (its rest time): little z's drifting up from it
 function drawZzz(ctx, x, y, tick, id) {
   ctx.save(); ctx.font = "bold 9px Georgia"; ctx.textAlign = "center";
@@ -744,7 +757,9 @@ function drawBird(ctx, c, tick, cam, focused) {
 function drawCreature(ctx, c, tick, cam, focused) {
   if (c.isEgg) return drawEgg(ctx, c, tick, cam, focused);
   if ((c.perch || c.air) && curMap && drawBird(ctx, c, tick, cam, focused)) return;
-  const x0 = c.col * TS - cam.x, footY = c.row * TS - cam.y + 6;
+  if (c.asleep && c.burrowed) return drawBurrow(ctx, c, tick, cam, focused);
+  // (asleep clinging to a tree trunk, a grown Thrummet sits a little way up it)
+  const x0 = c.col * TS - cam.x, footY = c.row * TS - cam.y + 6 - (c.asleep && c.shelter?.kind === "trunk" ? 24 : 0);
   const st = lifeStage(c), sp = speciesOf(c);
   // A buried pupa shows only as a faint glow through the soil (yours too, like a wild one)
   if (hiddenPupa(c)) { drawHalo(ctx, x0, footY - 2, 9, Math.min(1, glowLevel(c, st.id) * 3)); return; }

@@ -16,6 +16,7 @@ import { movePlayer, softCollide } from "./movement.js";
 import { likeAt, findSpot, spotContext, pathToSpot } from "./likes.js";
 import { sky } from "../world/sky.js";
 import { perchBird, birdStep } from "./birds.js";
+import { shelterOf, findShelter, shelterPos } from "./shelter.js";
 import { tickStatuses, restoreStamina, canHeal } from "../battle/statuses.js";
 
 const STAGE_SPEED = { baby: 0.6, adolescent: 0.85, adult: 1, elder: 0.7 };
@@ -82,6 +83,8 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
   // Dusk and night at home (for night flyers)
   const homeDay = sky("home").day, dusk = homeDay < 0.6;
   const surfacedEaten = new Set();
+  // (shelters already taken, so two creatures don't sleep in the same one)
+  const shelterKeys = creatures.filter(o => o.shelter).map(o => [o.id, o.shelter.col + "," + o.shelter.row]);
   const moved = creatures.map(c => {
     if (c.isEgg) return c; // eggs sit where they were laid
     let { col, row, dcol, drow, age, fullness, hp, habitat, wanderTimer, state: cs, targetId, biteTimer, stageId, path, stall = 0 } = c;
@@ -131,8 +134,27 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
     // Asleep in its rest time, by its kind's daily rhythm (decided Dec 6): it settles where it is,
     // stays still, and is half as hungry. It wakes when its time comes round, when it gets
     // hungry, or for a while after you pet it.
+    // First it goes to its shelter (part 3, Dec 7: shelter.js), if there's one within 8 tiles.
     if (!pupa && cs === "wander" && fullness >= HUNGRY_AT && !awakeTime(c, homeDay) && (c.wakeUntil ?? 0) <= clock && !c.air && !c.perch) {
-      let out = { ...c, col, row, dcol: 0, drow: 0, age, fullness, hp, habitat, stageId, state: cs, lastCol: col, lastRow: row, spot, ...birdSet, asleep: true };
+      let sh = c.shelter || null, shPath = c.shelterPath || null, noSh = !!c.noShelter;
+      if (sh && !shelterOf({ ...c, age })) sh = null;
+      if (!sh && !noSh) { shPath = null; const taken = new Set(); for (const [id, k] of shelterKeys) if (id !== c.id) taken.add(k); sh = findShelter({ ...c, col, row, age }, map, spot, taken); if (!sh) noSh = true; }
+      if (sh) {
+        const p = shelterPos(sh), d = Math.hypot(p.col - col, p.row - row);
+        if (d > 0.12) { // on its way there
+          if (!shPath || (!shPath.length && d > 1.2)) shPath = pathToSpot({ col, row }, sh, map) || null;
+          if (!shPath && d > 1.2) { sh = null; noSh = true; }
+          else {
+            shPath = shPath || [];
+            while (shPath.length && Math.hypot(shPath[0][0] + 0.5 - col, shPath[0][1] + 0.5 - row) < 0.25) shPath = shPath.slice(1);
+            const [gx, gy] = shPath.length ? [shPath[0][0] + 0.5, shPath[0][1] + 0.5] : [p.col, p.row], dg = Math.hypot(gx - col, gy - row) || 1;
+            const step = Math.min(dg, c.dna.speed * (SPECIES[c.species]?.base?.spd ?? 1) * 0.03 * (STAGE_SPEED[st.id] || 1));
+            const mc = (gx - col) / dg * step, mr = (gy - row) / dg * step;
+            return { ...c, col: col + mc, row: row + mr, dcol: mc, drow: mr, lastCol: col, lastRow: row, age, fullness, hp, habitat, stageId, state: cs, spot, ...birdSet, asleep: false, shelter: sh, shelterPath: shPath, noShelter: false, burrowed: false };
+          }
+        }
+      }
+      let out = { ...c, col, row, dcol: 0, drow: 0, age, fullness, hp, habitat, stageId, state: cs, lastCol: col, lastRow: row, spot, ...birdSet, asleep: true, shelter: sh, shelterPath: null, noShelter: noSh, burrowed: sh?.kind === "burrow" };
       if (c.statuses?.length) out = tickStatuses(out, dtMs, 2, { home: true });
       if ((c.stamina ?? 1) < 1 || c.fatigued) out = restoreStamina(out, dtMs, 2);
       return out;
@@ -262,7 +284,7 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
       if (ok(col, row + drow)) row += drow; else { drow = -drow; if (cs === "wander") wanderTimer = 0; }
       col = Math.max(0.5, Math.min(COLS - 0.5, col)); row = Math.max(0.5, Math.min(ROWS - 0.5, row));
     }
-    let out = { ...c, col, row, dcol, drow, path, stall, lastCol, lastRow, age, fullness, hp, habitat, wanderTimer, state: cs, targetId, biteTimer, stageId, spot, spotPath, spotStall, flyA, ...birdSet, asleep: false };
+    let out = { ...c, col, row, dcol, drow, path, stall, lastCol, lastRow, age, fullness, hp, habitat, wanderTimer, state: cs, targetId, biteTimer, stageId, spot, spotPath, spotStall, flyA, ...birdSet, asleep: false, shelter: null, shelterPath: null, noShelter: false, burrowed: false };
     if (pupa) out.pupaCell = pupaCell; else if (c.pupaCell) delete out.pupaCell;
     // A Shoalclaw moulting into its next size: soft and pale for a few hours, and a lost claw grows back
     if (SPECIES[c.species]?.moults) {

@@ -377,6 +377,9 @@ export default function Homebase(){
     if(s0.where==="out"){
       if(!hint){ addFloat("Nothing to do here","#94a3b8",s0.trip.player); return; }
       if(hint.kind==="battle"){ startBattle(hint.wild,"approach"); return; }
+      // A creature asleep in its burrow: one of yours that knows Dig digs it out (and leads the battle)
+      if(hint.kind==="dig"){ startBattle(hint.wild,"dug",hint.digger); return; }
+      if(hint.kind==="burrow"){ addFloat("Something's asleep down there. A creature that knows Dig could reach it.","#e2e8f0",s0.trip.player); return; }
       if(hint.kind==="home"){ const fgt=foragersOf(s0).find(f=>f.fight); if(fgt){ addFloat(`${s0.creatures.find(c=>c.id===fgt.id)?.name} is in a fight! Help it first`,"#f87171",s0.trip.player); return; } goHome(); return; }
       if(hint.kind==="help"){ helpFight(hint.id); return; }
       if(hint.kind==="forage"){
@@ -498,7 +501,7 @@ export default function Homebase(){
   const startBattle=(wild,how,leadId=null)=>{
     const s=stateRef.current; if(!s||battleRef.current) return;
     // Caught asleep (its rest time): it starts the battle drowsy (Dec 6)
-    if(wild?.asleep){ wild={...wild,asleep:false,statuses:[...(wild.statuses||[]).filter(x=>x.id!=="drowsy"),{id:"drowsy",ms:3*TURN_MS}]}; how="asleep"; }
+    if(wild?.asleep){ wild={...wild,asleep:false,burrowed:false,shelter:null,statuses:[...(wild.statuses||[]).filter(x=>x.id!=="drowsy"),{id:"drowsy",ms:3*TURN_MS}]}; how=how==="dug"?"dug":"asleep"; }
     // A creature out foraging isn't with you (unless you've come to help it)
     const outIds=new Set(foragersOf(s).map(f=>f.id).filter(id=>id!==leadId));
     const vineC=(s.vine||[]).filter(id=>!outIds.has(id)).map(id=>s.creatures.find(c=>c.id===id)).filter(Boolean);
@@ -855,7 +858,7 @@ export default function Homebase(){
             if(tickRef.current%100===0) saveNow();
             if(tickRef.current%6===0){
               const sN=stateRef.current, act=outsideAct(sN), tp=sN.trip.player, w=atlanta();
-              focusRef.current=act?.kind==="battle"?act.wild.id:null;
+              focusRef.current=["battle","dig","burrow"].includes(act?.kind)?act.wild.id:null;
               const forages=foragersOf(sN).map(fo=>{ const foC=sN.creatures.find(c=>c.id===fo.id); return foC?{id:fo.id,name:foC.name,phase:fo.phase,dist:Math.hypot(fo.col-tp.col,fo.row-tp.row),ang:Math.atan2(fo.row-tp.row,fo.col-tp.col),
                 fight:fo.fight?{kind:fo.fight.kind,wild:speciesOf(fo.fight.wild).name,a:fo.fight.A.battleHp/fo.fight.A.maxHp,b:fo.fight.B.battleHp/fo.fight.B.maxHp}:null}:null; }).filter(Boolean);
               setUiState(u=>({...u,forages,creatures:sN.creatures,remembered:sN.remembered||[],pods:sN.pods||[],vine:sN.vine||[],bag:sN.trip.bag||[],where:"out",clock:sN.clock||0,food:sN.food||{},jar:sN.jar||{},act,atSwap:atSwapSpot(sN),
@@ -1646,7 +1649,7 @@ export default function Homebase(){
         <BattleScreen key={battle.key}
           playerCreature={party[0]}
           wildCreature={battle.wild}
-          intro={battle.how==="help"?`You jump in to help ${party[0]?.name}!`:battle.how==="charge"?`A wild ${speciesOf(battle.wild).name} charges at you!`:battle.how==="dive"?`A wild ${speciesOf(battle.wild).name} dives at you from the tree!`:battle.how==="asleep"?`You sneak up on a sleeping wild ${speciesOf(battle.wild).name}. It wakes up drowsy!`:battle.how==="rustle"?`A wild ${speciesOf(battle.wild).name} jumps out of the cover!`:battle.how==="found"?`You uncover a wild ${speciesOf(battle.wild).name} pupa!`:null}
+          intro={battle.how==="help"?`You jump in to help ${party[0]?.name}!`:battle.how==="charge"?`A wild ${speciesOf(battle.wild).name} charges at you!`:battle.how==="dive"?`A wild ${speciesOf(battle.wild).name} dives at you from the tree!`:battle.how==="asleep"?`You sneak up on a sleeping wild ${speciesOf(battle.wild).name}. It wakes up drowsy!`:battle.how==="dug"?`You dig a sleeping wild ${speciesOf(battle.wild).name} out of its burrow. It wakes up drowsy!`:battle.how==="rustle"?`A wild ${speciesOf(battle.wild).name} jumps out of the cover!`:battle.how==="found"?`You uncover a wild ${speciesOf(battle.wild).name} pupa!`:null}
           canCatch={vine.length<VINE_MAX||(uiState.bag||[]).length<BAG_MAX}
           pods={(()=>{ const empty=(uiState.pods||[]).filter(p=>p.creatureId==null); return empty.length?[{id:empty[0].id,label:"Pod",count:empty.length,fit:1,fitWord:""}]:[]; })()}
           onPodBroken={breakPod}

@@ -14,6 +14,7 @@ import { surfaceOutside, JAR_MAX, jarCount, critterName } from "./critters.js";
 import { HELP_DIST, foragersOf } from "./forage.js";
 import { vineSunGain } from "./home.js";
 import { perchBird, wildBirdStep } from "./birds.js";
+import { findShelter, shelterPos } from "./shelter.js";
 import { dietOf } from "../creatures/diet.js";
 import { sky, skyAt } from "../world/sky.js";
 
@@ -315,7 +316,9 @@ export function simulateOutside(state, tick, input, dtMs) {
     const c = pc + Math.cos(a) * d, r = pr + Math.sin(a) * d;
     if (isPassable(map, c, r) && !isCover(map, c, r) && distFromDoor(c, r) > 4) {
       const rel = pickReleased(world, c, r, id => wilds.some(x => x.id === id) || rustles.some(x => x.wild?.id === id));
-      const wd = rel ? { ...rel, col: c, row: r, dcol: 0, drow: 0 } : wildAt(world, c, r); if (wd) wilds = [...wilds, { ...wd, mood: null, ...(isPupa(wd) ? { pupaCell: wildPupaCell(atlanta().tiles[Math.floor(r)]?.[Math.floor(c)]), dcol: 0, drow: 0 } : {}) }]; }
+      let wd = rel ? { ...rel, col: c, row: r, dcol: 0, drow: 0 } : wildAt(world, c, r);
+      // Asleep (outside its active time): found in its shelter near there (part 3, Dec 7)
+      if (wd?.asleep) { const sh = findShelter(wd, map, null, new Set(), 4); if (sh) { const sp = shelterPos(sh); wd = { ...wd, ...sp, shelter: sh, burrowed: sh.kind === "burrow" }; } } if (wd) wilds = [...wilds, { ...wd, mood: null, ...(isPupa(wd) ? { pupaCell: wildPupaCell(atlanta().tiles[Math.floor(r)]?.[Math.floor(c)]), dcol: 0, drow: 0 } : {}) }]; }
   }
   const leftBehind = [], birdClock = (state.clock || 0) + dtMs;
   wilds = wilds.map(c => {
@@ -328,8 +331,8 @@ export function simulateOutside(state, tick, input, dtMs) {
     // 4 tiles of it you might wake it (likelier the closer you are; standing still makes no
     // sound); woken, it reacts to you by its temper. Reach it asleep and the battle starts with it drowsy.
     if (c.asleep) {
-      if (awakeTime(c, sky("out").day)) c = { ...c, asleep: false };
-      else if (d < 4 && (input?.dx || input?.dy) && Math.random() < 0.06 * (1 - d / 4)) {
+      if (awakeTime(c, sky("out").day)) c = { ...c, asleep: false, burrowed: false };
+      else if (!c.burrowed && d < 4 && (input?.dx || input?.dy) && Math.random() < 0.06 * (1 - d / 4)) { // (deep in a burrow it doesn't hear you)
         c = { ...c, asleep: false, mood: null }; mood = null;
         floats.push({ id: newId(), col, row: row - 0.2, text: "!", color: "#fde68a", tick });
       } else return d > 18 ? (c.released && leftBehind.push({ id: c.id, col, row }), null) : { ...c, dcol: 0, drow: 0 };
@@ -478,6 +481,11 @@ export function outsideAct(state) {
   const fighting = foragersOf(state).find(f => f.fight && Math.hypot(f.fight.col - p.col, f.fight.row - p.row) < HELP_DIST);
   if (fighting) return { kind: "help", label: "Help!", id: fighting.id };
   const near = state.trip.wilds.filter(c => !c.air && !c.perch).map(c => ({ c, d: Math.hypot(c.col - p.col, c.row - p.row) })).filter(x => x.d < 1.6).sort((a, b) => a.d - b.d)[0];
+  // Asleep in its burrow (part 3, Dec 7): out of reach, unless a creature on your vine knows Dig
+  if (near?.c.burrowed && near.c.asleep) {
+    const digger = (state.vine || []).map(id => state.creatures.find(c => c.id === id)).find(c => c && !c.isEgg && !c.fainted && ((c.learned || []).includes("dig") || (c.moves || []).some(m => m.id === "dig")));
+    return digger ? { kind: "dig", label: `Dig it out (${digger.name})`, wild: near.c, digger: digger.id } : { kind: "burrow", label: "A burrow", wild: near.c };
+  }
   if (near) return { kind: "battle", label: "Battle", wild: near.c };
   const pl = nearWildPlant(state);
   if (pl && PLANT_SPECIES[pl.species].tree && (state.world.gathered?.[pl.key] || 0) > Date.now()) return { kind: "none", label: pl.species === "pine" ? "No cones yet" : "No acorns yet" };
