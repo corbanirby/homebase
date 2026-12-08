@@ -12,7 +12,7 @@ import { PLANT_SPECIES, podPlantId } from "../plants/plants.js";
 import { tickStatuses, restoreStamina, canHeal } from "../battle/statuses.js";
 import { surfaceOutside, JAR_MAX, jarCount, critterName } from "./critters.js";
 import { HELP_DIST, foragersOf } from "./forage.js";
-import { vineSunGain } from "./home.js";
+import { vineSunGain, awayBaskGain } from "./home.js";
 import { perchBird, wildBirdStep } from "./birds.js";
 import { findShelter, shelterPos } from "./shelter.js";
 import { firstReaction, noticeRange, byTemper, temperFloat } from "./reactions.js";
@@ -254,7 +254,7 @@ export const VINE_HUNGER = 0.25; // creatures you carry are held in a light hibe
 // Creatures in the bag are sealed in their pods and fully asleep: no hunger, aging at half speed
 export const BAG_AGING = 0.5;
 // (endMs: when the span ends, for daylight; a long catch-up samples the sky every half hour)
-export function ageCarried(c, ms, inBag = false, all = [], endMs = null) {
+export function ageCarried(c, ms, inBag = false, all = [], endMs = null, bask = null) {
   if (c.isEgg) {
     const e = incubateCarried(c, ms); if (e.incubation < 1) return e;
     return hatchEgg(e, all.filter(o => !o.isEgg).map(o => o.name), [e.motherId, e.fatherId].map(id => all.find(o => o.id === id)?.name));
@@ -273,7 +273,7 @@ export function ageCarried(c, ms, inBag = false, all = [], endMs = null) {
     const SL = 30 * 60000;
     for (let done = 0; done < ms; done += SL) {
       const sl = Math.min(SL, ms - done), day = endMs == null ? sky("out").day : skyAt(endMs - ms + done + sl / 2).day;
-      fullness += (vineSunGain(day) - rate) * sl;
+      fullness += ((bask ? awayBaskGain(day, bask.shaded, bask.mult) : vineSunGain(day)) - rate) * sl; // (basking out there: a faster rate)
       if (fullness > 1) fullness = 1;
       if (fullness < 0) { starving += -fullness / Math.max(rate, 1e-12); fullness = 0; } else if (fullness > 0) starving = 0;
     }

@@ -31,12 +31,16 @@ import { sky } from "../world/sky.js";
 // hunter may stalk it, and an aggressive one nearby may come to take its sunny spot (a fight
 // until one gives up at half health). Winning a fight gives it XP, as with foraging.
 export const BASK_PER_MS = 1 / (60 * 60000);
-export function baskRate(map, f, day = sky("out").day) {
-  if (day <= 0) return 0;
-  let shade = false;
-  for (let dr = -1; dr <= 1 && !shade; dr++) for (let dc = -1; dc <= 1; dc++) { const t = map[Math.floor(f.row) + dr]?.[Math.floor(f.col) + dc]; if (t === "tree" || t === "pine") { shade = true; break; } }
-  return BASK_PER_MS * day * (shade ? 0.5 : 1);
+export function baskShaded(map, f) {
+  for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) { const t = map[Math.floor(f.row) + dr]?.[Math.floor(f.col) + dc]; if (t === "tree" || t === "pine") return true; }
+  return false;
 }
+export function baskRate(map, f, day = sky("out").day) {
+  return day <= 0 ? 0 : BASK_PER_MS * day * (baskShaded(map, f) ? 0.5 : 1);
+}
+// While the game is closed (Dec 8): the home sun rate ×1.2 for middling ground (a tree's shade
+// as under the canopy at home), by the hour's daylight. No fights happen then.
+export const AWAY_BASK = 1.2;
 
 export const ROUND_TICKS = 100;       // a round of a fight out here: about 5 seconds
 export const HELP_DIST = 1.6;         // how close you need to be to step in

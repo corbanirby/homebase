@@ -20,7 +20,7 @@ import { stepMortality, applyDeaths, stepRemains, inLastDays, fastMs, causeText,
 import { simulateHome } from "./sim/home.js";
 import { dietWords, itemFoods, dietOf } from "./creatures/diet.js";
 import { seedCritters, growCritters, critterFit, critterName, CRITTERS, CRITTER_CAP, PER_CRITTER, JAR_MAX, jarCount } from "./sim/critters.js";
-import { HELP_DIST as HELP_DIST_UI, letOut, callBack, stepForages, foragersOf, forageSprites, wildFromFight, fromBattler, addWildRemains, stepWildRemains, canForage } from "./sim/forage.js";
+import { HELP_DIST as HELP_DIST_UI, letOut, callBack, stepForages, foragersOf, forageSprites, wildFromFight, fromBattler, addWildRemains, stepWildRemains, canForage, baskShaded, AWAY_BASK } from "./sim/forage.js";
 import { hiddenPupa } from "./sim/pupa.js";
 import { sky } from "./world/sky.js";
 import { simulateOutside, outsideAct, atSwapSpot, spotAt, makePops, regrowPops, newTrip, ageCarried, takeFromPop, releaseToWild, dropReleased, wildPlants, pickWild, wildPlantSpots, areaLevel, disturbArea, migrateToZones } from "./sim/outside.js";
@@ -63,7 +63,9 @@ function advanceAway(state,land,away,speed){
     const inBag=new Set(state.trip?.bag||[]); let pods=state.pods||[];
     const aged={...state,clock:(state.clock||0)+ms,creatures:state.creatures.map(c=>{
       if(!carried.has(c.id)) return c;
-      let n=ageCarried(c,Math.min(ms,30*DAY),inBag.has(c.id),state.creatures,Date.now());
+      // (a Kudzoon left basking keeps basking: the home rate ×1.2, Dec 8)
+      const bf=foragersOf(state).find(f=>f.id===c.id&&f.phase==="bask"&&!f.fight);
+      let n=ageCarried(c,Math.min(ms,30*DAY),inBag.has(c.id),state.creatures,Date.now(),bf?{shaded:baskShaded(atlanta().tiles,bf),mult:AWAY_BASK}:null);
       // On the vine it eats the food packed in its pod as it gets hungry
       const pod=pods.find(p=>p.creatureId===c.id);
       if(!n.isEgg&&!inBag.has(c.id)&&pod&&pod.food>0&&(n.fullness<0.6||n.starving>0)){

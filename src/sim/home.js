@@ -396,6 +396,9 @@ export function sunGain(cell, daylight = 1) {
 // the home rate (like the vine's quarter hunger) and no soil to root in (counted as middling soil).
 // About even on a winter day, a slow gain in summer, a slow drain at night.
 export const vineSunGain = daylight => daylight > 0 ? SUN_PER_MS * 2 * daylight * 0.7 * 0.25 : 0;
+// Basking out on a trip while the game is closed: the home rate on middling ground (k 0.7, or
+// 0.15 in a tree's shade) times `mult`
+export const awayBaskGain = (daylight, shaded, mult) => daylight > 0 ? SUN_PER_MS * 2 * daylight * (shaded ? 0.15 : 0.7) * mult : 0;
 function enrich(cell, ms) {
   if (cell.soil !== "poor" && cell.soil !== "sandy") return;
   cell.enrich = (cell.enrich || 0) + ms / (48 * HOUR);
