@@ -13,12 +13,15 @@ import { lifeStage } from "../creatures/species.jsx";
 // - Scuffinch (brown thrasher): sings, doubled phrases (♪ ♪); perched on a treetop it sings too.
 // - Duskhowl (coyote): yip-howls once each evening at dusk.
 // - Thrummet drones up in its tree (birds.js), already.
+// - Kudzoon (kudzu, added Dec 8): basks, turning its leaves full to the sun for a while (kudzu
+//   leaves really do track the sun); only in daylight.
 const MIN = 60000;
 const HABITS = {
   clattershell: { kind: "dig", ticks: 100, ok: (c, e) => ["grass", "flower", "dirt", "sand", "clay", "needles", "marsh"].includes(e.tileAt(c.col, c.row)) },
   shoalclaw: { kind: "chimney", ticks: 300, ok: (c, e) => !e.props.some(p => p.type === "chimney" && p.by === c.id) && e.nearWater(c.col, c.row) },
   flintback: { kind: "pushups", ticks: 60 },
   scuffinch: { kind: "song", ticks: 120 },
+  kudzoon: { kind: "bask", ticks: 400, ok: (c, e) => e.day >= 0.5 },
 };
 const WET = new Set(["water", "creek", "shoal"]);
 // One step of a creature's habit. Returns null (carry on as usual) or { busy, habit, nextHabit,
@@ -48,5 +51,5 @@ export function habitStep(c, e) {
   if (c.nextHabit == null) return { busy: false, nextHabit: e.clock + (1 + Math.random() * 6) * MIN };
   if (e.clock < c.nextHabit || !e.idle) return null;
   if (h.ok && !h.ok(c, env)) return { busy: false, nextHabit: e.clock + 2 * MIN };
-  return { busy: true, habit: { kind: h.kind, until: e.tick + h.ticks }, float: h.kind === "song" ? "♪ ♪" : null };
+  return { busy: true, habit: { kind: h.kind, until: e.tick + h.ticks }, float: h.kind === "song" ? "♪ ♪" : h.kind === "bask" ? "basks in the sun" : null };
 }

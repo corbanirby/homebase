@@ -1112,7 +1112,7 @@ export default function Homebase(){
           const pct=v=>Math.round(Math.max(0,v)*100)+"%";
           return <div key={fo.id} style={{display:"flex",alignItems:"center",gap:8,background:fi?"rgba(80,10,10,0.82)":"rgba(0,0,0,0.6)",border:"1px solid "+(fi?"rgba(248,113,113,0.7)":"rgba(200,230,160,0.25)"),borderRadius:8,padding:"4px 8px",color:fi?"#fecaca":"#dbeac8",fontSize:11,lineHeight:1.3}}>
             <span style={{minWidth:0}}>{fi?<>⚠ <b>{fo.name}</b> {fi.kind==="hunt"?"is hunting":fi.kind==="prey"?"is under attack by":"is fighting"} a wild {fi.wild} <span style={{color:"#fde68a"}}>({pct(fi.a)} vs {pct(fi.b)})</span>{far||" · press Help!"}</>
-              :<>🐾 <b>{fo.name}</b> {fo.phase==="eat"?"is eating":fo.phase==="return"?"is coming back":"is looking for food"}{far}</>}</span>
+              :<>🐾 <b>{fo.name}</b> {fo.phase==="bask"?"is basking in the sun":fo.phase==="eat"?"is eating":fo.phase==="return"?"is coming back":"is looking for food"}{far}</>}</span>
             {!fi&&fo.phase!=="return"&&<button onClick={()=>callBackForager(fo.id)} style={{...btnBase,height:24,fontSize:10,padding:"0 8px",flexShrink:0}}>Call back</button>}
           </div>; })}
         </div>}
@@ -1640,7 +1640,7 @@ export default function Homebase(){
                 {uiState.where==="out"&&vine.includes(c.id)&&(()=>{ const sNow=stateRef.current, out=foragersOf(sNow||{}).find(f=>f.id===c.id);
                   if(out) return <button onClick={()=>callBackForager(c.id)} disabled={!!out.fight||out.phase==="return"}
                     style={{...btnBase,touchAction:"manipulation",height:40,fontSize:13,opacity:out.fight||out.phase==="return"?0.45:1}}>
-                    {out.fight?"⚠ In a fight! Go help it":out.phase==="return"?"Coming back to you…":"🐾 Out foraging · call it back"}</button>;
+                    {out.fight?"⚠ In a fight! Go help it":out.phase==="return"?"Coming back to you…":out.bask?"☀️ Basking · call it back":"🐾 Out foraging · call it back"}</button>;
                   const why=sNow?canForage(sNow,c):"";
                   const fol=sNow?.trip?.follow, following=fol?.id===c.id, lm=lightMoveOf(c);
                   return <>
@@ -1652,7 +1652,7 @@ export default function Homebase(){
                   </div>}
                   <button onClick={()=>letOutToForage(c.id)} disabled={!!why}
                     style={{...btnBase,touchAction:"manipulation",height:40,fontSize:13,opacity:why?0.45:1,border:"1.5px solid rgba(167,243,208,0.45)",color:"#a7f3d0"}}>
-                    🐾 {why?`Let out to forage · ${why.toLowerCase()}`:"Let out to forage"}</button></>; })()}
+                    {dietOf(c).sun?<>☀️ {why?`Let out to bask · ${why.toLowerCase()}`:"Let out to bask"}</>:<>🐾 {why?`Let out to forage · ${why.toLowerCase()}`:"Let out to forage"}</>}</button></>; })()}
                 {uiState.where==="out"?(()=>{ const inBag=(uiState.bag||[]).includes(c.id);
                   const blocked=!uiState.atSwap||(inBag?vine.length>=VINE_MAX:((uiState.bag||[]).length>=BAG_MAX||vine.length<=1));
                   return <button onClick={()=>moveBetween(c.id)} disabled={blocked}

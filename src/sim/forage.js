@@ -21,6 +21,22 @@ import { toWorld, canHeal } from "../battle/statuses.js";
 import { addXp, strengthOf, xpForWin } from "../creatures/leveling.js";
 import { levelUpMoves } from "../battle/moves.js";
 import { REMAINS_MS, sizeOf } from "../creatures/death.js";
+import { sky } from "../world/sky.js";
+
+// ─── Letting a Kudzoon out to bask (decided Dec 8) ────────────────────────────
+// A sun-feeder can't forage, but out on a trip you can let it out of its pod to bask: it stays
+// right where you set it down and fills up much faster than at home: about an hour from empty
+// to full in open sun (12× the home rate), at half that in the shade of a tree, nothing at
+// night. It stays put (full or not) until you call it back. Wild creatures can bother it: a
+// hunter may stalk it, and an aggressive one nearby may come to take its sunny spot (a fight
+// until one gives up at half health). Winning a fight gives it XP, as with foraging.
+export const BASK_PER_MS = 1 / (60 * 60000);
+export function baskRate(map, f, day = sky("out").day) {
+  if (day <= 0) return 0;
+  let shade = false;
+  for (let dr = -1; dr <= 1 && !shade; dr++) for (let dc = -1; dc <= 1; dc++) { const t = map[Math.floor(f.row) + dr]?.[Math.floor(f.col) + dc]; if (t === "tree" || t === "pine") { shade = true; break; } }
+  return BASK_PER_MS * day * (shade ? 0.5 : 1);
+}
 
 export const ROUND_TICKS = 100;       // a round of a fight out here: about 5 seconds
 export const HELP_DIST = 1.6;         // how close you need to be to step in
@@ -51,14 +67,15 @@ export function canForage(state, c) {
   if ((c.hp ?? 1) < 0.25) return "Too hurt to go out";
   if ((c.fullness ?? 1) >= 0.95) return "Not hungry";
   const d = dietOf(c);
-  if (d.sun) return "It feeds on sun, not food";
+  if (d.sun && sky("out").day <= 0) return "No sun to bask in";
   return null;
 }
 export function letOut(state, id, tick) {
   const c = state.creatures.find(o => o.id === id), why = canForage(state, c);
   if (why) return { state, why };
   const p = state.trip.player;
-  const f = { id, col: p.col + 0.4, row: p.row + 0.2, dcol: 0, drow: 0, phase: "seek", target: null, path: null, R: forageRange(c), home: { col: p.col, row: p.row }, at: tick, eatUntil: 0, fight: null, stuck: 0 };
+  const bask = !!dietOf(c).sun;
+  const f = { id, col: p.col + 0.4, row: p.row + 0.2, dcol: 0, drow: 0, phase: bask ? "bask" : "seek", bask, target: null, path: null, R: forageRange(c), home: { col: p.col, row: p.row }, at: tick, eatUntil: 0, fight: null, stuck: 0 };
   return { state: { ...state, trip: { ...state.trip, forage: undefined, forages: [...foragersOf(state), f] } } };
 }
 // Everyone out foraging (older saves kept a single one in trip.forage)
@@ -244,7 +261,7 @@ export function stepForage(state, tick, plants, speed = 1) {
       if (fi.kind === "food") {
         say(`${c.name} drove off the wild ${wildName}`, "#a7f3d0");
         wilds = [...wilds, { ...wildFromFight(fi), mood: "flee" }];
-        setC(mine); f = { ...f, fight: null, phase: "seek" };          // back to the food
+        setC(mine); f = { ...f, fight: null, phase: f.bask ? "bask" : "seek" }; // back to the food (or its sunny spot)
       } else {
         // The wild one dies here: one fewer in the area, remains left; a hunter eats
         events.push({ type: "wildKilled", wild: fi.wild });
@@ -282,6 +299,14 @@ export function stepForage(state, tick, plants, speed = 1) {
           say(`${c.name} is attacking a wild ${speciesOf(o).name}!`, "#fca5a5");
         } else f = { ...f, phase: "eat", eatUntil: tick + (EAT_TICKS[goal.type] || 90), dcol: 0, drow: 0 };
       } else if (f.stuck > 60) { say(`${c.name} couldn't reach the food`, "#facc15"); f = { ...f, phase: "return", target: null, path: null }; }
+    }
+  } else if (f.phase === "bask") {
+    // Soaking up the sun where it was set down (ticks are 50 ms of game time)
+    const cur = creatures.find(o => o.id === c.id), gain = baskRate(map, f) * 50 * speed;
+    if (gain > 0 && (cur.fullness ?? 0) < 1) {
+      const fullness = Math.min(1, (cur.fullness ?? 0) + gain);
+      setC({ ...cur, fullness, starving: 0 });
+      if (fullness >= 0.98 && (cur.fullness ?? 0) < 0.98) say(`${c.name} is full of sun`, "#bef264", f);
     }
   } else if (f.phase === "eat") {
     if (tick >= f.eatUntil) {
@@ -328,6 +353,11 @@ export function stepForage(state, tick, plants, speed = 1) {
       }
       const same = t && ((["graze", "sap", "nectar"].includes(t.type) && (od.graze.includes(t.species) || od.sap.includes(t.species) || od.nectar.includes(t.species)))
         || (t.type === "critters" && t.kinds.some(k => od.critters.includes(k))) || (t.type === "remains" && od.remains));
+      // (basking: an aggressive one nearby may come to take its sunny spot)
+      if (f.bask && !o.asleep && !o.air && !o.perch && (o.dna?.aggression ?? 0.5) > 0.55 && Math.random() < 0.08) {
+        wilds = wilds.map(x => x.id === o.id ? { ...x, mood: "stalk", stalk: "food", stalkId: f.id } : x);
+        say(`A wild ${speciesOf(o).name} wants ${cur.name}'s sunny spot!`, "#fca5a5"); events.push({ type: "trouble" }); break;
+      }
       if (same && (o.dna?.aggression ?? 0.5) > 0.55 && Math.random() < 0.15) {
         wilds = wilds.map(x => x.id === o.id ? { ...x, mood: "stalk", stalk: "food", stalkId: f.id } : x);
         say(`A wild ${speciesOf(o).name} wants ${cur.name}'s food!`, "#fca5a5"); events.push({ type: "trouble" }); break;
@@ -365,7 +395,8 @@ export function forageSprites(state) {
   const out = { creatures: [], bars: [] };
   for (const f of foragersOf(state)) {
     const c = state.creatures.find(o => o.id === f.id); if (!c) continue;
-    const mine = { ...c, col: f.col, row: f.row, dcol: f.dcol || 0, drow: f.drow || 0, state: f.phase === "eat" ? "eat" : "wander", wild: false };
+    const mine = { ...c, col: f.col, row: f.row, dcol: f.dcol || 0, drow: f.drow || 0, state: f.phase === "eat" ? "eat" : "wander", wild: false,
+      habit: f.phase === "bask" && !f.fight && sky("out").day > 0 ? { kind: "bask", until: (state.tick || 0) + 200 } : null };
     if (!f.fight) { out.creatures.push(mine); continue; }
     const fi = f.fight, o = { ...fi.wild, col: fi.wildPos.col, row: fi.wildPos.row, dcol: (f.col - fi.wildPos.col) * 0.01, drow: (f.row - fi.wildPos.row) * 0.01 };
     out.creatures.push({ ...mine, dcol: (fi.wildPos.col - f.col) * 0.01, drow: (fi.wildPos.row - f.row) * 0.01 }, o);

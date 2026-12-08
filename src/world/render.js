@@ -848,6 +848,24 @@ function drawRiders(ctx, c, x, top, h, footY, faceDir) {
     ctx.drawImage(img, Math.round(rx - rh / 2), Math.round(ry), Math.round(rh), Math.round(rh));
   });
 }
+// A Kudzoon basking: warm light slanting down on it and a few motes drifting in it
+// (fades in at the start and out at the end of its 20 seconds)
+function drawBask(ctx, x, top, h, footY, tick, left) {
+  const a = Math.min(1, Math.min(left, 1 - left) * 6);
+  ctx.save(); ctx.globalCompositeOperation = "lighter";
+  for (let i = 0; i < 3; i++) {
+    const sx = x - h * 0.35 + i * h * 0.3, sway = Math.sin(tick * 0.03 + i) * 2;
+    const g = ctx.createLinearGradient(0, top - h * 0.8, 0, footY);
+    g.addColorStop(0, "rgba(255,236,160,0)"); g.addColorStop(0.5, `rgba(255,230,140,${0.3 * a})`); g.addColorStop(1, "rgba(255,230,140,0)");
+    ctx.fillStyle = g; ctx.beginPath();
+    ctx.moveTo(sx + h * 0.35 + sway, top - h * 0.8); ctx.lineTo(sx + h * 0.47 + sway, top - h * 0.8); ctx.lineTo(sx + h * 0.12, footY); ctx.lineTo(sx, footY); ctx.closePath(); ctx.fill();
+  }
+  for (let i = 0; i < 5; i++) {
+    const t = (tick * 0.6 + i * 37) % 60, mx = x + Math.sin(i * 2.3 + tick * 0.02) * h * 0.3, my = top + h * 0.1 + t * 0.6;
+    ctx.fillStyle = `rgba(255,245,190,${0.7 * a * (1 - t / 60)})`; ctx.fillRect(Math.round(mx), Math.round(my), 1, 1);
+  }
+  ctx.restore();
+}
 function drawCreature(ctx, c, tick, cam, focused) {
   if (c.isEgg) return drawEgg(ctx, c, tick, cam, focused);
   if ((c.perch || c.air) && curMap && drawBird(ctx, c, tick, cam, focused)) return;
@@ -895,6 +913,7 @@ function drawCreature(ctx, c, tick, cam, focused) {
   if (c.habit?.kind === "dig") drawFlecks(ctx, x + h * 0.25, footY - 2, tick, "#7a5636");
   else if (c.habit?.kind === "chimney") { drawChimney(ctx, x + 0.35 * TS, footY - 6 + 0.05 * TS, Math.max(0.2, 1 - (c.habit.until - tick) / 300)); drawFlecks(ctx, x + 0.3 * TS, footY - 4, tick, "#6a4c30"); }
   else if (c.habit?.kind === "song") drawNotes(ctx, x, top + h * 0.3, tick);
+  else if (c.habit?.kind === "bask") drawBask(ctx, x, top, h, footY, tick, Math.max(0, Math.min(1, (c.habit.until - tick) / 400)));
   // Name under its feet, and a bubble when it's hungry or weak
   ctx.font = "bold 9px Georgia"; ctx.textAlign = "center";
   // Roaming wild creatures carry no label, for surprise; you see level and sex in the battle
