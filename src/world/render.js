@@ -926,9 +926,28 @@ function drawCreature(ctx, c, tick, cam, focused) {
   }
   ctx.textAlign = "left";
 }
+// The player's sprite (Dec 8, drawn from Corban): 8 directions, standing and a 6-frame walk.
+// 64px canvases, the figure 60px tall with its feet on row 62; drawn the old figure's 44px tall.
+const PLAYER_DIRS = ["south", "south-east", "east", "north-east", "north", "north-west", "west", "south-west"];
+const playerImg = {};
+function playerSprite(name) {
+  let img = playerImg[name];
+  if (!img) { img = playerImg[name] = new Image(); img.src = (import.meta.env.BASE_URL || "/") + "sprites/player/" + name + ".png"; }
+  return img.complete && img.naturalWidth ? img : null;
+}
+PLAYER_DIRS.forEach(d => { playerSprite(d); playerSprite("walk/" + d); });
+const OLD_DIR = { down: "south", up: "north", left: "west", right: "east" };
 function drawPlayer(ctx, p, cam) {
   const x = Math.round(p.col * TS - cam.x), footY = Math.round(p.row * TS - cam.y + 6);
   ctx.globalAlpha = 0.25; ctx.fillStyle = "#000"; ctx.beginPath(); ctx.ellipse(x, footY - 1, 10, 3.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+  const dir = p.dir8 || OLD_DIR[p.facing] || "south", k = 44 / 60, S = Math.round(64 * k);
+  const walkImg = p.moveAnim > 0 ? playerSprite("walk/" + dir) : null, still = playerSprite(dir);
+  if (walkImg || still) {
+    const top = footY - Math.round(62 * k);
+    if (walkImg) { const f = Math.floor(performance.now() / 120) % 6; ctx.drawImage(walkImg, f * 64, 0, 64, 64, x - S / 2, top, S, S); } // (120 ms a frame: a step about every 0.36 s)
+    else ctx.drawImage(still, x - S / 2, top, S, S);
+    return;
+  }
   const frames = PERSON[p.facing] || PERSON.down;
   const walking = p.moveAnim > 0;
   const fr = walking && Math.sin(p.moveAnim * 2) > 0 ? 1 : 0;

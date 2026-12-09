@@ -1,6 +1,7 @@
 import { PLAYER_SPEED, PATH_SPEED_BONUS } from "../config.js";
 import { isPassable, isWalkable, isFast, isSlow } from "../world/tiles.js";
 
+const DIR8 = ["east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east"];
 // Player movement (each axis separately, so you slide along water and trees)
 export function movePlayer(player, input, creatures, map) {
   let { col: pc, row: pr, facing, moveAnim } = player;
@@ -16,8 +17,11 @@ export function movePlayer(player, input, creatures, map) {
   if (Math.abs(idx) > Math.abs(idy)) facing = idx < 0 ? "left" : "right";
   else if (idy !== 0) facing = idy < 0 ? "up" : "down";
   const moving = idx !== 0 || idy !== 0;
+  // Which of 8 ways the sprite faces (Dec 8: the player sprite has 8 directions)
+  let dir8 = player.dir8 || "south";
+  if (moving) dir8 = DIR8[((Math.round(Math.atan2(idy, idx) / (Math.PI / 4)) % 8) + 8) % 8];
   moveAnim = moving ? (moveAnim + 0.25) % (Math.PI * 2) : 0;
-  return { ...player, col: pc, row: pr, facing, moveAnim };
+  return { ...player, col: pc, row: pr, facing, dir8, moveAnim };
 }
 
 // Soft collision: creatures step aside from you (shy ones more) and keep a little space from each other

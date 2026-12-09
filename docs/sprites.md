@@ -62,3 +62,11 @@ Each species' full concept and moves are in `docs/design.md`. The sprites should
 - **Gap 3, full size, varied heights (Dec 5, later):** trees draw at 1.0 on average, each between 80% and 120% of that (picked from its spot), and stand 3 tiles apart (`treegap` 3 keeps about 12% of oaks and 8% of pines). The same scale applies to trees planted at home.
 - **Gap 2.5 and the homebase (Dec 5, later):** in-between gaps work (`?treegap=2.5` counts a circle with the area of a 2.5 square, so it lands between 2 and 3: about 15% of oaks, 10% of pines). The spacing rule now lives in `treeStands` in tiles.js and also applies at home: tree tiles grown on your land only show a tree where it stands out within the gap; the rest draw as thick undergrowth (tall grass tufts) that creatures still can't walk through but you can. Only standing trees have a trunk to bump into.
 - **Gap 2.5 is live (Dec 6).**
+
+## The player (Dec 8)
+
+Drawn from Corban's photos: caramel beanie with a small patch, short mustache, rosy cheeks, royal blue crewneck, light ripped jeans, brown boots. PixelLab v3 character "Corban v2", state "Crewneck" (`e2bcb960-08b8-46e3-bd1e-adcfaf887350`), walk from the "walking" template.
+
+- `public/sprites/player/<dir>.png`: standing, 64×64, 8 directions (south, south-east, east, north-east, north, north-west, west, south-west). The figure is 60 px tall with its feet on row 62.
+- `public/sprites/player/walk/<dir>.png`: the walk, a strip of 6 frames of 64×64 (384×64), shifted so the feet line up with the standing pose.
+- Drawn at the old player's height (44 px on screen, so ×44/60), 120 ms a walk frame. The player's `dir8` (from the direction of movement) picks the sprite; `facing` (4 ways) still drives the light cone and what Act faces. The old hand-drawn figure remains as a fallback while the images load.
