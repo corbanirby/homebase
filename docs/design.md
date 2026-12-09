@@ -266,6 +266,7 @@ Built in stages, each one playable and tested before the next. Placeholder art (
 | 11 | **Catching and fainting** | The pod scene: it walks in, hesitates, attacks the pod or flees, with a hidden chance and mood hints. Fainting: a fainted creature with a weak bond runs off and hides in the wild until it recovers (you can try to find it, others might catch it); a well-bonded one stays and you take it home. Nursing: feed it healing leaves from a healing plant and let it rest in its pod at home within about a day, or it dies (the hard option, for now). |
 | 12 | **Mentoring and sparring** | Young creatures gain experience at home up to 70% of the best mentor's level. Sparring between your own creatures. Mastered moves can be taught. |
 | 13 | **Economy** | Cash from selling eggs, creatures, pods and produce. A store selling seeds and backpack upgrades. |
+| 14 | **Climbing levels by catching** (to discuss first) | Today the catch chance ignores how strong your creature is, so level-20s can catch 30s, those catch 40s, and so on, skipping training. Options raised Dec 9: catching gets much harder above your lead's level; creatures caught above your level don't obey until their bond grows; a player level that sets what you can catch or command; raised creatures stronger than wild ones of the same level (bond bonus, move mastery). Ties to Bond (10), Catching (11) and Mentoring (12). |
 
 **Later:** wood and ore, fences and structures, natural events (drought, storms, disease), real-time day and night, more species, real map data, servers.
 
@@ -278,7 +279,7 @@ Built in stages, each one playable and tested before the next. Placeholder art (
 10. Busy versus empty places: partly settled by topic 5 (creatures left alone grow strong); still to decide how player-released creatures fit in
 11. **Level spread within a zone** (raised Dec 9). Today a wild creature's level is the zone's level × its life stage (baby 0.6, adolescent 0.8, adult 1, elder 1.1) × a random 0.9–1.1, so in a level-30 zone a baby is about 16–20 and an adult 27–33. Crossing into the next zone can also jump the level. Corban finds the swings too big.
 12. **Death and spirits** (Corban's ideas, Dec 9; discuss before building anything). Losing creatures you care for is heartbreaking. Ideas: a creature becomes a spirit when it dies (maybe can't gain levels); a spirit could enter an egg to be reborn; maybe only for creatures with a strong bond. A creature that dies on your vine shouldn't just vanish: carry its remains home to bury. Mentoring (stage 12) also softens losses by passing on levels and moves.
-13. **Climbing levels by catching** (raised Dec 9). Training past level 20 is slow, but catching a creature above your own is easy: the catch chance depends on the wild one's health, level, species, age, statuses and the pod, not on how strong your creature is. So level-20s can catch 30s, those catch 40s, and so on. Ideas: make higher levels harder to catch (for example compared with your creatures' levels), a player level that helps catching, or something that makes creatures you raise better than wild ones of the same level (bond, move mastery). Ties to Bond (stage 10), Catching (11) and Mentoring (12).
+13. **Climbing levels by catching**: moved to the development list as stage 14 (Dec 9).
 
 ## Later list
 
