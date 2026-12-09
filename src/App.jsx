@@ -23,7 +23,7 @@ import { seedCritters, growCritters, critterFit, critterName, CRITTERS, CRITTER_
 import { HELP_DIST as HELP_DIST_UI, letOut, callBack, stepForages, foragersOf, forageSprites, wildFromFight, fromBattler, addWildRemains, stepWildRemains, canForage, baskShaded, AWAY_BASK } from "./sim/forage.js";
 import { hiddenPupa } from "./sim/pupa.js";
 import { sky } from "./world/sky.js";
-import { simulateOutside, outsideAct, atSwapSpot, spotAt, makePops, regrowPops, newTrip, ageCarried, takeFromPop, releaseToWild, dropReleased, wildPlants, pickWild, wildPlantSpots, areaLevel, disturbArea, migrateToZones } from "./sim/outside.js";
+import { simulateOutside, outsideAct, atSwapSpot, spotAt, makePops, regrowPops, newTrip, ageCarried, takeFromPop, releaseToWild, dropReleased, wildPlants, pickWild, wildPlantSpots, areaLevel, levelAt, disturbArea, migrateToZones } from "./sim/outside.js";
 import { zoneKey, zoneOf } from "./world/zones.js";
 import { atlanta, WORLD_V } from "./world/atlanta.js";
 import { deriveMoves, levelUpMoves, initLearnset, refreshMoves, hasLearnset, moveById, masteryTier, MASTERY, TYPE_COLORS } from "./battle/moves.js";
@@ -913,7 +913,7 @@ export default function Homebase(){
               const forages=foragersOf(sN).map(fo=>{ const foC=sN.creatures.find(c=>c.id===fo.id); return foC?{id:fo.id,name:foC.name,phase:fo.phase,dist:Math.hypot(fo.col-tp.col,fo.row-tp.row),ang:Math.atan2(fo.row-tp.row,fo.col-tp.col),
                 fight:fo.fight?{kind:fo.fight.kind,wild:speciesOf(fo.fight.wild).name,a:fo.fight.A.battleHp/fo.fight.A.maxHp,b:fo.fight.B.battleHp/fo.fight.B.maxHp}:null}:null; }).filter(Boolean);
               setUiState(u=>({...u,forages,creatures:sN.creatures,remembered:sN.remembered||[],pods:sN.pods||[],vine:sN.vine||[],bag:sN.trip.bag||[],where:"out",clock:sN.clock||0,food:sN.food||{},jar:sN.jar||{},act,atSwap:atSwapSpot(sN),
-                place:{zone:zoneOf(zoneKey(tp.col,tp.row))?.display||"",lv:Math.max(1,Math.round(areaLevel(sN.world,zoneKey(tp.col,tp.row)))),area:zoneKey(tp.col,tp.row)}}));
+                place:{zone:zoneOf(zoneKey(tp.col,tp.row))?.display||"",lv:Math.max(1,Math.round(levelAt(sN.world,tp.col,tp.row))),area:zoneKey(tp.col,tp.row)}}));
             }
             continue;
           }

@@ -87,6 +87,18 @@ function growLevel(L, P, days) {
   return L;
 }
 export const areaLevel = (world, k) => world?.lv?.[k] ?? Math.max(1, areaPotential(k) * 0.5);
+// The level where you are (Dec 9): zone levels blended over the tiles within 6 of the spot, nearer
+// ones counting more, so levels ramp across a border over about a dozen tiles instead of jumping.
+// Deep inside a zone it's just that zone's level.
+const BLEND_R = 6;
+export function levelAt(world, col, row) {
+  const c0 = Math.floor(col), r0 = Math.floor(row); let sum = 0, wsum = 0;
+  for (let dr = -BLEND_R; dr <= BLEND_R; dr++) for (let dc = -BLEND_R; dc <= BLEND_R; dc++) {
+    const d = Math.hypot(dc, dr); if (d > BLEND_R) continue;
+    const w = 1 - d / (BLEND_R + 1); sum += w * areaLevel(world, zoneKey(c0 + dc, r0 + dr)); wsum += w;
+  }
+  return wsum ? sum / wsum : areaLevel(world, zoneKey(col, row));
+}
 // A battle won or a creature caught here: the strong are thinned out and young ones fill in
 export function disturbArea(world, col, row) {
   const k = zoneKey(col, row), L = areaLevel(world, k);
@@ -217,7 +229,7 @@ export function familyOf(world, wd, map) {
 // A wild creature here: its level spreads around the zone's level (young ones lower, old ones higher)
 export function wildAt(world, col, row, sp = null, ageFrac = null) {
   sp = sp || pickSpecies(world, col, row); if (!sp) return null;
-  const d = distFromDoor(col, row), L = areaLevel(world, zoneKey(col, row));
+  const d = distFromDoor(col, row), L = levelAt(world, col, row);
   // Every age comes in at the zone's level, give or take 10% (Dec 9: no lower level for the young,
   // since being young already makes them weaker)
   const lvAt = () => Math.max(1, Math.round(L * (0.9 + Math.random() * 0.2)));
