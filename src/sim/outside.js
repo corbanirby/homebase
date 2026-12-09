@@ -218,8 +218,9 @@ export function familyOf(world, wd, map) {
 export function wildAt(world, col, row, sp = null, ageFrac = null) {
   sp = sp || pickSpecies(world, col, row); if (!sp) return null;
   const d = distFromDoor(col, row), L = areaLevel(world, zoneKey(col, row));
-  // Young ones come in lower than the zone's level, old ones a little higher
-  const lvAt = c => Math.max(1, Math.round(L * ({ baby: 0.6, adolescent: 0.8, adult: 1, elder: 1.1 }[lifeStage(c).id]) * (0.9 + Math.random() * 0.2)));
+  // Every age comes in at the zone's level, give or take 10% (Dec 9: no lower level for the young,
+  // since being young already makes them weaker)
+  const lvAt = () => Math.max(1, Math.round(L * (0.9 + Math.random() * 0.2)));
   const wd = makeWild(sp, col, row, lvAt, d < 12, { areaLevel: L, ageFrac });
   // Outside its active time it's asleep (Dec 6): sneak up on it and it starts the battle drowsy
   return wd && !isPupa(wd) && !awakeTime(wd, sky("out").day) ? { ...wd, asleep: true } : wd;

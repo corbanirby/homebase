@@ -277,7 +277,7 @@ Built in stages, each one playable and tested before the next. Placeholder art (
 8. Shared-world maps: generated from real map data or hand-designed for real places like Piedmont Park
 9. Movement: real GPS walking like Pokémon Go, or enter once and explore with the D-pad, with places like Piedmont Park as dungeon-like areas
 10. Busy versus empty places: partly settled by topic 5 (creatures left alone grow strong); still to decide how player-released creatures fit in
-11. **Level spread within a zone** (raised Dec 9). Today a wild creature's level is the zone's level × its life stage (baby 0.6, adolescent 0.8, adult 1, elder 1.1) × a random 0.9–1.1, so in a level-30 zone a baby is about 16–20 and an adult 27–33. Crossing into the next zone can also jump the level. Corban finds the swings too big.
+11. **Level spread within a zone** (raised Dec 9). Decided Dec 9: wild creatures of every age come in at the zone's level ±10% (the old life-stage factor, baby 0.6 to elder 1.1, is gone, since the young are already weaker). Still to decide: smoothing levels across zone borders.
 12. **Death and spirits** (Corban's ideas, Dec 9; discuss before building anything). Losing creatures you care for is heartbreaking. Ideas: a creature becomes a spirit when it dies (maybe can't gain levels); a spirit could enter an egg to be reborn; maybe only for creatures with a strong bond. A creature that dies on your vine shouldn't just vanish: carry its remains home to bury. Mentoring (stage 12) also softens losses by passing on levels and moves.
 13. **Climbing levels by catching**: moved to the development list as stage 14 (Dec 9).
 
