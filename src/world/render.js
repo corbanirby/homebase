@@ -936,12 +936,18 @@ function drawCreature(ctx, c, tick, cam, focused) {
 // 64px canvases, the figure 60px tall with its feet on row 62; drawn the old figure's 44px tall.
 const PLAYER_DIRS = ["south", "south-east", "east", "north-east", "north", "north-west", "west", "south-west"];
 const playerImg = {};
-function playerSprite(name) {
-  let img = playerImg[name];
-  if (!img) { img = playerImg[name] = new Image(); img.src = (import.meta.env.BASE_URL || "/") + "sprites/player/" + name + ".png"; }
+// Which character you play (Dec 9: picked from a menu; each has its own folder under sprites/player/)
+export const PLAYER_LOOKS = ["beanie", "pajamas"];
+let look = "beanie";
+export function setPlayerLook(l) { look = PLAYER_LOOKS.includes(l) ? l : "beanie"; loadLook(look); }
+function playerSprite(name, l = look) {
+  const key = l + "/" + name;
+  let img = playerImg[key];
+  if (!img) { img = playerImg[key] = new Image(); img.src = (import.meta.env.BASE_URL || "/") + "sprites/player/" + key + ".png"; }
   return img.complete && img.naturalWidth ? img : null;
 }
-PLAYER_DIRS.forEach(d => { playerSprite(d); playerSprite("walk/" + d); playerSprite("light/" + d); playerSprite("light/walk/" + d); });
+function loadLook(l) { PLAYER_DIRS.forEach(d => { playerSprite(d, l); playerSprite("walk/" + d, l); playerSprite("light/" + d, l); playerSprite("light/walk/" + d, l); }); }
+loadLook(look);
 const OLD_DIR = { down: "south", up: "north", left: "west", right: "east" };
 let lensAt = null; // where the flashlight's lens was drawn this frame (world pixels)
 function drawPlayer(ctx, p, cam, lit = false) {
@@ -958,7 +964,7 @@ function drawPlayer(ctx, p, cam, lit = false) {
     if (walkImg) ctx.drawImage(walkImg, f * 64, 0, 64, fh, x - S / 2, top, S, Hs); // (120 ms a frame: a step about every 0.36 s)
     else ctx.drawImage(still, x - S / 2, top, S, Hs);
     // (the beam starts at the flashlight's lens in this very frame)
-    const L = pre && LENS[dir] && (walkImg ? LENS[dir].walk[f] : LENS[dir].idle);
+    const LL = LENS[look]?.[dir], L = pre && LL && (walkImg ? LL.walk[f] : LL.idle);
     lensAt = L ? { x: x - S / 2 + L[0] * k + cam.x, y: top + L[1] * k + cam.y, frame: frameNo } : null;
     return;
   }

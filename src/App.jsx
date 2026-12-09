@@ -8,7 +8,7 @@ import { makeBattler, executeBattleMove, endOfRound, aiPickMove, leechDrain, typ
 import { isPassable } from "./world/tiles.js";
 import { makeLand, deriveMap, growLand, trample, timeSpeed, SOILS } from "./world/land.js";
 import { likeAt, likeWord, likesOf } from "./sim/likes.js";
-import { buildGround, drawWorld, SOIL_COLORS, PET_LIGHT_MS } from "./world/render.js";
+import { buildGround, drawWorld, SOIL_COLORS, PET_LIGHT_MS, PLAYER_LOOKS, setPlayerLook } from "./world/render.js";
 import { typeBg, typeEdge } from "./creatures/typeTint.js";
 import { makePlayer } from "./creatures/factory.js";
 import { makeResident, pickName, uniqueNames, migrateDiet, raiseToLevel, STARTER_LEVEL, DAY, VINE_MAX, HUNGRY_AT, WEAK_AT, conditionOf, conditionWord, fullnessWord, habitatWord, nextStageIn } from "./creatures/resident.js";
@@ -197,6 +197,24 @@ export default function Homebase(){
   // Zoom: buttons, pinch on the map, or the mouse wheel. Remembered in this browser.
   const[zoom,setZoomState]=useState(()=>{ try{ const z=Number(localStorage.getItem("homebase-zoom")); return z>=0.5&&z<=2?z:1; }catch(e){ return 1; } });
   const zoomRef=useRef(zoom); zoomRef.current=zoom;
+  // Which character you play (Dec 9): a setting kept in this browser, picked on the title screen or while paused
+  const[look,setLookState]=useState(()=>{ try{ const l=localStorage.getItem("homebase-look"); return PLAYER_LOOKS.includes(l)?l:"beanie"; }catch(e){ return "beanie"; } });
+  useEffect(()=>{ setPlayerLook(look); },[look]);
+  const pickLook=l=>{ setLookState(l); try{ localStorage.setItem("homebase-look",l); }catch(e){ /* ignore */ } };
+  const lookPicker=(
+    <div style={{display:"flex",flexDirection:"column",alignItems:"center",gap:8}}>
+      <div style={{color:"#6a7a5a",fontSize:11,letterSpacing:"0.14em",textTransform:"uppercase"}}>Your character</div>
+      <div style={{display:"flex",gap:14,justifyContent:"center"}}>
+        {PLAYER_LOOKS.map((l,i)=>(
+          <button key={l} onClick={e=>{e.stopPropagation();pickLook(l);}} aria-label={`Character ${i+1}`} aria-pressed={l===look} onContextMenu={e=>e.preventDefault()}
+            style={{width:92,height:100,borderRadius:12,padding:0,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",touchAction:"manipulation",WebkitTapHighlightColor:"transparent",
+              background:l===look?"rgba(200,230,160,0.16)":"rgba(255,255,255,0.03)",border:l===look?"2px solid rgba(200,230,160,0.7)":"1.5px solid rgba(255,255,255,0.12)"}}>
+            <img src={(import.meta.env.BASE_URL||"/")+"sprites/player/"+l+"/south.png"} alt="" draggable={false} style={{width:88,height:88,imageRendering:"pixelated",opacity:l===look?1:0.6}}/>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
   const setZoom=z=>{ const v=Math.round(Math.max(0.5,Math.min(2,z))*100)/100; setZoomState(v); try{ localStorage.setItem("homebase-zoom",String(v)); }catch(e){ /* ignore */ } };
   const pinchRef=useRef(null);
   const onCanvasTouchStart=e=>{ if(e.touches.length===2){ const[a,b]=e.touches; pinchRef.current={d:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY),z:zoomRef.current}; } };
@@ -999,6 +1017,7 @@ export default function Homebase(){
       <div style={{position:"fixed",inset:0,background:"#0e0e0e",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",fontFamily:"Georgia,serif",gap:22,padding:"24px max(20px, env(safe-area-inset-right, 0px)) 24px max(20px, env(safe-area-inset-left, 0px))"}}>
         <div style={{color:"#c8e6a0",fontSize:28,letterSpacing:"0.22em",textTransform:"uppercase"}}>Homebase</div>
         <div style={{color:"#6a7a5a",fontSize:13,textAlign:"center",maxWidth:280,lineHeight:1.6}}>A small world of your own, with creatures to raise.</div>
+        {lookPicker}
         <button onClick={startNewWorld} onContextMenu={e=>e.preventDefault()}
           style={{width:"100%",maxWidth:300,borderRadius:10,padding:"13px",fontFamily:"Georgia,serif",fontSize:15,cursor:"pointer",letterSpacing:"0.06em",background:"rgba(200,230,160,0.16)",border:"1.5px solid rgba(200,230,160,0.45)",color:"#e3f5c8",WebkitTapHighlightColor:"transparent",touchAction:"manipulation"}}>
           🌱 New homebase
@@ -1026,6 +1045,7 @@ export default function Homebase(){
             <span>{list.length} {list.length===1?"creature":"creatures"}</span><span>Day {Math.floor((saveInfo.state.clock||0)/DAY)+1}</span>
           </div>
         </div>
+        {lookPicker}
         <div style={{display:"flex",flexDirection:"column",gap:10,width:"100%",maxWidth:300}}>
           <button onClick={continueGame} onContextMenu={e=>e.preventDefault()}
             style={{...tBtn,background:"rgba(200,230,160,0.16)",border:"1.5px solid rgba(200,230,160,0.45)",color:"#e3f5c8"}}>
@@ -1120,7 +1140,10 @@ export default function Homebase(){
         </div>}
         {uiState.paused&&(
           <div style={{position:"absolute",inset:0,background:"rgba(0,0,0,0.5)",display:"flex",alignItems:"center",justifyContent:"center"}}>
-            <span style={{color:"#c8e6a0",fontSize:22,letterSpacing:"0.22em",textTransform:"uppercase"}}>Paused</span>
+            <div style={{display:"flex",flexDirection:"column",alignItems:"center",gap:18}}>
+              <span style={{color:"#c8e6a0",fontSize:22,letterSpacing:"0.22em",textTransform:"uppercase"}}>Paused</span>
+              {lookPicker}
+            </div>
           </div>
         )}
       </div>
