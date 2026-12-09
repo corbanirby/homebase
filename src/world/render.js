@@ -262,7 +262,7 @@ export function drawWorld(ctx, W, H, state, map, ground, tick, overlay = null, l
   // (a perched bird draws just after its tree; one in the air over everything on the ground)
   prepFamilies(state.creatures);
   for (const cr of state.creatures) if (cr.riding == null && !(cr.isEgg && cr.carriedBy != null)) items.push({ y: cr.perch ? cr.perch.r + 0.96 : cr.air ? 1e6 : cr.row, draw: () => drawCreature(ctx, cr, tick, cam, cr.id === focusId) });
-  items.push({ y: state.player.row, draw: () => drawPlayer(ctx, state.player, cam) });
+  items.push({ y: state.player.row, draw: () => drawPlayer(ctx, state.player, cam, (state.sky?.dark ?? 0) > FLASHLIGHT_DARK) });
   items.sort((a, b) => a.y - b.y);
   for (const it of items) it.draw();
 
@@ -290,6 +290,9 @@ const EYES = {"possumbra":{"baby":{"south":[[37.6,53],[52.4,53]],"south-east":[[
 let frameNo = 0;
 const drawnAt = new Map(); // where each creature was drawn this frame (for eyeshine)
 const FACE_ANGLE = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 };
+// (Dec 8: the beam follows the sprite's 8 directions)
+const DIR_ANGLE = { east: 0, "south-east": Math.PI / 4, south: Math.PI / 2, "south-west": 3 * Math.PI / 4, west: Math.PI, "north-west": -3 * Math.PI / 4, north: -Math.PI / 2, "north-east": -Math.PI / 4 };
+export const FLASHLIGHT_DARK = 0.3; // dark enough to take the flashlight out
 let nightCv = null;
 // A creature's light is on when it's lighting the way for you out in Atlanta, or at home when
 // you've used its light-the-way move on it (on until you put it out) or just petted it (a while)
@@ -333,9 +336,10 @@ function drawNight(ctx, W, H, cam, state, worldLights = []) {
   g.fillStyle = `rgba(${mix(12, 34)},${mix(28, 58)},${mix(70, 118)},${am})`; g.fillRect(0, 0, W, H);
   const lights = [];
   const pl = state.player, px = pl.col * TS - cam.x, py = pl.row * TS - cam.y;
-  // The headlamp: a short beam where you face, and a little light on yourself
+  // The flashlight: a beam from your hand the way you face (8 ways), and a little light on yourself
+  const ang = pl.dir8 ? DIR_ANGLE[pl.dir8] : FACE_ANGLE[pl.facing] ?? Math.PI / 2;
   lights.push({ x: px, y: py - 14, r: TS * 1.0, k: 0.75, col: [255, 200, 115] });
-  lights.push({ x: px, y: py - 6, r: TS * 5, k: 1, col: [255, 200, 115], cone: FACE_ANGLE[pl.facing] ?? Math.PI / 2, fade: true }); // about 5 tiles, fading to dark
+  lights.push({ x: px + Math.cos(ang) * 5, y: py - 8 + Math.sin(ang) * 3, r: TS * 5, k: 1, col: [255, 200, 115], cone: ang, fade: true }); // about 5 tiles, fading to dark
   lights.push(...worldLights);
   const eyes = [];
   for (const c of state.creatures) {
@@ -935,17 +939,20 @@ function playerSprite(name) {
   if (!img) { img = playerImg[name] = new Image(); img.src = (import.meta.env.BASE_URL || "/") + "sprites/player/" + name + ".png"; }
   return img.complete && img.naturalWidth ? img : null;
 }
-PLAYER_DIRS.forEach(d => { playerSprite(d); playerSprite("walk/" + d); });
+PLAYER_DIRS.forEach(d => { playerSprite(d); playerSprite("walk/" + d); playerSprite("light/" + d); playerSprite("light/walk/" + d); });
 const OLD_DIR = { down: "south", up: "north", left: "west", right: "east" };
-function drawPlayer(ctx, p, cam) {
+function drawPlayer(ctx, p, cam, lit = false) {
   const x = Math.round(p.col * TS - cam.x), footY = Math.round(p.row * TS - cam.y + 6);
   ctx.globalAlpha = 0.25; ctx.fillStyle = "#000"; ctx.beginPath(); ctx.ellipse(x, footY - 1, 10, 3.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
   const dir = p.dir8 || OLD_DIR[p.facing] || "south", k = 44 / 60, S = Math.round(64 * k);
-  const walkImg = p.moveAnim > 0 ? playerSprite("walk/" + dir) : null, still = playerSprite(dir);
+  // (after dark he holds the flashlight: its own standing and walking sprites)
+  const pre = lit && playerSprite("light/" + dir) ? "light/" : "";
+  const walkImg = p.moveAnim > 0 ? playerSprite(pre + "walk/" + dir) : null, still = playerSprite(pre + dir);
   if (walkImg || still) {
-    const top = footY - Math.round(62 * k);
-    if (walkImg) { const f = Math.floor(performance.now() / 120) % 6; ctx.drawImage(walkImg, f * 64, 0, 64, 64, x - S / 2, top, S, S); } // (120 ms a frame: a step about every 0.36 s)
-    else ctx.drawImage(still, x - S / 2, top, S, S);
+    // (every image has its feet 2 px above its bottom edge; the flashlight walk is 72 px tall for headroom)
+    const img = walkImg || still, fh = img.height, top = footY - Math.round((fh - 2) * k), Hs = Math.round(fh * k);
+    if (walkImg) { const f = Math.floor(performance.now() / 120) % 6; ctx.drawImage(walkImg, f * 64, 0, 64, fh, x - S / 2, top, S, Hs); } // (120 ms a frame: a step about every 0.36 s)
+    else ctx.drawImage(still, x - S / 2, top, S, Hs);
     return;
   }
   const frames = PERSON[p.facing] || PERSON.down;
