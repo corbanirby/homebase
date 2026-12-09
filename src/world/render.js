@@ -1,3 +1,4 @@
+import { LENS } from "./playerLight.js";
 import { TS } from "../config.js";
 import { PLANT_SPECIES } from "../plants/plants.js";
 import { TILES, treeStands } from "./tiles.js";
@@ -338,8 +339,9 @@ function drawNight(ctx, W, H, cam, state, worldLights = []) {
   const pl = state.player, px = pl.col * TS - cam.x, py = pl.row * TS - cam.y;
   // The flashlight: a beam from your hand the way you face (8 ways), and a little light on yourself
   const ang = pl.dir8 ? DIR_ANGLE[pl.dir8] : FACE_ANGLE[pl.facing] ?? Math.PI / 2;
+  const lens = lensAt && lensAt.frame === frameNo ? { x: lensAt.x - cam.x, y: lensAt.y - cam.y } : { x: px + Math.cos(ang) * 5, y: py - 8 + Math.sin(ang) * 3 };
   lights.push({ x: px, y: py - 14, r: TS * 1.0, k: 0.75, col: [255, 200, 115] });
-  lights.push({ x: px + Math.cos(ang) * 5, y: py - 8 + Math.sin(ang) * 3, r: TS * 5, k: 1, col: [255, 200, 115], cone: ang, fade: true }); // about 5 tiles, fading to dark
+  lights.push({ x: lens.x, y: lens.y, r: TS * 5, k: 1, col: [255, 200, 115], cone: ang, fade: true }); // about 5 tiles, fading to dark
   lights.push(...worldLights);
   const eyes = [];
   for (const c of state.creatures) {
@@ -941,6 +943,7 @@ function playerSprite(name) {
 }
 PLAYER_DIRS.forEach(d => { playerSprite(d); playerSprite("walk/" + d); playerSprite("light/" + d); playerSprite("light/walk/" + d); });
 const OLD_DIR = { down: "south", up: "north", left: "west", right: "east" };
+let lensAt = null; // where the flashlight's lens was drawn this frame (world pixels)
 function drawPlayer(ctx, p, cam, lit = false) {
   const x = Math.round(p.col * TS - cam.x), footY = Math.round(p.row * TS - cam.y + 6);
   ctx.globalAlpha = 0.25; ctx.fillStyle = "#000"; ctx.beginPath(); ctx.ellipse(x, footY - 1, 10, 3.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
@@ -951,8 +954,12 @@ function drawPlayer(ctx, p, cam, lit = false) {
   if (walkImg || still) {
     // (every image has its feet 2 px above its bottom edge; the flashlight walk is 72 px tall for headroom)
     const img = walkImg || still, fh = img.height, top = footY - Math.round((fh - 2) * k), Hs = Math.round(fh * k);
-    if (walkImg) { const f = Math.floor(performance.now() / 120) % 6; ctx.drawImage(walkImg, f * 64, 0, 64, fh, x - S / 2, top, S, Hs); } // (120 ms a frame: a step about every 0.36 s)
+    const f = Math.floor(performance.now() / 120) % 6;
+    if (walkImg) ctx.drawImage(walkImg, f * 64, 0, 64, fh, x - S / 2, top, S, Hs); // (120 ms a frame: a step about every 0.36 s)
     else ctx.drawImage(still, x - S / 2, top, S, Hs);
+    // (the beam starts at the flashlight's lens in this very frame)
+    const L = pre && LENS[dir] && (walkImg ? LENS[dir].walk[f] : LENS[dir].idle);
+    lensAt = L ? { x: x - S / 2 + L[0] * k + cam.x, y: top + L[1] * k + cam.y, frame: frameNo } : null;
     return;
   }
   const frames = PERSON[p.facing] || PERSON.down;
