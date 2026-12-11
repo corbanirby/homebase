@@ -267,6 +267,8 @@ Built in stages, each one playable and tested before the next. Placeholder art (
 | 12 | **Mentoring and sparring** | Young creatures gain experience at home up to 70% of the best mentor's level. Sparring between your own creatures. Mastered moves can be taught. |
 | 13 | **Economy** | Cash from selling eggs, creatures, pods and produce. A store selling seeds and backpack upgrades. |
 | 14 | **Climbing levels by catching** (to discuss first) | Today the catch chance ignores how strong your creature is, so level-20s can catch 30s, those catch 40s, and so on, skipping training. Options raised Dec 9: catching gets much harder above your lead's level; creatures caught above your level don't obey until their bond grows; a player level that sets what you can catch or command; raised creatures stronger than wild ones of the same level (bond bonus, move mastery). Ties to Bond (10), Catching (11) and Mentoring (12). |
+| 15 | **How creatures interact with each other** (to discuss first) | Added Dec 10 by Corban; details to come. |
+| 16 | **Signs in the world, and diet shaping stats** (moved here Dec 10 from the behavior pass) | Signs: tracks, rustling, ripples, song, eyeshine, glow. Then what a creature eats shaping its stats. |
 
 **Later:** wood and ore, fences and structures, natural events (drought, storms, disease), real-time day and night, more species, real map data, servers.
 
@@ -617,7 +619,7 @@ A dedicated pass on creature numbers, before or alongside building the remaining
 
 ## Behavior stage (planned; merges with Diets and food web)
 
-**Behavior stage plan (Nov 30), in small parts:** 1 Day and night · 2 Daily rhythms (who is active when; nocturnal species and night-only encounters) · 3 Resting and shelter · 4 Flyers at home · 5 Flyers in the wild (flushing) · 6 Reacting to you (approach, freeze, flee, hide, charge; real escapes: playing dead, push-ups and tail drop, startle leap, tail flip, stalking) · 7 Signature habits at home (digging, mud chimneys, push-ups, song, drone) · 8 Family and groups (built Dec 7) · 9 Signs in the world (tracks, rustling, ripples, song, eyeshine, glow). Then diet shaping stats.
+**Behavior stage plan (Nov 30), in small parts:** 1 Day and night · 2 Daily rhythms (who is active when; nocturnal species and night-only encounters) · 3 Resting and shelter · 4 Flyers at home · 5 Flyers in the wild (flushing) · 6 Reacting to you (approach, freeze, flee, hide, charge; real escapes: playing dead, push-ups and tail drop, startle leap, tail flip, stalking) · 7 Signature habits at home (digging, mud chimneys, push-ups, song, drone) · 8 Family and groups (built Dec 7) · ~~9 Signs in the world, then diet shaping stats~~ (moved to stage 16, Dec 10). The behavior pass ends at part 8; next is stage 10, Bond.
 
 **Part 1, Day and night (decided and built Nov 30; `src/world/sky.js`):**
 - **Real time with Atlanta's real sun and moon.** Out in Atlanta it's Atlanta's sky now; at home it's Atlanta's sky at the same time on your own clock (your 9pm looks like Atlanta's 9pm).
