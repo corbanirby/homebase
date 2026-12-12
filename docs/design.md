@@ -941,3 +941,17 @@ Based on what the real animals do. Code: `src/sim/family.js` (home), `familyOf` 
 - **Protective parents, like a trainer's team:** battle a young one and the grown members of its group within 10 tiles wait on the wild side's bench (dots under its health bar). When you beat or catch the young one, its parent comes in next ("rushes in to defend its young"). Battle a grown Duskhowl and the rest of its pack's grown ones are on the bench the same way. If the one in front slips away or loses interest, the next still comes in. XP counts for every one you beat, even if you then flee or lose. Beat or catch a mother carrying young and they jump off and run.
 
 **Kudzoon (idea from Corban, Dec 7, not built):** a Kudzoon slowly spreads kudzu over time at its favourite spot, until the kudzu swallows a tree and so on. Kudzoon keeps hatching from eggs.
+
+## Bond (stage 10, under discussion Dec 12)
+
+First answers from Corban (Dec 12); each part still to be discussed in depth before building:
+
+- **Scale:** 0–100 per creature, shown as 5 hearts on its card for now (may be hidden later). Hatched at home starts at 2 hearts; caught starts at 0–1 heart by temper.
+- **Builds it:** battles fought together (the main way); hand-feeding (favourite foods can come later); walking together on your vine, counted in steps rather than time. Petting doesn't count (could get annoying). Nursing it back after fainting doesn't count, since fainting lowers bond.
+- **Lowers it:** fainting in battle (the main way); going hungry or starving in your care; neglect, kept minimal.
+- **Fainting:** the weaker the bond, the farther it runs: 5 hearts stays with you, 4 runs off on the same screen, 3 to a neighbouring screen, 2 two screens away, 1 three away, and so on; maybe it wanders farther as time passes. To decide: whether it flees the moment it faints in battle or at the end.
+- **Foraging and basking:** a lower bond means a chance (a percentage) of not coming back, kept a small risk; coming back adds a little bond.
+- **Following:** high-bond creatures come to greet you at home and stay close on trips. To discuss: what distracts a creature from following you.
+- **Battle:** a high bond helps it fight a little better.
+- **Obedience:** creatures below level 20 always obey; above that, a chance to disobey (use a different move, do nothing, …) unless the bond is high enough: about 3 hearts for level 30, 4 for level 40, 5 for level 50+.
+- **Death and spirits:** later.
