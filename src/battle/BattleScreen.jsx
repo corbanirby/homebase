@@ -514,12 +514,12 @@ export function BattleScreen({playerCreature,wildCreature:wildCreature0,foeBench
             <HpBar current={enemy.battleHp} max={enemy.maxHp} label={"Wild "+speciesOf(wildCreature).name} level={enemy.level} sex={wildCreature.sex}/>
             {foesRef.current.length>1&&<div style={{display:"flex",gap:4,justifyContent:"flex-end"}} title="On the wild side">{foesRef.current.map((f,i)=><span key={i} style={{width:8,height:8,borderRadius:4,background:i<foeIdx?"#475569":i===foeIdx?"#fca5a5":"#f87171",opacity:i<foeIdx?0.5:1,border:"1px solid rgba(0,0,0,0.4)"}}/>)}</div>}
           </div>
-          <BattleSprite creature={wildCreature} size={120} flipped={true} shake={shakeE} burst={burstE}/>
+          <BattleSprite creature={{...wildCreature,clawLost:enemy.clawLost,clawLostAt:enemy.clawLostAt}} size={120} flipped={true} shake={shakeE} burst={burstE}/>
         </div>
         {field&&FIELDS[field.id]?<div style={{textAlign:"center",color:"#a3e635",fontSize:12}} title={FIELDS[field.id].text}>{FIELDS[field.id].icon} {FIELDS[field.id].name} · {field.turns} {field.turns===1?"turn":"turns"}<div style={{fontSize:10,color:"#65a30d"}}>{FIELDS[field.id].text}</div></div>
           :<div style={{textAlign:"center",color:"rgba(255,255,255,0.07)",fontSize:26,letterSpacing:8}}>— vs —</div>}
         <div style={{display:"flex",justifyContent:"flex-start",alignItems:"flex-end",gap:12}}>
-          <BattleSprite creature={activeCreature} size={120} shake={shakeP} burst={burstP}/>
+          <BattleSprite creature={{...activeCreature,clawLost:player.clawLost,clawLostAt:player.clawLostAt}} size={120} shake={shakeP} burst={burstP}/>
           <div style={{display:"flex",flexDirection:"column",gap:4}}>
             <StatusBadges b={player}/>
             <HpBar current={player.battleHp} max={player.maxHp} label={activeCreature.name||"Yours"} level={player.level} sex={activeCreature.sex} xp={{xp:player.xp||0,need:xpToNext(player)}}/>
