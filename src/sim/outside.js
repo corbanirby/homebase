@@ -1,3 +1,5 @@
+import { addXp, withBonus, winXp } from "../creatures/leveling.js";
+import { levelUpMoves } from "../battle/moves.js";
 import { wildLikedDir } from "./likes.js";
 import { newId } from "../engine/ids.js";
 import { isPassable, isCover } from "../world/tiles.js";
@@ -150,6 +152,7 @@ function stepIntro(intro, dt) {
   for (const zk of Object.keys(next)) { for (const sp of Object.keys(next[zk])) if (next[zk][sp] < GONE && !(intro[zk]?.[sp] == null && next[zk][sp] > 0)) delete next[zk][sp]; if (!Object.keys(next[zk]).length) delete next[zk]; }
   return next;
 }
+const WILD_WINS_PER_DAY = 3;
 // While you're away: introduced populations change, zone levels grow, and creatures you released grow older
 export function regrowPops(world, now = Date.now(), speed = 1) {
   const days = Math.max(0, (now - (world.popsAt || now)) * speed / DAY);
@@ -160,7 +163,19 @@ export function regrowPops(world, now = Date.now(), speed = 1) {
   const lv = {};
   for (const z of zones().list) lv[z.key] = growLevel(areaLevel(world, z.key), areaPotential(z.key), days);
   const gone = [], released = [];
-  for (const r of world.released || []) { const age = r.age + days * DAY; if (age >= r.maxAge) gone.push({ id: r.id, cause: "old age" }); else released.push({ ...r, age, stageId: lifeStage({ ...r, age }).id }); }
+  for (const r0 of world.released || []) {
+    const age = r0.age + days * DAY; if (age >= r0.maxAge) { gone.push({ id: r0.id, cause: "old age" }); continue; }
+    let r = { ...r0, age, stageId: lifeStage({ ...r0, age }).id };
+    // Living wild (Dec 13): each day it gets the XP of about 3 wins against creatures at its zone's level
+    // (its stage's XP bonus too), so it climbs fast below the zone and slowly above it, learning moves as
+    // it goes. Below the zone's level, life is risky: about 1% a day for each level it's short (up to
+    // 10%) of losing a fight and dying; at or above the zone's level it's safe.
+    const L = lv[releasedZone(r)] ?? areaLevel(world, releasedZone(r)), short = L - (r.level || 1);
+    if (short > 0 && Math.random() > Math.pow(1 - Math.min(0.1, 0.01 * short), days)) { gone.push({ id: r.id, cause: "battle" }); continue; }
+    const g = addXp(r, withBonus(r, winXp(L)) * WILD_WINS_PER_DAY * days), up = levelUpMoves(r, g.level);
+    r = { ...r, xp: g.xp, level: g.level, moves: up.moves };
+    released.push(r);
+  }
   return { ...world, intro, popsAt: now, lv, released, releasedGone: [...(world.releasedGone || []), ...gone] };
 }
 // Old saves (16×16 areas with numbers that went up and down): natives are now steady, so the
