@@ -83,7 +83,7 @@ export const SPECIES = {
   glimmerwick: { no:7, name:"Glimmerwick", active:"night", flies:["adult","elder"], liesFlat:["baby"], growth:"fast", found:{ meadow:1, creek:0.5, forest:0.25 }, rarity:1, catchK:1.25, appetite:"small", critters:["snail"], stageStats:{ baby:{hp:0.49,atk:0.34,def:0.39,ele:0.85,res:0.62,spd:0.66}, adolescent:{hp:0.45,atk:0.20,def:0.95,ele:1.02,res:1.05,spd:0.25}, adult:{hp:0.52,atk:0.45,def:0.52,ele:1.25,res:0.82,spd:1.25}, elder:{hp:0.51,atk:0.45,def:0.51,ele:1.05,res:0.93,spd:1.11} }, base:{hp:0.75,atk:0.7,def:0.75,ele:1.35,res:1.0,spd:1.35}, fastHours:12, path:"sprites/glimmerwick", palette:{ main:{ hue:57, width:18, minSat:0.4, range:45 }, accent:{ hue:0, width:15, minSat:0.5, range:30 } }, types:["Electric","Bug"], lifespanDays:14,
     // Life cycle like a real firefly (decided Nov 30): glowworm 5 days (Electric/Earth, grounded), pupa 2 days
     // (Bug/Earth; doesn't move or eat, a slow wall), adult 5 and elder 2 (Electric/Bug). Its lantern glows (glow:true).
-    stageEnds:[5/14,7/14,12/14], stageTypes:{ baby:["Electric","Earth"], adolescent:["Bug","Earth"] }, stageLabels:{ baby:"Glowworm", adolescent:"Pupa" }, pupa:true, glow:true, habitat:{ wet:[0.3,0.6,0.95] }, eats:HOMEFOOD,
+    stageEnds:[5/14,7/14,12/14], stageTypes:{ baby:["Bug","Earth"], adolescent:["Bug","Earth"] }, stageLabels:{ baby:"Glowworm", adolescent:"Pupa" }, pupa:true, glow:true, habitat:{ wet:[0.3,0.6,0.95] }, eats:HOMEFOOD,
     diet:"Nectar and dew", based:"Firefly", biomes:{ meadow:0.9, creek:0.7, forest:0.3 }, sizeMul:0.5, temper:[0.1,0.5],
     // Afterglow: whatever knocks it out may be left paralyzed
     trait:"afterglow", elder:{ spd:0.8, ele:1.05 }, stamina:0.7,
