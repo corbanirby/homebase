@@ -964,3 +964,8 @@ First answers from Corban (Dec 12); each part still to be discussed in depth bef
 - A distracted follower runs ahead to the thing; eating gives it 10% fullness; one that chases a wild creature starts a battle with itself leading ("X runs at a wild Y!"). Act next to a waiting one: "Call X".
 - Greeting: for 45 seconds after you come home, eligible creatures walk over; a heart floats up when they reach you.
 - Disobeying with only one move known: it just won't listen.
+
+## While-you-were-away report (Dec 13)
+- The list scrolls and the Continue button always stays in view.
+- Lines are grouped: hunger warnings first, then deaths, then one line each for eggs hatched, eggs laid ("3 mothers laid 10 eggs: …"), new pairs, and growing up (one line per stage). The "Your creatures grazed N times" line is gone.
+- Fix: while you're away, a hungry Kudzoon in shade now creeps out to the sunniest open spot within 8 tiles, as it does while you play (it used to stay put and could starve under trees).

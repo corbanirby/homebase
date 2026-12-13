@@ -1849,12 +1849,15 @@ export default function Homebase(){
       {/* While you were away */}
       {awayReport&&(
         <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.75)",zIndex:200,display:"flex",alignItems:"center",justifyContent:"center",padding:16}}>
-          <div style={{width:"100%",maxWidth:320,background:"#141414",border:"1px solid #2a3520",borderRadius:12,padding:"16px",display:"flex",flexDirection:"column",gap:10}}>
+          <div style={{width:"100%",maxWidth:320,maxHeight:"calc(100dvh - 48px)",background:"#141414",border:"1px solid #2a3520",borderRadius:12,padding:"16px",display:"flex",flexDirection:"column",gap:10,boxSizing:"border-box"}}>
             <div style={{color:"#c8e6a0",fontSize:15,letterSpacing:"0.08em"}}>{awayReport.title||"While you were away"}</div>
             {awayReport.awayMs>=60000&&<div style={{color:"#6a7a5a",fontSize:12}}>{formatDuration(awayReport.awayMs)}</div>}
+            {/* (Dec 13) the list scrolls; the button stays in view below it */}
+            <div style={{overflowY:"auto",WebkitOverflowScrolling:"touch",minHeight:0,flex:"1 1 auto",display:"flex",flexDirection:"column",gap:8}}>
             {awayReport.lines.length
               ?awayReport.lines.map((l,i)=><div key={i} style={{color:"#cbd5c0",fontSize:13,lineHeight:1.5}}>• {l}</div>)
               :<div style={{color:"#cbd5c0",fontSize:13}}>All was quiet in your homebase.</div>}
+            </div>
             <button onClick={()=>setAwayReport(null)} style={{marginTop:4,background:"rgba(200,230,160,0.14)",border:"1.5px solid rgba(200,230,160,0.4)",borderRadius:10,color:"#e3f5c8",fontFamily:"Georgia,serif",fontSize:14,padding:"10px",cursor:"pointer"}}>Continue</button>
           </div>
         </div>

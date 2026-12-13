@@ -48,6 +48,19 @@ export function catchUp(state, land, ms) {
       // what they eat; others graze, drink sap or sip nectar at the nearest plant they eat;
       // with nothing they eat at home, they scrounge moss or cattail at half the value
       const dt = dietOf(c);
+      // (Dec 13) A hungry Kudzoon in shade creeps out to the sunniest open spot within 8 tiles,
+      // as it would while you play (it used to stay put while you were away, and could starve under trees)
+      if (dt.sun && !isPupa(c) && c.fullness < HUNGRY_AT && land?.cells) {
+        const here = sunGain(land.cells[Math.floor(c.row)]?.[Math.floor(c.col)], 1);
+        let best = null, bs = here * 1.2;
+        for (let dr = -8; dr <= 8; dr++) for (let dc = -8; dc <= 8; dc++) {
+          const r = Math.floor(c.row) + dr, cc = Math.floor(c.col) + dc, cell = land.cells[r]?.[cc], d = Math.hypot(dc, dr);
+          if (!cell || d > 8) continue;
+          const v = sunGain(cell, 1) / (1 + d * 0.03);
+          if (v > bs) { bs = v; best = { col: cc + 0.5, row: r + 0.5 }; }
+        }
+        if (best) { c.col = best.col; c.row = best.row; c.state = "wander"; c.targetId = null; c.path = null; c.spot = null; }
+      }
       if (dt.sun && !isPupa(c)) c.fullness = Math.min(1, c.fullness + slice * sunGain(land?.cells[Math.floor(c.row)]?.[Math.floor(c.col)], homeDayAt(Date.now() - left + slice / 2)));
       if (!isPupa(c) && c.fullness < HUNGRY_AT && dt.critters.length) {
         let bk = null, bd = Infinity;
@@ -99,17 +112,24 @@ export function catchUp(state, land, ms) {
     rest.remains = rm.remains; plants = rm.plants;
   }
 
-  const lines = [...deaths, ...grew];
-  if (failed.length) lines.push(`${failed.length} ${failed.length === 1 ? "egg" : "eggs"} didn't make it on ground that didn't suit ${failed.length === 1 ? "it" : "them"}`);
-  for (const p of paired) lines.push(`${p.a} and ${p.b} paired up`);
-  for (const l of laid) lines.push(`${l.mother} laid ${l.n} ${l.n === 1 ? "egg" : "eggs"}`);
-  if (hatched.length) lines.push(`${hatched.length} ${hatched.length === 1 ? "egg" : "eggs"} hatched: ${hatched.map(h => h.name).join(", ")}`);
-  if (meals) lines.push(`Your creatures grazed ${meals} ${meals === 1 ? "time" : "times"}`);
+  // (Dec 13) Grouped so a long time away still fits: warnings and deaths first, then one line each for
+  // hatchings, eggs laid, new pairs and growing up (each stage); the "grazed N times" line is gone
+  const lines = [];
   const alive = new Set(creatures.map(c => c.name)), weakLeft = [...weakNow].filter(n => alive.has(n));
-  if (weakLeft.length) lines.push(`${weakLeft.join(" and ")} ${weakLeft.length === 1 ? "is" : "are"} weak from hunger. Feed ${weakLeft.length === 1 ? "it" : "them"} soon or ${weakLeft.length === 1 ? "it" : "they"} will starve; more plants would help.`);
+  if (weakLeft.length) lines.push(`${listNames(weakLeft)} ${weakLeft.length === 1 ? "is" : "are"} weak from hunger. Feed ${weakLeft.length === 1 ? "it" : "them"} soon or ${weakLeft.length === 1 ? "it" : "they"} will starve; more plants would help.`);
+  lines.push(...deaths);
+  if (hatched.length) lines.push(`${hatched.length} ${hatched.length === 1 ? "egg" : "eggs"} hatched: ${listNames(hatched.map(h => h.name))}`);
+  if (laid.length) { const n = laid.reduce((a, l) => a + l.n, 0); lines.push(laid.length === 1 ? `${laid[0].mother} laid ${n} ${n === 1 ? "egg" : "eggs"}` : `${laid.length} mothers laid ${n} eggs: ${listNames(laid.map(l => l.mother))}`); }
+  if (failed.length) lines.push(`${failed.length} ${failed.length === 1 ? "egg" : "eggs"} didn't make it on ground that didn't suit ${failed.length === 1 ? "it" : "them"}`);
+  if (paired.length) lines.push(`${paired.length === 1 ? "New pair" : "New pairs"}: ${listNames(paired.map(p => `${p.a} & ${p.b}`))}`);
+  const byStage = {};
+  for (const g of grew) { const m = g.match(/^(.*) grew into (an? .*)$/); if (m) (byStage[m[2]] = byStage[m[2]] || []).push(m[1]); }
+  for (const [st, names] of Object.entries(byStage)) lines.push(`${listNames(names)} grew into ${names.length === 1 ? st : st.replace(/^an? /, "") + "s"}`);
   return { state: { ...state, ...rest, plants, critters, surfaced: [], creatures, clock: (state.clock || 0) + ms }, report: { awayMs: ms, lines }, plantStats };
 }
 
+// "A", "A and B", "A, B and C"
+export const listNames = a => a.length <= 1 ? (a[0] || "") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
 export function formatDuration(ms) {
   const m = Math.floor(ms / 60000);
   if (m < 1) return "less than a minute";
