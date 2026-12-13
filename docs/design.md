@@ -270,6 +270,7 @@ Built in stages, each one playable and tested before the next. Placeholder art (
 | 14 | **Climbing levels by catching** (to discuss first) | Today the catch chance ignores how strong your creature is, so level-20s can catch 30s, those catch 40s, and so on, skipping training. Options raised Dec 9: catching gets much harder above your lead's level; creatures caught above your level don't obey until their bond grows; a player level that sets what you can catch or command; raised creatures stronger than wild ones of the same level (bond bonus, move mastery). Ties to Bond (10), Catching (11) and Mentoring (12). |
 | 15 | **How creatures interact with each other** (to discuss first) | Added Dec 10 by Corban; details to come. |
 | 16 | **Signs in the world, and diet shaping stats** (moved here Dec 10 from the behavior pass) | Signs: tracks, rustling, ripples, song, eyeshine, glow. Then what a creature eats shaping its stats. |
+| 17 | **Overcrowding at the homebase** (to discuss first) | Added Dec 13 by Corban, after a Day 34 homebase reached 121 creatures and 7 eggs: the land is packed and the names pile on top of each other. What should keep numbers in check, and what crowding should do. |
 
 **Later:** wood and ore, fences and structures, natural events (drought, storms, disease), real-time day and night, more species, real map data, servers.
 
