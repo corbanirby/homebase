@@ -297,6 +297,10 @@ Built in stages, each one playable and tested before the next. Placeholder art (
 
 - The creature gene catalog is in the separate doc "Homebase Creature Genes".
 
+## Running from battle (decided and built Dec 13)
+
+Pokémon-style escape. If your creature's Speed (with stat stages and fatigue) is at least the wild one's, running always works. Otherwise the chance is (your Speed × 128 ÷ its Speed + 30 × earlier failed tries this battle) ÷ 256: about half the Speed ratio on the first try, then about +12% per failed try. A failed try ("Couldn't get away!") costs your turn and the wild creature attacks. Tangled still can't run (unless the tail was dropped). Examples against a creature twice as fast: 25%, 37%, 48%, 60%, 72%.
+
 ## Status effects (decided November 14)
 
 Not built as one system. Each status goes in when the first species that uses it gets its moves (stage 9, species by species).

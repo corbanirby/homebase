@@ -6,7 +6,7 @@ import { lifeStage, speciesOf, creatureSprite, useSpritesLoaded, CreatureIcon, g
 import { typeBg, typeEdge } from "../creatures/typeTint.js";
 import { levelUpMoves, TYPE_COLORS } from "./moves.js";
 import { moveEffectText, FIELDS } from "./movelist.js";
-import { makeBattler, battleStats, executeBattleMove, endOfRound, aiPickMove, goesFirst, benchState, usableMoves, isPhysical, leechDrain, isTangled } from "./engine.js";
+import { makeBattler, battleStats, executeBattleMove, endOfRound, aiPickMove, goesFirst, benchState, usableMoves, isPhysical, leechDrain, isTangled, fleeChance } from "./engine.js";
 import { STATUS, toWorld, toBattle } from "./statuses.js";
 
 // ─── Battle components ────────────────────────────────────────────────────────
@@ -103,7 +103,7 @@ export function BattleScreen({playerCreature,wildCreature:wildCreature0,foeBench
   // The wild side can have more than one (part 8, Dec 7): a young one's parent, or the rest of a
   // Duskhowl pack, wait on its bench and come in one at a time, like a trainer's team
   const[wildCreature,setWildCreature]=useState(wildCreature0);
-  const ranRef=useRef(false);
+  const ranRef=useRef(false), fleeTriesRef=useRef(0);
   const foesRef=useRef([wildCreature0,...foeBench]), foeIdxRef=useRef(0), beatenRef=useRef([]);
   const[foeIdx,setFoeIdx]=useState(0);
   const[enemy,setEnemy]=useState(()=>makeBattler({...wildCreature0,wild:true},biome));
@@ -473,7 +473,15 @@ export function BattleScreen({playerCreature,wildCreature:wildCreature0,foeBench
   }
   function fleeBattle(){
     if(phase==="end") return;
-    const p=playerRef.current; ranRef.current=true; // (running counts as a loss for bond)
+    const p=playerRef.current;
+    // A slower creature can fail to get away; the failed try costs its turn
+    if(Math.random()>=fleeChance(p,enemyRef.current,fleeTriesRef.current,fieldRef.current)){
+      if(!claimTurn()) return;
+      fleeTriesRef.current++;
+      doEnemyTurn(enemyRef.current,p,[{msg:"Couldn't get away!"}]);
+      return;
+    }
+    ranRef.current=true; // (running counts as a loss for bond)
     if(beatenRef.current.length){ setPhase("end"); endBattle("flee",p,null); return; }
     setPhase("end"); setLog(l=>[...l,"Got away safely!"]);
     setTimeout(()=>onEnd("flee",{...p,hp:p.battleHp/p.maxHp},null,0,battleResults(p)),1200);

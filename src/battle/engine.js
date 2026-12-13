@@ -104,11 +104,18 @@ export const typesOf = c => { const sp = speciesOf(c); return sp.stageTypes?.[li
 export const benchState = b => ({ statMods: b.statMods, fx: b.fx, stamina: b.stamina, fatigued: b.fatigued, kdGuard: b.kdGuard, status: b.status, heldOn: b.heldOn });
 // Speed right now: stages, tiredness, Tangle (−20/−35%), Drowsy, and an overgrown field slowing non-Plant creatures
 const TANGLE_SPD = [1, 0.8, 0.65, 0.65];
-const effSpd = (b, field = null) => applyStatMod(b.spd, b.statMods?.spd || 0) * (b.fatigued ? 0.8 : 1)
+export const effSpd = (b, field = null) => applyStatMod(b.spd, b.statMods?.spd || 0) * (b.fatigued ? 0.8 : 1)
   * TANGLE_SPD[Math.min(3, level(b.fx, "tangle"))] * (has(b.fx, "drowsy") ? 0.8 : 1)
   * (field?.id === "overgrown" && !(b.types || []).includes("Plant") ? 0.8 : 1)
   * (field?.id === "hotrocks" && (b.types || []).includes("Plant") ? 0.8 : 1);
 // Who acts first this turn: the faster one, with a little luck
+// Running from a wild battle (Pokémon-style): always works if you're at least as fast;
+// otherwise about half the Speed ratio, plus 30/256 (about 12%) for each failed try this battle.
+export function fleeChance(a, b, tries = 0, field = null) {
+  const as = effSpd(a, field), bs = effSpd(b, field);
+  if (as >= bs) return 1;
+  return Math.min(1, (Math.floor(as * 128 / bs) + 30 * tries) / 256);
+}
 export function goesFirst(a, b, field = null) {
   return effSpd(a, field) * (0.9 + Math.random() * 0.2) >= effSpd(b, field);
 }
