@@ -108,7 +108,7 @@ export function hatchEgg(egg, names = [], parentNames = []) {
   const baby = {
     id: egg.id, type: "creature", dietV: 1, species: egg.species, name: pickName(names, parentNames, dna), sex: Math.random() < 0.5 ? "F" : "M",
     col: egg.col, row: egg.row, dna, genome: egg.genome, shown, moves, ...(egg.parts ? { parts: egg.parts } : {}),
-    motherId: egg.motherId, fatherId: egg.fatherId, generation: egg.generation, bornAt: null,
+    motherId: egg.motherId, fatherId: egg.fatherId, generation: egg.generation, bornAt: null, bond: 40, // (hatched at home: 2 hearts)
     age: 0, maxAge: sp.lifespanDays * DAY * dna.lifespan, stageId: "baby",
     fullness: 0.7, hp: 1, habitat: 1, level: 1, xp: 0, levelV: 3,
     dcol: 0, drow: 0, wanderTimer: 0, state: "wander", targetId: null, biteTimer: 0, petAt: 0,

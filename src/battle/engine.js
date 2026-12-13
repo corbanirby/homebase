@@ -1,3 +1,5 @@
+import { bondStatK, heartsOf, HOLD_ON, disobeyChance, disobey } from "../creatures/bond.js";
+import { sky } from "../world/sky.js";
 import { deriveMoves, staminaCost, isLight, masteryTier } from "./moves.js";
 import { STATUS, addStatus, tickTurn, level, has, toBattle, maxStamina, FEAR_CHANCE, BLIND_ACC, CONFUSE_CHANCE, PARALYSIS_CHANCE, BURN_DMG, BURN_ATK, BLEED_DMG, STAMINA_TIRING, STAMINA_BACK, statusText } from "./statuses.js";
 import { lifeStage, speciesOf, instarOf, moulting, clawGone, INSTAR_HP, EXTRA_MOULTS_MAX, EXTRA_HP } from "../creatures/species.jsx";
@@ -60,7 +62,7 @@ export function battleStats(c, biome = null) {
   const lv = c.level || 1, sp = speciesOf(c), st = lifeStage(c).id;
   // Each species has its own stats for each life stage (tier and stage strength built in)
   const staged = sp.stageStats?.[st];
-  const k = (staged ? 1 : STAGE_POWER[st] || 1) * conditionFactor(c) * habitatAdvantage(c, biome);
+  const k = (staged ? 1 : STAGE_POWER[st] || 1) * conditionFactor(c) * habitatAdvantage(c, biome) * bondStatK(c); // (bond: −3% to +8%)
   const base = sp.base || {}, eld = sp.elder || { atk: 0.85, ele: 0.85, spd: 0.85 };
   const b = key => staged ? staged[key] ?? 1 : (base[key] ?? 1) * (st === "elder" ? eld[key] ?? 1 : 1);
   const out = {
@@ -94,12 +96,12 @@ export function makeBattler(c, biome = null, carry = null) {
     statMods: carry?.statMods ? { ...carry.statMods } : { atk:0, def:0, spd:0, ele:0, res:0 },
     fx: carry?.fx ? [...carry.fx] : [...toBattle(c.statuses), ...(c.startFx || [])], // (startFx: a wild one's head start from the map, e.g. playing dead, Stalk ready)
     maxSta, stamina: carry?.stamina ?? Math.round((c.stamina ?? 1) * maxSta), fatigued: carry?.fatigued ?? !!c.fatigued,
-    kdGuard: carry?.kdGuard ?? 0, attacked: false };
+    kdGuard: carry?.kdGuard ?? 0, heldOn: carry?.heldOn ?? false, attacked: false };
 }
 // A creature's types right now (some change as they grow: Thrummet is Bug/Earth as a nymph)
 export const typesOf = c => { const sp = speciesOf(c); return sp.stageTypes?.[lifeStage(c).id] || sp.types || ["Normal"]; };
 // What a battler takes to the bench (and back)
-export const benchState = b => ({ statMods: b.statMods, fx: b.fx, stamina: b.stamina, fatigued: b.fatigued, kdGuard: b.kdGuard, status: b.status });
+export const benchState = b => ({ statMods: b.statMods, fx: b.fx, stamina: b.stamina, fatigued: b.fatigued, kdGuard: b.kdGuard, status: b.status, heldOn: b.heldOn });
 // Speed right now: stages, tiredness, Tangle (−20/−35%), Drowsy, and an overgrown field slowing non-Plant creatures
 const TANGLE_SPD = [1, 0.8, 0.65, 0.65];
 const effSpd = (b, field = null) => applyStatMod(b.spd, b.statMods?.spd || 0) * (b.fatigued ? 0.8 : 1)
@@ -158,9 +160,10 @@ function fallAsleep(b, msgs) {
 }
 // A hit that would knock it out: Deep Crown holds it at 1 HP (once)
 function holdOn(b, msgs) {
-  if (b.battleHp > 0 || !has(b.fx, "deepcrown")) return;
-  b.battleHp = 1; b.fx = b.fx.filter(f => f.id !== "deepcrown");
-  msgs.push(`${b.label} holds on by its roots!`);
+  if (b.battleHp > 0) return;
+  if (has(b.fx, "deepcrown")) { b.battleHp = 1; b.fx = b.fx.filter(f => f.id !== "deepcrown"); msgs.push(`${b.label} holds on by its roots!`); return; }
+  // Bond (Dec 13): at 5 hearts, once a battle, a 10% chance to hold on for you
+  if (!b.wild && !b.heldOn && heartsOf(b) >= 5 && Math.random() < HOLD_ON) { b.battleHp = 1; b.heldOn = true; msgs.push(`${b.label} holds on for you!`); }
 }
 const heal = (b, frac, msgs) => {
   if (has(b.fx, "festering")) { msgs.push(`${b.label}'s festering wound won't heal!`); return; }
@@ -191,6 +194,17 @@ export function executeBattleMove(atk,def,move,field=null) {
   if (ac.charging) { const m=(ac.moves||[]).find(x=>x.id===ac.charging); if (m) move=m; }
   // Berserk: it picks its own move, the strongest physical one it has
   if (has(ac.fx,"berserk") && !ac.charging) { const ph=(ac.moves||[]).filter(m=>isPhysical(m)&&m.power>0).sort((a,b)=>b.power-a.power)[0]; if (ph) move=ph; }
+  // Bond (Dec 13): one whose level needs more hearts than it has may not listen (40% another of its
+  // moves, 40% nothing, 20% a status that fits its temper)
+  else if (!ac.wild && !ac.charging && move && Math.random() < disobeyChance(ac)) {
+    const d = disobey(ac, sky("out").day);
+    if (d.kind === "move") {
+      const other = (ac.moves || []).filter(m => m.id !== move.id && !(m.needs && !ac.fx?.some(f => f.id === m.needs)));
+      if (other.length) { move = other[Math.floor(Math.random() * other.length)]; msgs.push(`${ac.label} ignores you and uses ${move.name}!`); }
+      else { msgs.push(`${ac.label} won't listen!`); return done(); }
+    } else if (d.kind === "nothing") { msgs.push(`${ac.label} ${d.text}!`); return done(); }
+    else { msgs.push(`${ac.label} won't listen and gets worked up!`); giveStatus(ac, d.status, d.status === "drowsy" ? 5 : 2, msgs); return done(); }
+  }
   // Losing the turn, in order: knocked down, paralysis, frozen (older moves), fear
   if (has(ac.fx,"knocked")) { ac.fx=ac.fx.filter(f=>f.id!=="knocked"); ac.kdGuard=2; msgs.push(`${ac.label} is getting back up!`); return done(); }
   if (has(ac.fx,"asleep")) { msgs.push(`${ac.label} is fast asleep.`); return done(); }

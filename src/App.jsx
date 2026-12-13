@@ -5,7 +5,7 @@ import { newId, setNextId } from "./engine/ids.js";
 import { readSave, writeSave, clearSave, timeAgo } from "./engine/save.js";
 import { catchUp, formatDuration } from "./engine/time.js";
 import { makeBattler, executeBattleMove, endOfRound, aiPickMove, leechDrain, typesOf } from "./battle/engine.js";
-import { isPassable } from "./world/tiles.js";
+import { isPassable, isCover } from "./world/tiles.js";
 import { makeLand, deriveMap, growLand, trample, timeSpeed, SOILS } from "./world/land.js";
 import { likeAt, likeWord, likesOf } from "./sim/likes.js";
 import { buildGround, drawWorld, SOIL_COLORS, PET_LIGHT_MS, PLAYER_LOOKS, setPlayerLook } from "./world/render.js";
@@ -30,6 +30,9 @@ import { deriveMoves, levelUpMoves, initLearnset, refreshMoves, hasLearnset, mov
 import { moveEffectText } from "./battle/movelist.js";
 import { ensureParts, shownParts, hiddenParts, partName } from "./creatures/parts.js";
 import { tickStatuses, restoreStamina, statusSummary, staminaWord, TURN_MS, STATUS } from "./battle/statuses.js";
+import { bondOf, heartsOf, withBond, caughtBond, addBond } from "./creatures/bond.js";
+import { loseCreature, findLost, stepLost, huntLost, lostNear } from "./sim/lost.js";
+import { pickDistraction, DISTRACT_TEXT, LINGER_TICKS, WANDER_DIST } from "./sim/follow.js";
 import { BattleScreen } from "./battle/BattleScreen.jsx";
 import DPad from "./ui/DPad.jsx";
 
@@ -115,8 +118,28 @@ const keepStage=c=>{
   return {...c,age:Math.ceil(c.maxAge*stageEnds(c)[was-1])+1};
 };
 // A creature you released has died out in the wild: its family record says so
+// Hand-feeding builds bond (Dec 12): +1 a meal, up to +3 a day
+const handFed=(c,clock=0)=>{ const day=Math.floor(clock/86400000), n=c.fedDay===day?(c.fedN||0):0;
+  return n>=3?{...c,idleMs:0,neglectWeeks:0}:{...addBond(c,1),fedDay:day,fedN:n+1,idleMs:0,neglectWeeks:0}; };
+// Lost creatures (Bond, Dec 12) that went wild or were killed by a hunter: out of your list for good.
+// Returns { state, lines }
+function settleLost(state, wild, events = []) {
+  let st = state; const lines = [];
+  for (const e of wild) {
+    const d = applyDeaths({ ...st, creatures: [...st.creatures, e.c] }, [{ c: e.c, cause: "released" }], st.clock || 0, { leaveRemains: false });
+    st = { ...d.state, world: releaseToWild(d.state.world, { ...e.c, hp: Math.max(0.3, e.c.hp ?? 0.3) }, e.col, e.row, Date.now()) };
+    lines.push(`${e.c.name} never found its way back and has gone wild`);
+  }
+  for (const ev of events) {
+    if (ev.type !== "killed") continue;
+    const d = applyDeaths({ ...st, creatures: [...st.creatures, ev.e.c] }, [{ c: ev.e.c, cause: "hunted" }], st.clock || 0, { leaveRemains: false });
+    st = { ...d.state, world: addWildRemains(d.state.world, ev.e.c, ev.e.col, ev.e.row, st.clock || 0, ev.e.c.name) };
+    lines.push(`${ev.e.c.name} was found by a wild ${speciesOf(ev.hunter).name} while it was lost, and didn't survive`, ...d.lines);
+  }
+  return { state: st, lines };
+}
 const releasedGone=(remembered,gone)=>(remembered||[]).map(r=>{ const g=gone.find(x=>x.id===r.id); return g?{...r,dead:true,released:false,cause:g.cause}:r; });
-const withTripFields=s0=>{ const s=seedsToFood(podSeedsToPods(withPods(toZones(freshWorld({...s0,creatures:uniqueNames((s0.creatures||[]).map(c=>keepStage(migrateDiet(migrateLeveling(ensureMoves(ensureGenome(c)))))))}))))); return liftStarters({...s,where:s.where||"home",trip:s.trip||null,world:s.world||makePops(),food:s.food||{bogmoss:2,cattail:1},
+const withTripFields=s0=>{ const s=seedsToFood(podSeedsToPods(withPods(toZones(freshWorld({...s0,creatures:uniqueNames((s0.creatures||[]).map(c=>withBond(keepStage(migrateDiet(migrateLeveling(ensureMoves(ensureGenome(c))))))))}))))); return liftStarters({...s,where:s.where||"home",trip:s.trip||null,world:s.world||makePops(),food:s.food||{bogmoss:2,cattail:1},
   pack:s.pack||[],holding:s.holding??null,remembered:s.remembered||[],remains:s.remains||[]}); };
 // Saves hit by the old catch-up bug can have two creatures sharing an id: the later ones get new ids
 // (the vine, bag and pods keep pointing at the first)
@@ -264,9 +287,13 @@ export default function Homebase(){
     const {state,report}=advanceAway(withTripFields(fixDuplicateIds({...d.state,critters:d.state.critters||seedCritters(d.land),jar:d.state.jar||{},vine:d.state.vine||[],events:[],floats:[]})),d.land,away,speedRef.current);
     const map=deriveMap(d.land);
     mapRef.current=map; groundRef.current=buildGround(map);
-    stateRef.current=state; tickRef.current=0;
+    // Lost ones kept drifting and healing while you were away; some may have gone wild
+    let st=state, lostLines=[];
+    if(st.lost?.length){ const r=stepLost(st,atlanta().tiles,away*(speedRef.current||1)); const z=settleLost(r.state,r.wild); st=z.state; lostLines=z.lines; }
+    stateRef.current=st; tickRef.current=0;
     refreshUi();
-    if(report&&away>=60000&&(state.where!=="out"||report.lines.length)) setAwayReport(report);
+    if(lostLines.length) setAwayReport({...(report||{awayMs:away,lines:[]}),lines:[...(report?.lines||[]),...lostLines]});
+    else if(report&&away>=60000&&(state.where!=="out"||report.lines.length)) setAwayReport(report);
     setScreen("game");
   },[]);
 
@@ -372,7 +399,12 @@ export default function Homebase(){
   const teamHurt=s=>{ const ids=teamIds(s); return s.creatures.some(c=>ids.has(c.id)&&!c.isEgg&&((c.hp??1)<0.999||(c.statuses||[]).length||(c.stamina??1)<0.99||c.fatigued)); };
   const actHint=()=>{
     const s=stateRef.current; if(!s) return null;
-    if(s.where==="out") return outsideAct(s);
+    if(s.where==="out"){
+      const tp=s.trip.player, l=lostNear(s,tp.col,tp.row); if(l) return {kind:"lost",label:`Bring ${l.c.name} back`,id:l.id};
+      const dis=s.trip.distract, fp=s.trip.followPos, fc=s.trip.follow&&s.creatures.find(c=>c.id===s.trip.follow.id);
+      if(dis&&fp&&fc&&Math.hypot(fp.col-tp.col,fp.row-tp.row)<1.8) return {kind:"call",label:`Call ${fc.name}`,id:fc.id};
+      return outsideAct(s);
+    }
     // Carrying an egg: at the door you take it out with you, anywhere else you set it down
     if(s.holding!=null) return nearMother()?{kind:"out",label:"Go out"}:{kind:"setdown",label:"Set egg down"};
     const c=nearestCreature();
@@ -396,6 +428,8 @@ export default function Homebase(){
     const hint=actHint();
     if(s0.where==="out"){
       if(!hint){ addFloat("Nothing to do here","#94a3b8",s0.trip.player); return; }
+      if(hint.kind==="call"){ stateRef.current={...s0,trip:{...s0.trip,distract:null}}; addFloat(`${s0.creatures.find(c=>c.id===hint.id)?.name} comes back to you`,"#86efac",s0.trip.player); return; }
+      if(hint.kind==="lost"){ const e=(s0.lost||[]).find(l=>l.id===hint.id); stateRef.current=findLost(s0,hint.id); addFloat(`Found ${e?.c.name}! Back with you`,"#86efac",s0.trip.player); refreshUi(); saveNow(); return; }
       if(hint.kind==="battle"){ startBattle(hint.wild,"approach"); return; }
       // A creature asleep in its burrow: one of yours that knows Dig digs it out (and leads the battle)
       if(hint.kind==="dig"){ startBattle(hint.wild,"dug",hint.digger); return; }
@@ -488,7 +522,7 @@ export default function Homebase(){
     const creatures=s.creatures.map(c=>leaving.has(c.id)&&c.pupaCell&&c.pupaCell!=="exposed"?{...c,pupaCell:"exposed"}:c);
     // (creatures you released may have died of old age while you were away)
     const world0=regrowPops(s.world||makePops(),now,speedRef.current), gone=world0.releasedGone||[];
-    stateRef.current={...s,creatures,where:"out",vine,pack:[],holding:null,trip,world:{...world0,releasedGone:[]},remembered:gone.length?releasedGone(s.remembered,gone):s.remembered,floats:[]};
+    stateRef.current={...s,creatures:creatures.map(c=>vine.includes(c.id)?{...c,idleMs:0,neglectWeeks:0}:c),where:"out",vine,pack:[],holding:null,trip,world:{...world0,releasedGone:[]},remembered:gone.length?releasedGone(s.remembered,gone):s.remembered,floats:[]};
     if(!outGroundRef.current) outGroundRef.current=buildGround(atlanta().tiles);
     addFloat("Atlanta","#c8e6a0",stateRef.current.trip.player);
     setPanel(null); setCardId(null); refreshUi(); saveNow();
@@ -509,7 +543,9 @@ export default function Homebase(){
       return {...c,col,row,state:"wander",targetId:null,path:null,dcol:0,drow:0};
     });
     const newcomers=s.trip.bag.length;
-    stateRef.current={...adv,clock:s.clock,where:"home",trip:null,world:s.world,creatures:[...adv.creatures,...back],floats:[]};
+    // Ones with 3+ hearts that are awake, fed and nearby come over to greet you (bond, Dec 13)
+    const greeted=adv.creatures.map(c=>!c.isEgg&&!c.asleep&&!c.air&&!c.perch&&heartsOf(c)>=3&&(c.fullness??1)>=HUNGRY_AT&&Math.hypot(c.col-pl.col,c.row-pl.row)<10?{...c,greetUntil:tickRef.current+900}:c);
+    stateRef.current={...adv,clock:s.clock,where:"home",trip:null,world:s.world,creatures:[...greeted,...back],floats:[]};
     const lines=[...(report?.lines||[])];
     if(beaten) lines.unshift("Your creatures were beaten, so you hurried home. They'll recover here.");
     if(newcomers) lines.unshift(`${newcomers} ${newcomers===1?"creature":"creatures"} from your bag moved into your homebase`);
@@ -610,8 +646,31 @@ export default function Homebase(){
   };
   const partyHp=c=>c.battleHp!=null&&c.maxHp?Math.max(c.fainted?0.05:0.05,c.battleHp/c.maxHp):(c.hp??1);
   const endBattle=()=>{ battleRef.current=null; setBattle(null); lastFrameRef.current=0; accRef.current=0; };
+  // Bond after a battle (Dec 12): a win +2 for each that fought (+1 if the foe was at or above its
+  // level); running −2 each; fainting −20, and one with under 5 hearts (before that) runs off
+  const bondAfterBattle=(result,extra,fainted)=>{
+    const s=stateRef.current, fought=new Set(extra?.fought||[]), clock=s.clock||0, foeLv=Math.max(0,...(extra?.foeLevels||[0]));
+    const win=result==="win"||result==="caught", ran=!!extra?.ran, runners=[];
+    const creatures=s.creatures.map(c=>{
+      if(!fought.has(c.id)&&!fainted.has(c.id)) return c;
+      let u={...c,idleMs:0,neglectWeeks:0};
+      if(fainted.has(c.id)){ const h=heartsOf(u); u=addBond(u,-20); if(h<5) runners.push({id:c.id,h}); }
+      else if(win) u=addBond(u,2+(foeLv>=(c.level||1)?1:0));
+      else if(ran) u=addBond(u,-2);
+      return u;
+    });
+    stateRef.current={...s,creatures};
+    if(!stateRef.current.trip) return;
+    for(const r of runners){
+      const sR=stateRef.current, c=sR.creatures.find(o=>o.id===r.id); if(!c) continue;
+      const tp=sR.trip.player;
+      stateRef.current=loseCreature(sR,{...c,hp:Math.max(0.05,Math.min(c.hp??0.05,0.05))},atlanta().tiles,{hearts:r.h,from:{col:tp.col+0.6,row:tp.row+0.2}});
+      addFloat(`${c.name} panics and runs off!`,"#fca5a5",tp);
+    }
+  };
   const handleBattleEnd=(result,fp,partIds,xpEach,extra)=>{
     const p=partyRef.current, wild=battleRef.current?.wild;
+    const fainted=new Set([...p.filter(c=>c.fainted).map(c=>c.id),...(result==="loss"&&p[0]?[p[0].id]:[])]);
     endBattle();
     const leadHp=result==="loss"?0.05:fp.battleHp!=null&&fp.maxHp?Math.min(1,Math.max(0.05,fp.battleHp/fp.maxHp)):Math.max(0.05,fp.hp||0.05);
     const ups=p.map((c0,i)=>{
@@ -625,6 +684,7 @@ export default function Homebase(){
     // Every wild one beaten (a young one's parent, packmates) faints and dies out there
     const beaten=extra?.beaten||(result==="win"&&wild?[wild]:[]);
     for(const w of beaten) wildBeaten(w);
+    bondAfterBattle(result,extra,fainted);
     const s=stateRef.current;
     if(result==="loss"){
       stateRef.current={...s,creatures:s.creatures.map(c=>(s.vine||[]).includes(c.id)?{...c,hp:Math.min(c.hp,0.1)}:c)};
@@ -651,10 +711,11 @@ export default function Homebase(){
   };
   const breakPod=podId=>{ const s=stateRef.current; stateRef.current={...s,pods:(s.pods||[]).filter(p=>p.id!==podId)}; refreshUi(); };
   const handleBattleCapture=(caught,mine,podId,extra)=>{
-    const p=partyRef.current;
+    const p=partyRef.current, fainted=new Set(p.filter(c=>c.fainted).map(c=>c.id));
     endBattle();
     const leadHp=mine?.battleHp!=null&&mine?.maxHp?Math.min(1,Math.max(0.05,mine.battleHp/mine.maxHp)):p[0]?.hp??1;
     settleParty(p.map((c0,i)=>{ const c=applyBattleResults(c0,extra); return {...c,hp:i===0?leadHp:Math.max(0.05,Math.min(partyHp(c),c.hp??1))}; }));
+    bondAfterBattle("caught",extra,fainted);
     addCaught(caught,podId);
   };
   // A caught wild one joins you (also partway through a battle, when more of its family are still to come)
@@ -663,7 +724,7 @@ export default function Homebase(){
     // One you released before comes back as itself
     const back=!!caught.released;
     const name=back?caught.name:pickName(s.creatures.map(c=>c.name),[],caught.dna);
-    const pet={...caught,wild:false,released:undefined,riders:undefined,group:undefined,groupKind:undefined,tailDropped:undefined,startFx:undefined,stalked:undefined,air:null,perch:null,asleep:false,burrowed:false,shelter:null,homeCol:undefined,homeRow:undefined,releasedAt:undefined,greeted:undefined,name,mood:null,state:"wander",targetId:null,path:null,dcol:0,drow:0,battleHp:null,maxHp:undefined,
+    const pet={...caught,bond:caught.bond??caughtBond(caught),wild:false,released:undefined,riders:undefined,group:undefined,groupKind:undefined,tailDropped:undefined,startFx:undefined,stalked:undefined,air:null,perch:null,asleep:false,burrowed:false,shelter:null,homeCol:undefined,homeRow:undefined,releasedAt:undefined,greeted:undefined,name,mood:null,state:"wander",targetId:null,path:null,dcol:0,drow:0,battleHp:null,maxHp:undefined,
       moves:caught.moves||deriveMoves(caught.dna,speciesOf(caught).types),habitat:1,petAt:0};
     if(hasLearnset(pet)) Object.assign(pet,initLearnset(pet));
     const toVine=(s.vine||[]).length<6;
@@ -726,7 +787,7 @@ export default function Homebase(){
     const kind=want&&itemFoods(c).includes(want)&&(s.food?.[want]||0)>0?want:foodFor(c,s.food);
     if(!kind){ addFloat(itemFoods(c).length?`No food ${c.name} eats in your bag`:`${c.name} can't be fed by hand (it eats ${dietWords(c)})`,"#facc15"); return; }
     // A meal fills 30% and heals 15%
-    stateRef.current={...s,food:{...s.food,[kind]:s.food[kind]-1},creatures:s.creatures.map(o=>o.id===id?{...o,fullness:Math.min(1,o.fullness+0.3),hp:(o.statuses||[]).some(x=>x.id==="festering")?o.hp:Math.min(1,(o.hp??1)+0.15),starving:0}:o)};
+    stateRef.current={...s,food:{...s.food,[kind]:s.food[kind]-1},creatures:s.creatures.map(o=>o.id===id?{...handFed(o,s.clock),fullness:Math.min(1,o.fullness+0.3),hp:(o.statuses||[]).some(x=>x.id==="festering")?o.hp:Math.min(1,(o.hp??1)+0.15),starving:0}:o)};
     refreshUi(); saveNow();
   };
   // Feed critters of one kind from the jar to a creature (up to a full meal)
@@ -734,7 +795,7 @@ export default function Homebase(){
     const s=stateRef.current, c=s.creatures.find(o=>o.id===id); if(!c||!(s.jar?.[kind])) return;
     if(c.fullness>=0.95){ addFloat(`${c.name} is full`,"#facc15"); refreshUi(); return; }
     const n=Math.min(s.jar[kind],Math.max(1,Math.floor((0.98-c.fullness)/PER_CRITTER))), jar={...s.jar}; jar[kind]-=n; if(!jar[kind]) delete jar[kind];
-    stateRef.current={...s,jar,creatures:s.creatures.map(o=>o.id===id?{...o,fullness:Math.min(1,o.fullness+n*PER_CRITTER),hp:(o.statuses||[]).some(x=>x.id==="festering")?o.hp:Math.min(1,(o.hp??1)+n*PER_CRITTER*0.5),starving:0}:o)};
+    stateRef.current={...s,jar,creatures:s.creatures.map(o=>o.id===id?{...handFed(o,s.clock),fullness:Math.min(1,o.fullness+n*PER_CRITTER),hp:(o.statuses||[]).some(x=>x.id==="festering")?o.hp:Math.min(1,(o.hp??1)+n*PER_CRITTER*0.5),starving:0}:o)};
     addFloat(`${c.name} ate ${n} ${critterName(kind,n)}`,"#d9f99d"); refreshUi(); saveNow();
   };
   // Let the critters of one kind out of your jar onto the ground you're standing on (at home)
@@ -873,8 +934,16 @@ export default function Homebase(){
           const land=landRef.current;
           // Out in Atlanta: the homebase waits, and is caught up when you go home
           if(stateRef.current.where==="out"){
+            const prevP=stateRef.current.trip.player;
             const next=simulateOutside(stateRef.current,tickRef.current,inputRef.current,TICK_MS*speedRef.current);
             const enc=next._encounter; delete next._encounter;
+            // Walking together builds bond (Dec 12): +1 for each creature on your vine per 300 steps (tiles walked)
+            const walked=Math.hypot(next.trip.player.col-prevP.col,next.trip.player.row-prevP.row);
+            if(walked>0&&walked<2){
+              const acc=(next.trip.stepAcc||0)+walked;
+              if(acc>=300){ const vs=new Set(next.vine||[]), ck=next.clock||0; next.creatures=next.creatures.map(c=>vs.has(c.id)?{...addBond(c,1),idleMs:0,neglectWeeks:0}:c); next.trip={...next.trip,stepAcc:acc-300}; }
+              else next.trip={...next.trip,stepAcc:acc};
+            }
             stateRef.current=next;
             if(enc){ startBattle(enc.wild,enc.how); break; }
             // One of yours out foraging
@@ -893,7 +962,42 @@ export default function Homebase(){
                   }
                 }
                 if(e.type==="back") saveNow();
+                if(e.type==="wandered"){ const sW=stateRef.current, wc=sW.creatures.find(c=>c.id===e.id); if(wc){ stateRef.current=loseCreature(sW,wc,atlanta().tiles,{why:"wander",hurt:false,from:{col:e.col,row:e.row}}); saveNow(); } }
               }
+            }
+            // The one following you may get distracted (bond, Dec 13)
+            if(tickRef.current%20===0&&stateRef.current.trip.follow){
+              const sF=stateRef.current, fol=sF.trip.follow, fc=sF.creatures.find(c=>c.id===fol.id), fp=sF.trip.followPos, tp=sF.trip.player, dis=sF.trip.distract;
+              if(fc&&fp&&(sF.vine||[]).includes(fc.id)&&!foragersOf(sF).some(f=>f.id===fc.id)){
+                if(!dis){
+                  const d=pickDistraction(sF,fc,fp,atlanta().tiles,20*TICK_MS*speedRef.current);
+                  if(d){ stateRef.current={...sF,trip:{...sF.trip,distract:{...d,at:tickRef.current}}}; addFloat(`${fc.name} ${DISTRACT_TEXT[d.kind]}`,"#fde68a",fp); }
+                } else {
+                  const w=dis.wildId!=null?sF.trip.wilds.find(x=>x.id===dis.wildId):null, tgt=w||dis, dT=Math.hypot(tgt.col-fp.col,tgt.row-fp.row);
+                  if(Math.hypot(tp.col-fp.col,tp.row-fp.row)>WANDER_DIST){
+                    // Too far from you: it has wandered off
+                    stateRef.current=loseCreature({...sF,trip:{...sF.trip,distract:null,follow:null}},{...fc},atlanta().tiles,{why:"wander",hurt:false,from:fp});
+                    addFloat(`${fc.name} wandered off!`,"#fca5a5",tp); saveNow();
+                  } else if(dis.kind==="chase"&&w&&dT<0.9){
+                    stateRef.current={...sF,trip:{...sF.trip,distract:null}};
+                    startBattle(w,"chase",fc.id); break;
+                  } else if((dis.wildId!=null&&!w)||(dT<1.2&&!dis.arrived)){
+                    const lt=tickRef.current+LINGER_TICKS[0]+Math.floor(Math.random()*(LINGER_TICKS[1]-LINGER_TICKS[0]));
+                    let cs=sF.creatures;
+                    if(dis.kind==="eat"&&dT<1.2) cs=cs.map(c=>c.id===fc.id?{...c,fullness:Math.min(1,(c.fullness||0)+0.1),starving:0}:c);
+                    stateRef.current={...sF,creatures:cs,trip:{...sF.trip,distract:{...dis,arrived:true,until:lt,...(w?{col:w.col,row:w.row}:{}),wildId:null}}};
+                  } else if(dis.arrived&&tickRef.current>dis.until&&heartsOf(fc)>=3){
+                    stateRef.current={...sF,trip:{...sF.trip,distract:null}};
+                  }
+                }
+              }
+            }
+            // Lost ones (bond): running, drifting, healing; a hunter may find one; after a day they go wild
+            if(stateRef.current.lost?.length){
+              const r=stepLost(stateRef.current,atlanta().tiles,TICK_MS*speedRef.current), h=huntLost(r.state,tickRef.current);
+              stateRef.current=h.state;
+              for(const ev of h.events) if(ev.type==="fended") addFloat(`${ev.e.c.name} fends off a wild ${speciesOf(ev.hunter).name}!`,"#fde68a",{col:ev.e.col,row:ev.e.row-0.5});
+              if(r.wild.length||h.events.some(ev=>ev.type==="killed")){ const z=settleLost(stateRef.current,r.wild,h.events); stateRef.current=z.state; setAwayReport({awayMs:0,lines:z.lines,title:"Lost"}); saveNow(); }
             }
             if(tickRef.current%20===0&&stateRef.current.world?.remains?.length){ const sR=stateRef.current; stateRef.current={...sR,world:stepWildRemains(sR.world,sR.clock||0)}; }
             if(tickRef.current%20===0){
@@ -908,7 +1012,7 @@ export default function Homebase(){
             }
             if(tickRef.current%100===0) saveNow();
             if(tickRef.current%6===0){
-              const sN=stateRef.current, act=outsideAct(sN), tp=sN.trip.player, w=atlanta();
+              const sN=stateRef.current, act=actHint(), tp=sN.trip.player, w=atlanta();
               focusRef.current=["battle","dig","burrow"].includes(act?.kind)?act.wild.id:null;
               const forages=foragersOf(sN).map(fo=>{ const foC=sN.creatures.find(c=>c.id===fo.id); return foC?{id:fo.id,name:foC.name,phase:fo.phase,dist:Math.hypot(fo.col-tp.col,fo.row-tp.row),ang:Math.atan2(fo.row-tp.row,fo.col-tp.col),
                 fight:fo.fight?{kind:fo.fight.kind,wild:speciesOf(fo.fight.wild).name,a:fo.fight.A.battleHp/fo.fight.A.maxHp,b:fo.fight.B.battleHp/fo.fight.B.maxHp}:null}:null; }).filter(Boolean);
@@ -918,6 +1022,7 @@ export default function Homebase(){
             continue;
           }
           stateRef.current=simulateHome(stateRef.current,tickRef.current,inputRef.current,mapRef.current,land,TICK_MS*speedRef.current);
+          if(stateRef.current.lost?.length&&tickRef.current%20===0){ const r=stepLost(stateRef.current,atlanta().tiles,20*TICK_MS*speedRef.current); stateRef.current=r.state; if(r.wild.length){ const z=settleLost(r.state,r.wild); stateRef.current=z.state; setAwayReport({awayMs:0,lines:z.lines,title:"Lost"}); saveNow(); } }
           if(stateRef.current.holding!=null){ const sH=stateRef.current; stateRef.current={...sH,creatures:sH.creatures.map(c=>c.id===sH.holding?{...c,col:sH.player.col,row:sH.player.row-0.05}:c)}; }
           // Walking wears the ground; enough wear makes a path
           const seen=lastTileRef.current, sNow=stateRef.current;
@@ -978,14 +1083,24 @@ export default function Homebase(){
         const fol=sO.trip.follow, fc=fol&&sO.creatures.find(c=>c.id===fol.id), extra=[];
         if(fc&&(sO.vine||[]).includes(fc.id)){
           const p=sO.trip.player, [fx,fy]={up:[0,1],down:[0,-1],left:[1,0],right:[-1,0]}[p.facing]||[0,-1];
-          const fp=sO.trip.followPos||{col:p.col,row:p.row}, tx=p.col+fx*0.9+(fy?0.55:0), ty=p.row+fy*0.9+(fx?0.35:0);
-          const dx=tx-fp.col, dy=ty-fp.row, d=Math.hypot(dx,dy), st=Math.min(d,Math.max(0.035,d*0.08));
+          const dis=sO.trip.distract, dw=dis?.wildId!=null?sO.trip.wilds.find(x=>x.id===dis.wildId):null;
+          const fp=sO.trip.followPos||{col:p.col,row:p.row};
+          // (distracted: it runs ahead to whatever caught its attention, and stays there)
+          const tx=dis?(dw?dw.col:dis.col)+(dis.kind==="look"?0.9:0):p.col+fx*0.9+(fy?0.55:0), ty=dis?(dw?dw.row:dis.row):p.row+fy*0.9+(fx?0.35:0);
+          const dx=tx-fp.col, dy=ty-fp.row, d=Math.hypot(dx,dy), st=dis?Math.min(d,0.09):Math.min(d,Math.max(0.035,d*0.08));
           const np=d>0.05?{col:fp.col+dx/d*st,row:fp.row+dy/d*st,dcol:dx/d,drow:dy/d}:{...fp};
-          if(d>6) Object.assign(np,{col:tx,row:ty});
+          if(d>6&&!dis) Object.assign(np,{col:tx,row:ty});
           sO.trip.followPos=np;
-          extra.push({...fc,col:np.col,row:np.row,dcol:np.dcol,drow:np.drow,state:d>0.05?"walk":"wander"});
+          extra.push({...fc,col:np.col,row:np.row,dcol:np.dcol,drow:np.drow,state:d>0.05?"walk":"wander",asleep:dis?.kind==="sleep"&&dis.arrived});
         }
-        drawWorld(ctx,dims.W/z,dims.H/z,{sky:sky("out"),tick:tickRef.current,follow:fol,player:sO.trip.player,creatures:[...sO.trip.wilds,...fsp.creatures,...extra],bars:fsp.bars,remains:sO.world?.remains||[],clock:sO.clock||0,plants:wildPlants(sO.world),floats:sO.floats||[],rustles:sO.trip.rustles,surfaced:sO.trip.surfaced},atlanta().tiles,outGroundRef.current,tickRef.current,null,null,null,focusRef.current);
+        // Lost ones: running off, or hiding (a rustle in cover now and then; in the open it just sits there)
+        const lostDraw=[], lostRustle=[], wig=Math.floor(tickRef.current/30)%3===0, tmap=atlanta().tiles;
+        for(const e of sO.lost||[]){
+          const onCover=isCover(tmap,Math.floor(e.col),Math.floor(e.row));
+          if(e.phase==="run"||!onCover) lostDraw.push({...e.c,col:e.col,row:e.row,dcol:e.dcol??0,drow:e.drow??1,state:e.phase==="run"?"walk":"wander",air:null,perch:null});
+          else if(wig) lostRustle.push({c:Math.floor(e.col),r:Math.floor(e.row)});
+        }
+        drawWorld(ctx,dims.W/z,dims.H/z,{sky:sky("out"),tick:tickRef.current,follow:fol,player:sO.trip.player,creatures:[...sO.trip.wilds,...fsp.creatures,...extra,...lostDraw],bars:fsp.bars,remains:sO.world?.remains||[],clock:sO.clock||0,plants:wildPlants(sO.world),floats:sO.floats||[],rustles:[...(sO.trip.rustles||[]),...lostRustle],surfaced:sO.trip.surfaced},atlanta().tiles,outGroundRef.current,tickRef.current,null,null,null,focusRef.current);
         return;
       }
       if(landDirtyRef.current&&ts-lastGroundRef.current>400){
@@ -1486,6 +1601,17 @@ export default function Homebase(){
                   </div>
                 )}
                 {inLastDays(c)&&<div style={{color:"#cbd5c0",fontSize:12,lineHeight:1.5}}>{c.name} is in the last days of its life. Keeping it fed, healthy and in land that suits it helps it last a little longer.</div>}
+                {!c.isEgg&&(()=>{ const b=bondOf(c), h=heartsOf(c), part=Math.min(1,(Math.min(100,b)-h*20)/20), res=Math.max(0,b-100)/20; return (
+                  <div style={{display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+                    <span style={{color:"#6a7a5a",fontSize:10,letterSpacing:"0.12em",textTransform:"uppercase"}}>Bond</span>
+                    <span style={{display:"flex",flexDirection:"column",alignItems:"flex-end",gap:2}} title={`${Math.round(b)} / 100${b>100?` (+${Math.round(b-100)} reserve)`:""}`}>
+                      <span style={{display:"flex",gap:2,fontSize:14,lineHeight:1}} aria-label={`Bond ${h} of 5 hearts`}>
+                        {[0,1,2,3,4].map(i=><span key={i} style={{position:"relative",display:"inline-block",width:15,textAlign:"center",color:"#4b3a40"}}>♥
+                          {(i<h||(i===h&&part>0))&&<span style={{position:"absolute",left:0,top:0,width:i<h?"100%":`${part*100}%`,overflow:"hidden",color:"#f472b6"}}>♥</span>}</span>)}
+                      </span>
+                      {res>0&&<span style={{width:75,height:3,borderRadius:2,background:"rgba(250,204,21,0.18)"}}><span style={{display:"block",width:`${res*100}%`,height:"100%",borderRadius:2,background:"#facc15"}}/></span>}
+                    </span>
+                  </div>); })()}
                 <div style={{display:"flex",alignItems:"baseline",justifyContent:"space-between"}}>
                   <span style={{color:"#6a7a5a",fontSize:10,letterSpacing:"0.12em",textTransform:"uppercase"}}>Condition</span>
                   <span style={{color:condColor(v),fontSize:15}}>{conditionWord(c)}</span>
@@ -1707,7 +1833,7 @@ export default function Homebase(){
           wildCreature={battle.wild}
           foeBench={battle.foeBench||[]}
           onCaughtMid={addCaught}
-          intro={battle.how==="help"?`You jump in to help ${party[0]?.name}!`:battle.how==="charge"?`A wild ${speciesOf(battle.wild).name} charges at you!`:battle.how==="dive"?`A wild ${speciesOf(battle.wild).name} dives at you from the tree!`:battle.how==="asleep"?`You sneak up on a sleeping wild ${speciesOf(battle.wild).name}. It wakes up drowsy!`:battle.how==="dead"?`The wild ${speciesOf(battle.wild).name} is playing dead… your first attack will miss it.`:battle.how==="stalk"?`A wild ${speciesOf(battle.wild).name} has been stalking you! It lunges out of the dark.`:battle.how==="dug"?`You dig a sleeping wild ${speciesOf(battle.wild).name} out of its burrow. It wakes up drowsy!`:battle.how==="rustle"?`A wild ${speciesOf(battle.wild).name} jumps out of the cover!`:battle.how==="found"?`You uncover a wild ${speciesOf(battle.wild).name} pupa!`:null}
+          intro={battle.how==="help"?`You jump in to help ${party[0]?.name}!`:battle.how==="chase"?`${party[0]?.name} runs at a wild ${speciesOf(battle.wild).name}!`:battle.how==="charge"?`A wild ${speciesOf(battle.wild).name} charges at you!`:battle.how==="dive"?`A wild ${speciesOf(battle.wild).name} dives at you from the tree!`:battle.how==="asleep"?`You sneak up on a sleeping wild ${speciesOf(battle.wild).name}. It wakes up drowsy!`:battle.how==="dead"?`The wild ${speciesOf(battle.wild).name} is playing dead… your first attack will miss it.`:battle.how==="stalk"?`A wild ${speciesOf(battle.wild).name} has been stalking you! It lunges out of the dark.`:battle.how==="dug"?`You dig a sleeping wild ${speciesOf(battle.wild).name} out of its burrow. It wakes up drowsy!`:battle.how==="rustle"?`A wild ${speciesOf(battle.wild).name} jumps out of the cover!`:battle.how==="found"?`You uncover a wild ${speciesOf(battle.wild).name} pupa!`:null}
           canCatch={vine.length<VINE_MAX||(uiState.bag||[]).length<BAG_MAX}
           pods={(()=>{ const empty=(uiState.pods||[]).filter(p=>p.creatureId==null); return empty.length?[{id:empty[0].id,label:"Pod",count:empty.length,fit:1,fitWord:""}]:[]; })()}
           onPodBroken={breakPod}

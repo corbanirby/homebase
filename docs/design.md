@@ -956,3 +956,11 @@ First answers from Corban (Dec 12); each part still to be discussed in depth bef
 - **Battle (decided Dec 13):** all six stats by hearts: 0 −3%, 1 no change, 2 +2%, 3 +4%, 4 +6%, 5 +8% (stacks with condition's ±10%). At 5 hearts, once per battle, a 10% chance to hold on at 1 health instead of fainting ("X holds on for you!").
 - **Obedience (decided Dec 13):** a creature's own level sets the hearts it needs to always obey: under 20 none, 20–29 two, 30–39 three, 40–49 four, 50+ five. Short of that, each turn it may disobey: half a heart short about 25%, one heart short 50%, two short 90%, three or more 100%, smoothly in between (by bond points, not whole hearts). Only the moves you pick are affected; switching and opening a pod still work. Disobeying: 40% it uses a different one of its 4 moves ("X ignores you and uses Bite!"), 40% it does nothing (varied: "X won't listen", "X snaps at you", "X turns its back on you"), 20% it gives itself a status that fits its temper: aggressive → Berserk, timid → Fear, middling → Confusion; outside its active hours, any temper gets Drowsy. Never runs away (too annoying).
 - **Death and spirits:** later.
+
+**Built Dec 13** (`src/creatures/bond.js`, `src/sim/lost.js`, `src/sim/follow.js`): everything above except death and spirits. Choices made while building:
+- Old saves: creatures with parents (hatched here) start at 40, the rest (starters, ones you caught before Bond) at 30.
+- Hearts on the Care tab, filling by fifths of a heart, with the gold reserve bar past 100.
+- A lost creature isn't on your list or card while it's lost (it lives in `state.lost`). Out there you see it bolt off; once hidden in cover you see its spot rustle now and then (in the open it just sits there). Act next to it: "Bring X back" (onto your vine, or into your bag if the vine is full). Lost ones keep drifting, healing and counting toward going wild while you're home or away.
+- A distracted follower runs ahead to the thing; eating gives it 10% fullness; one that chases a wild creature starts a battle with itself leading ("X runs at a wild Y!"). Act next to a waiting one: "Call X".
+- Greeting: for 45 seconds after you come home, eligible creatures walk over; a heart floats up when they reach you.
+- Disobeying with only one move known: it just won't listen.

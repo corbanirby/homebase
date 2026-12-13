@@ -1,3 +1,4 @@
+import { addBond, heartsOf, WANDER } from "../creatures/bond.js";
 // ─── Letting a creature out to forage (Behavior stage; decided Nov 25) ─────────
 // Out in Atlanta you can let one creature off your vine to find its own food. It
 // heads for the nearest thing it eats within its range (8–16 tiles, farther for
@@ -259,6 +260,7 @@ export function stepForage(state, tick, plants, speed = 1) {
       }
     } else {
       // Your creature won
+      f = { ...f, won: true };
       const xp = xpForWin(fi.wild), g = addXp(mine, xp), up = levelUpMoves(mine, g.level);
       mine = { ...mine, xp: g.xp, level: g.level, moves: up.moves, learned: up.learned, hp: Math.max(0.05, mine.hp) };
       if (g.level > (c.level || 1)) say(`${c.name} grew to level ${g.level}!`, "#fde68a");
@@ -334,6 +336,14 @@ export function stepForage(state, tick, plants, speed = 1) {
       f = { ...f, phase: "return", target: null, path: null };
     }
   } else if (f.phase === "return") {
+    // Bond (Dec 12): once an outing, as it turns back, it may wander off instead (0% at 5 hearts … 15% at 0)
+    if (!f.rolled) {
+      f = { ...f, rolled: true };
+      if (Math.random() < WANDER[heartsOf(creatures.find(o => o.id === c.id) || c)]) {
+        say(`${c.name} wandered off!`, "#fca5a5");
+        return { state: { ...state, creatures, world, floats, trip: { ...state.trip, wilds, forage: null } }, events: [...events, { type: "wandered", id: c.id, col: f.col, row: f.row }] };
+      }
+    }
     const d = Math.hypot(p.col - f.col, p.row - f.row);
     // It hurries to catch up with you
     const s = d > 3 ? Math.max(spd * 1.6, 0.12) : spd * 1.3;
@@ -341,6 +351,8 @@ export function stepForage(state, tick, plants, speed = 1) {
     f = walk(map, f, p, s);
     if (d < 0.8) {
       say(`${c.name} is back in its pod${f.note === "called" ? "" : (creatures.find(o => o.id === c.id).fullness >= 0.6 ? ", well fed" : "")}`, "#cbd5c0");
+      // Coming back on its own builds bond: +1, +2 if it won a fight while it was out
+      setC({ ...addBond(creatures.find(o => o.id === c.id), f.won ? 2 : 1), idleMs: 0, neglectWeeks: 0 });
       return { state: { ...state, creatures, world, floats, trip: { ...state.trip, wilds, forage: null } }, events: [...events, { type: "back" }] };
     }
   }

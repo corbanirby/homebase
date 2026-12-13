@@ -1,3 +1,4 @@
+import { addBond } from "./bond.js";
 import { newId } from "../engine/ids.js";
 import { SPECIES, lifeStage } from "./species.jsx";
 import { HOUR, DAY, conditionOf } from "./resident.js";
@@ -23,6 +24,14 @@ export function stepMortality(creatures, ms, { hungerCounted = false } = {}) {
     if (!hungerCounted) c.starving = c.fullness <= 0.001 ? (c.starving || 0) + ms : 0;
     if (c.starving > 0) c.hp = Math.min(c.hp, Math.max(0.02, 1 - c.starving / fastMs(c)));
     if (c.starving >= fastMs(c)) { died.push({ c, cause: "hunger" }); continue; }
+    // Bond (Dec 12): −1 for each hour its fullness sits at empty
+    const hrs = Math.floor((c.starving || 0) / HOUR);
+    if (hrs > (c.starveHrs || 0)) { Object.assign(c, addBond(c, -(hrs - (c.starveHrs || 0)))); c.starveHrs = hrs; }
+    else if (!c.starving) c.starveHrs = 0;
+    // Neglect: −1 a week with no battle, trip or hand-feeding (never below the last full heart earned)
+    c.idleMs = (c.idleMs || 0) + ms;
+    const wks = Math.floor(c.idleMs / (7 * 24 * HOUR));
+    if (wks > (c.neglectWeeks || 0)) { Object.assign(c, addBond(c, -(wks - (c.neglectWeeks || 0)), { neglect: true })); c.neglectWeeks = wks; }
     if (c.diedOfPoison) { died.push({ c, cause: c.diedOf || "poison" }); continue; }
     const x = c.age / c.maxAge;
     if (x >= OLD_AGE_FROM) {

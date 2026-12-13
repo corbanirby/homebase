@@ -103,6 +103,7 @@ export function BattleScreen({playerCreature,wildCreature:wildCreature0,foeBench
   // The wild side can have more than one (part 8, Dec 7): a young one's parent, or the rest of a
   // Duskhowl pack, wait on its bench and come in one at a time, like a trainer's team
   const[wildCreature,setWildCreature]=useState(wildCreature0);
+  const ranRef=useRef(false);
   const foesRef=useRef([wildCreature0,...foeBench]), foeIdxRef=useRef(0), beatenRef=useRef([]);
   const[foeIdx,setFoeIdx]=useState(0);
   const[enemy,setEnemy]=useState(()=>makeBattler({...wildCreature0,wild:true},biome));
@@ -237,7 +238,8 @@ export function BattleScreen({playerCreature,wildCreature:wildCreature0,foeBench
       if(!c||c.id===active?.id||!benchRef.current.has(c.id)) continue;
       put(benchFor(c).b);
     }
-    return {rounds:roundRef.current,updates,uses:usesRef.current,cured:[...curedRef.current],entered:[...benchRef.current.keys(),active?.id].filter(Boolean)};
+    return {rounds:roundRef.current,updates,uses:usesRef.current,cured:[...curedRef.current],entered:[...benchRef.current.keys(),active?.id].filter(Boolean),
+      ran:ranRef.current,fought:[...participantIds],foeLevels:[...beatenRef.current.map(x=>x.b.level||1),enemyRef.current?.level||1]};
   }
   function endBattle(result,fp,fe){
     const extra=battleResults(fp);
@@ -471,7 +473,7 @@ export function BattleScreen({playerCreature,wildCreature:wildCreature0,foeBench
   }
   function fleeBattle(){
     if(phase==="end") return;
-    const p=playerRef.current;
+    const p=playerRef.current; ranRef.current=true; // (running counts as a loss for bond)
     if(beatenRef.current.length){ setPhase("end"); endBattle("flee",p,null); return; }
     setPhase("end"); setLog(l=>[...l,"Got away safely!"]);
     setTimeout(()=>onEnd("flee",{...p,hp:p.battleHp/p.maxHp},null,0,battleResults(p)),1200);

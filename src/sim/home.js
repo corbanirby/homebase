@@ -134,7 +134,11 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
     }
     if (c.riding != null) { c = { ...c, riding: null }; col = c.col + 0.4; } // (climbs off beside her)
     // Family pulls it this way while it idles (following its mother, sitting by its eggs, bringing food)
-    const fg = !pupa && land ? familyGoal({ ...c, col, row, age, state: cs }, creatures, byId, clock) : null;
+    // Coming to greet you after a trip (bond, Dec 13): it walks over, shows a heart, and goes back to what it was doing
+    if (c.greetUntil != null && (tick > c.greetUntil || cs !== "wander")) c = { ...c, greetUntil: null };
+    const pl0 = state.player, greetD = c.greetUntil != null && pl0 ? Math.hypot(pl0.col - col, pl0.row - row) : 99;
+    if (greetD < 1.9) { newFloats.push({ id: newId(), col, row: row - 0.6, text: "♥", color: "#f472b6", tick }); c = { ...c, greetUntil: null }; spot = null; spotPath = null; }
+    const fg = c.greetUntil != null && pl0 ? { col: pl0.col, row: pl0.row, why: "greet" } : !pupa && land ? familyGoal({ ...c, col, row, age, state: cs }, creatures, byId, clock) : null;
     // Birds: in the air, up a tree, or setting off on a flight (see birds.js)
     let birdSet = null;
     if (land && !pupa && (c.air || c.perch || ((cs === "wander" || cs === "seek") && !fg && perchBird({ ...c, age })))) {
@@ -259,7 +263,7 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
       if ((critters[Math.floor(col) + "," + Math.floor(row)]?.ant || 0) >= 8 && wanderTimer > 10) { wanderTimer = 0; spot = null; }
       // Family first (part 8): its spot becomes where its mother is, its eggs are, or the one it's feeding
       if (fg) {
-        const T = { col: Math.floor(fg.col), row: Math.floor(fg.row) }, slack = { follow: 2, drift: 3, guard: 0.5, bring: 0.5 }[fg.why];
+        const T = { col: Math.floor(fg.col), row: Math.floor(fg.row) }, slack = { follow: 2, drift: 3, guard: 0.5, bring: 0.5, greet: 0.5 }[fg.why];
         if (!spot || Math.hypot(spot.col - T.col, spot.row - T.row) > slack) { spot = T; spotPath = null; wanderTimer = Math.min(wanderTimer, 5); }
       }
       // A grown Glimmerwick at dusk and through the night is always in the air around its spot:
