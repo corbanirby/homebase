@@ -41,11 +41,8 @@ const ACT_DIST = 1.5; // how close you need to be to a creature to pet it
 // Adds what happened to the land and plants while you were away to the away report
 function withLand(report,stats,away,plantStats=null){
   const r=report?{...report,awayMs:away,lines:[...report.lines]}:{awayMs:away,lines:[]};
-  // (Dec 13) No lines any more for seeds sprouting, plants growing up, spreading or wilting, or land growing taller
-  if(stats){
-    if(stats.thinned) r.lines.push(`${stats.thinned} ${stats.thinned===1?"patch":"patches"} thinned out`);
-    if(stats.pathsFaded) r.lines.push(`${stats.pathsFaded} worn ${stats.pathsFaded===1?"path":"paths"} grew back over`);
-  }
+  // (Dec 13) No plant or land lines any more (seeds, plants growing, spreading or wilting, land growing,
+  // thinning or paths growing over): the report is for your creatures
   return r;
 }
 
