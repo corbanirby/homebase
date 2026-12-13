@@ -41,15 +41,8 @@ const ACT_DIST = 1.5; // how close you need to be to a creature to pet it
 // Adds what happened to the land and plants while you were away to the away report
 function withLand(report,stats,away,plantStats=null){
   const r=report?{...report,awayMs:away,lines:[...report.lines]}:{awayMs:away,lines:[]};
-  if(plantStats){
-    const {sprouted,matured,spread,died}=plantStats;
-    if(sprouted) r.lines.push(`${sprouted} ${sprouted===1?"seed":"seeds"} sprouted`);
-    if(matured) r.lines.push(`${matured} ${matured===1?"plant":"plants"} grew to full size`);
-    if(spread) r.lines.push(`Plants spread to ${spread} new ${spread===1?"spot":"spots"}`);
-    if(died) r.lines.push(`${died} ${died===1?"plant":"plants"} wilted in the wrong spot`);
-  }
+  // (Dec 13) No lines any more for seeds sprouting, plants growing up, spreading or wilting, or land growing taller
   if(stats){
-    if(stats.grew) r.lines.push(`${stats.grew} ${stats.grew===1?"patch":"patches"} of land grew taller`);
     if(stats.thinned) r.lines.push(`${stats.thinned} ${stats.thinned===1?"patch":"patches"} thinned out`);
     if(stats.pathsFaded) r.lines.push(`${stats.pathsFaded} worn ${stats.pathsFaded===1?"path":"paths"} grew back over`);
   }
