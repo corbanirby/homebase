@@ -670,6 +670,10 @@ export default function Homebase(){
       if(xpEach&&partIds?.has?.(c.id)) u=giveXp(u,withBonus(u,xpEach));
       return u;
     });
+    // Moves you chose to swap in on the level-up screens
+    const sw=extra?.moveSwaps||{};
+    for(let i=0;i<ups.length;i++) for(const [out,inn] of sw[ups[i].id]||[])
+      if(!(ups[i].moves||[]).some(m=>m.id===inn)) ups[i]={...ups[i],moves:(ups[i].moves||[]).map(m=>m.id===out?moveById(inn):m)};
     settleParty(ups);
     // Every wild one beaten (a young one's parent, packmates) faints and dies out there
     const beaten=extra?.beaten||(result==="win"&&wild?[wild]:[]);

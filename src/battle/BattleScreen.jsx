@@ -4,7 +4,7 @@ import { sky } from "../world/sky.js";
 import { BattleBackdrop } from "./backdrops.jsx";
 import { lifeStage, speciesOf, creatureSprite, useSpritesLoaded, CreatureIcon, glowLevel, drawGlowing, groundShadow, liesFlat, flies, spriteImage } from "../creatures/species.jsx";
 import { typeBg, typeEdge } from "../creatures/typeTint.js";
-import { levelUpMoves, TYPE_COLORS } from "./moves.js";
+import { levelUpMoves, moveById, TYPE_COLORS } from "./moves.js";
 import { moveEffectText, FIELDS } from "./movelist.js";
 import { makeBattler, battleStats, executeBattleMove, endOfRound, aiPickMove, goesFirst, benchState, usableMoves, isPhysical, leechDrain, isTangled, fleeChance } from "./engine.js";
 import { STATUS, toWorld, toBattle } from "./statuses.js";
@@ -103,7 +103,7 @@ export function BattleScreen({playerCreature,wildCreature:wildCreature0,foeBench
   // The wild side can have more than one (part 8, Dec 7): a young one's parent, or the rest of a
   // Duskhowl pack, wait on its bench and come in one at a time, like a trainer's team
   const[wildCreature,setWildCreature]=useState(wildCreature0);
-  const ranRef=useRef(false), fleeTriesRef=useRef(0);
+  const ranRef=useRef(false), fleeTriesRef=useRef(0), swapsRef=useRef({});
   const foesRef=useRef([wildCreature0,...foeBench]), foeIdxRef=useRef(0), beatenRef=useRef([]);
   const[foeIdx,setFoeIdx]=useState(0);
   const[enemy,setEnemy]=useState(()=>makeBattler({...wildCreature0,wild:true},biome));
@@ -253,8 +253,11 @@ export function BattleScreen({playerCreature,wildCreature:wildCreature0,foeBench
       const keys=[["maxHp","HP"],["atk","Attack"],["def","Defense"],["ele","Elemental"],["res","Resistance"],["spd","Speed"]];
       const nameOf=c=>c.name||c.label||speciesOf(c).name;
       // A full level-up screen: every stat before and after, and any moves learned
-      const screenFor=(c,to,names)=>{ const was=battleStats({...c,level:c.level||1},biome), now=battleStats({...c,level:to},biome);
-        return {name:nameOf(c),from:c.level||1,to,names,rows:keys.map(([k,n])=>({n,a:was[k],b:now[k]}))}; };
+      const screenFor=(c,to,names,up)=>{ const was=battleStats({...c,level:c.level||1},biome), now=battleStats({...c,level:to},biome);
+        // New moves that didn't fit (it already uses 4): you get to choose whether to swap one in
+        const had=new Set(c.learned||[]), on=new Set((up?.moves||[]).map(m=>m.id));
+        const offers=(up?.learned||[]).filter(id=>!had.has(id)&&!on.has(id));
+        return {id:c.id,name:nameOf(c),from:c.level||1,to,names,offers,moves:up?.moves||c.moves||[],rows:keys.map(([k,n])=>({n,a:was[k],b:now[k]}))}; };
       // Young ones earn bonus XP, elders a little less
       const myXp=withBonus(fp,xpEach);
       const r=addXp(fp,myXp), nxp=r.xp, nl=r.level;
@@ -262,21 +265,21 @@ export function BattleScreen({playerCreature,wildCreature:wildCreature0,foeBench
       const up=levelUpMoves(fp,nl);
       // Everyone that fought gets XP (the ones back on the bench too): one line each, then who grew
       const gained=[`${nameOf(fp)} gained ${myXp} XP.`], grew=[], screens=[];
-      if(lu){ grew.push(`${nameOf(fp)} grew to level ${nl}!`); for(const n of up.names) grew.push(`${nameOf(fp)} learned ${n}!`); screens.push(screenFor(fp,nl,up.names)); }
+      if(lu){ grew.push(`${nameOf(fp)} grew to level ${nl}!`); for(const n of up.names) grew.push(`${nameOf(fp)} learned ${n}!`); screens.push(screenFor(fp,nl,up.names,up)); }
       for(const c of battleInventory||[]){
         if(!c||c.id===fp.id||!participantIds.has(c.id)) continue;
         const x=withBonus(c,xpEach), b=addXp(c,x);
         gained.push(`${nameOf(c)} gained ${x} XP.`);
-        if(b.level>(c.level||1)){ const bu=levelUpMoves(c,b.level); grew.push(`${nameOf(c)} grew to level ${b.level}!`); for(const n of bu.names) grew.push(`${nameOf(c)} learned ${n}!`); screens.push(screenFor(c,b.level,bu.names)); }
+        if(b.level>(c.level||1)){ const bu=levelUpMoves(c,b.level); grew.push(`${nameOf(c)} grew to level ${b.level}!`); for(const n of bu.names) grew.push(`${nameOf(c)} learned ${n}!`); screens.push(screenFor(c,b.level,bu.names,bu)); }
       }
       setLog(l=>[...l,{win:"Won!",caught:"Caught!",loss:"Your creature fainted...",flee:"Got away!"}[result],...gained,...grew]);
       setPhase("end");
-      const finish=()=>onEnd(result,{...fp,xp:nxp,level:Math.max(fp.level||1,nl),moves:up.moves,learned:up.learned,hp:result==="loss"?0.05:Math.min(1,fp.battleHp/fp.maxHp)},participantIds,xpEach,extra);
+      const finish=()=>{ extra.moveSwaps=swapsRef.current; onEnd(result,{...fp,xp:nxp,level:Math.max(fp.level||1,nl),moves:up.moves,learned:up.learned,hp:result==="loss"?0.05:Math.min(1,fp.battleHp/fp.maxHp)},participantIds,xpEach,extra); };
       // The XP bar fills (if it levelled, first to the top)
       setPlayer(p=>({...p,xp:lu?xpToNext(p):nxp}));
       if(screens.length){
         // Level-up screens, one per creature that grew, each waiting for Continue
-        setTimeout(()=>{ if(lu) setPlayer(p=>({...p,level:nl,xp:nxp})); setLevelUp({screens,i:0,finish}); },lu?700:1600);
+        setTimeout(()=>{ if(lu) setPlayer(p=>({...p,level:nl,xp:nxp})); setLevelUp({screens:screens.flatMap(u=>[u,...u.offers.map(id=>({choose:true,id:u.id,name:u.name,move:moveById(id),start:u.moves}))]),i:0,finish}); },lu?700:1600);
       } else setTimeout(finish,2400);
     } else if(result!=="loss"){ // (nothing beaten after all)
       setPhase("end"); setTimeout(()=>onEnd(result,{...fp,hp:Math.min(1,fp.battleHp/fp.maxHp)},null,0,extra),1200);
@@ -496,7 +499,26 @@ export function BattleScreen({playerCreature,wildCreature:wildCreature0,foeBench
       {levelUp&&<div style={{position:"absolute",inset:0,zIndex:30,background:"rgba(5,8,20,0.72)",display:"flex",alignItems:"center",justifyContent:"center",padding:16}}>
         <div style={{background:"#141a2e",border:"1.5px solid #60a5fa",borderRadius:12,padding:"16px 18px",width:"100%",maxWidth:320,boxShadow:"0 8px 30px rgba(0,0,0,0.6)"}}>
           <div style={{color:"#93c5fd",fontSize:12,letterSpacing:"0.12em",textTransform:"uppercase",marginBottom:2}}>Level up</div>
-          {(()=>{const u=levelUp.screens[levelUp.i];return <>
+          {(()=>{const u=levelUp.screens[levelUp.i];
+          const next=()=>{ if(levelUp.i+1<levelUp.screens.length){ setLevelUp({...levelUp,i:levelUp.i+1}); return; } const f=levelUp.finish;setLevelUp(null);f(); };
+          if(u.choose){
+            // Its moves now, after any earlier swap on this screen run
+            const cur=(swapsRef.current[u.id]||[]).reduce((ms,[out,inn])=>ms.map(m=>m.id===out?moveById(inn):m),u.start);
+            const tag=m=><span style={{color:TYPE_COLORS[m.type]||"#94a3b8",fontSize:11,marginLeft:6}}>{m.type}{m.power?` · ${m.power}`:""}</span>;
+            return <>
+              <div style={{color:"#e2e8f0",fontSize:17,fontWeight:"bold",marginBottom:4}}>{u.name} learned {u.move.name}!</div>
+              <div style={{color:"#cbd5e1",fontSize:13,marginBottom:4}}>{u.move.name}{tag(u.move)}</div>
+              {moveEffectText(u.move)&&<div style={{color:"#94a3b8",fontSize:12,marginBottom:8}}>{moveEffectText(u.move)}</div>}
+              <div style={{color:"#94a3b8",fontSize:13,marginBottom:8}}>It already uses four moves. Forget one to use {u.move.name}?</div>
+              <div style={{display:"flex",flexDirection:"column",gap:6}}>
+                {cur.map(m=><button key={m.id} onClick={()=>{ swapsRef.current={...swapsRef.current,[u.id]:[...(swapsRef.current[u.id]||[]),[m.id,u.move.id]]}; next(); }}
+                  style={{...btnStyle,textAlign:"left",padding:"8px 10px",background:"#1e293b",border:"1px solid #334155",borderRadius:8,color:"#e2e8f0",fontSize:14}}>Swap out {m.name}{tag(m)}</button>)}
+              </div>
+              <button onClick={next} style={{...btnStyle,marginTop:12,width:"100%",padding:"10px",background:"#1e3a5f",border:"1.5px solid #60a5fa",borderRadius:8,color:"#e2e8f0",fontSize:15}}>Keep current moves</button>
+              <div style={{color:"#64748b",fontSize:11,marginTop:6,textAlign:"center"}}>It still knows {u.move.name}: you can switch moves at a healing place.</div>
+            </>;
+          }
+          return <>
           <div style={{color:"#e2e8f0",fontSize:20,fontWeight:"bold",marginBottom:10}}>{u.name} · Lv{u.from} → Lv{u.to}</div>
           <div style={{display:"grid",gridTemplateColumns:"1fr auto auto auto",columnGap:10,rowGap:4,fontSize:14}}>
             {u.rows.map(r=>[
@@ -507,8 +529,8 @@ export function BattleScreen({playerCreature,wildCreature:wildCreature0,foeBench
             ])}
           </div>
           {u.names.length>0&&<div style={{color:"#fcd34d",fontSize:13,marginTop:10}}>Learned {u.names.join(", ")}!</div>}
+          <button onClick={next} style={{...btnStyle,marginTop:14,width:"100%",padding:"10px",background:"#1e3a5f",border:"1.5px solid #60a5fa",borderRadius:8,color:"#e2e8f0",fontSize:15}}>Continue</button>
           </>;})()}
-          <button onClick={()=>{ if(levelUp.i+1<levelUp.screens.length){ setLevelUp({...levelUp,i:levelUp.i+1}); return; } const f=levelUp.finish;setLevelUp(null);f();}} style={{...btnStyle,marginTop:14,width:"100%",padding:"10px",background:"#1e3a5f",border:"1.5px solid #60a5fa",borderRadius:8,color:"#e2e8f0",fontSize:15}}>Continue</button>
         </div>
       </div>}
       {/* Battle field */}

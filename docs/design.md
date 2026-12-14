@@ -297,6 +297,10 @@ Built in stages, each one playable and tested before the next. Placeholder art (
 
 - The creature gene catalog is in the separate doc "Homebase Creature Genes".
 
+## Choosing a new move after battle (built Dec 14)
+
+When a creature that already uses four moves learns a new one from a battle (the lead or one on the bench), a screen after its level-up shows the new move (type, power, effect) and offers to swap out one of its four in that slot, or keep its current moves. Either way it still knows the new move and can switch at a healing place.
+
 ## Running from battle (decided and built Dec 13)
 
 Pokémon-style escape. If your creature's Speed (with stat stages and fatigue) is at least the wild one's, running always works. Otherwise the chance is (your Speed × 128 ÷ its Speed + 30 × earlier failed tries this battle) ÷ 256: about half the Speed ratio on the first try, then about +12% per failed try. A failed try ("Couldn't get away!") costs your turn and the wild creature attacks. Tangled still can't run (unless the tail was dropped). Examples against a creature twice as fast: 25%, 37%, 48%, 60%, 72%.
