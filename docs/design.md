@@ -271,6 +271,7 @@ Built in stages, each one playable and tested before the next. Placeholder art (
 | 15 | **How creatures interact with each other** (to discuss first) | Added Dec 10 by Corban; details to come. |
 | 16 | **Signs in the world, and diet shaping stats** (moved here Dec 10 from the behavior pass) | Signs: tracks, rustling, ripples, song, eyeshine, glow. Then what a creature eats shaping its stats. |
 | 17 | **Overcrowding at the homebase** (to discuss first) | Added Dec 13 by Corban, after a Day 34 homebase reached 121 creatures and 7 eggs: the land is packed and the names pile on top of each other. What should keep numbers in check, and what crowding should do. |
+| 18 | **Training stats (an EV-style system)** (to discuss first) | Added Dec 14 by Corban. Creatures grow chosen stats through what they do (Pokémon EVs: up to +63 points per stat at level 100, about +20–45%, with a total cap so only about two stats max out). Discuss how it fits with stage 16's diet shaping stats, bond's +8% and genes, and whether it's earned from battles, training or both. |
 
 **Later:** wood and ore, fences and structures, natural events (drought, storms, disease), real-time day and night, more species, real map data, servers.
 
