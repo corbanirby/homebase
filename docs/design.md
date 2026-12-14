@@ -974,6 +974,7 @@ First answers from Corban (Dec 12); each part still to be discussed in depth bef
 - A distracted follower runs ahead to the thing; eating gives it 10% fullness; one that chases a wild creature starts a battle with itself leading ("X runs at a wild Y!"). Act next to a waiting one: "Call X".
 - Greeting: for 45 seconds after you come home, eligible creatures walk over; a heart floats up when they reach you.
 - Disobeying with only one move known: it just won't listen.
+- **Hearts get harder to earn (Dec 14, after the whole team reached 5 hearts in a day):** gains count fully up to 1 heart, then half as much for each heart after: 1→2 ½, 2→3 ¼, 3→4 ⅛, 4→5 1/16, and 1/32 into the reserve above 100. In bond points earned at full rate: 20 for the first heart, 40, 80, 160, 320 for the next four (620 from 0 to 5 hearts, was 100), and 640 more to fill the reserve to 120. Losses (fainting, running, starving, neglect) are not scaled.
 
 ## While-you-were-away report (Dec 13)
 - The list scrolls and the Continue button always stays in view.

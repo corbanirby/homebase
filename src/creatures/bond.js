@@ -19,10 +19,24 @@ export const caughtBond = c => ({ timid: 20, middling: 12, aggressive: 5 })[temp
 export const HATCHED_BOND = 40;
 export const bondOf = c => c.bond ?? (c.motherId != null || c.fatherId != null ? HATCHED_BOND : 30);
 export const heartsOf = c => Math.min(5, Math.floor(bondOf(c) / HEART));
+// Gains get harder with each heart: full rate up to 1 heart, then half as much for each heart after
+// (1→2 ½, 2→3 ¼, 3→4 ⅛, 4→5 1/16, and 1/32 into the reserve above 5). A gain that crosses a
+// heart is worked out piece by piece.
+const GAIN_K = [1, 0.5, 0.25, 0.125, 0.0625, 0.03125];
+function gainBond(b, n) {
+  while (n > 1e-9 && b < BOND_MAX) {
+    const h = Math.min(5, Math.floor(b / HEART)), k = GAIN_K[h];
+    const edge = h < 5 ? (h + 1) * HEART : BOND_MAX, room = (edge - b) / k;
+    if (n <= room) return b + n * k;
+    b = edge; n -= room;
+  }
+  return b;
+}
 // Change a creature's bond (kept in 0–120; neglect can't take it below the last full heart earned)
 export function addBond(c, n, { neglect = false } = {}) {
   const b0 = bondOf(c), top = Math.max(c.bondTop ?? 0, Math.floor(Math.min(100, b0) / HEART) * HEART);
-  let b = Math.max(0, Math.min(BOND_MAX, b0 + n));
+  let b = n > 0 ? gainBond(b0, n) : Math.max(0, b0 + n);
+  b = Math.min(BOND_MAX, b);
   if (neglect) b = Math.max(b, Math.min(b0, top));
   return { ...c, bond: b, bondTop: Math.max(top, Math.floor(Math.min(100, b) / HEART) * HEART) };
 }
