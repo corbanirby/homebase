@@ -620,7 +620,7 @@ export default function Homebase(){
   const settleParty=(updates)=>{
     const s=stateRef.current;
     const byId=new Map(updates.map(u=>[u.id,u]));
-    const keep=["hp","xp","level","moves","learned","statuses","stamina","fatigued","mastery"];
+    const keep=["hp","xp","level","moves","learned","statuses","stamina","fatigued","mastery","clawLost","clawLostAt","extraMoults","forcedMoultAt"];
     stateRef.current={...s,creatures:s.creatures.map(c=>{ const u=byId.get(c.id); if(!u) return c; const n={...c}; for(const k of keep) if(u[k]!==undefined) n[k]=u[k]; return n; })};
   };
   // What the battle did to everyone you carried: statuses, stamina and practice with moves. Ones that
