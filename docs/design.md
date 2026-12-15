@@ -264,13 +264,14 @@ Built in stages, each one playable and tested before the next. Placeholder art (
 | 8 | **Battle stats** | Six stats (HP, Attack, Defense, Elemental, Resistance, Speed) from species base × genes × level × life stage × condition. Species base stats; two new genes for Elemental and Resistance; genes multiply per-level growth. Habitat advantage. Springs heal a little (once an hour) instead of fully. Roaming wild creatures no longer show level or sex. |
 | 9 | **Moves** | A full original move list with names, types, power and effects, each physical or elemental. Species learn moves at set levels. Know many, bring 4, changed at healing places. Three mastery levels from use. |
 | 10 | **Bond** | Each creature's bond with you: what builds it and what it changes, including whether a fainted creature stays with you or runs off into the wild. |
-| 11 | **Catching and fainting** | The pod scene: it walks in, hesitates, attacks the pod or flees, with a hidden chance and mood hints. Fainting: a fainted creature with a weak bond runs off and hides in the wild until it recovers (you can try to find it, others might catch it); a well-bonded one stays and you take it home. Nursing: feed it healing leaves from a healing plant and let it rest in its pod at home within about a day, or it dies (the hard option, for now). |
+| 11 | **Catching: the pod scene** (in discussion Dec 15) | The pod scene: it walks in, hesitates, attacks the pod or flees, with a hidden chance and its own moment of drama and anticipation. Fainting and running off were built in stage 10; nursing moved to stage 18. |
 | 12 | **Mentoring and sparring** | Young creatures gain experience at home up to 70% of the best mentor's level. Sparring between your own creatures. Mastered moves can be taught. |
 | 13 | **Economy** | Cash from selling eggs, creatures, pods and produce. A store selling seeds and backpack upgrades. |
 | 14 | **Climbing levels by catching** (to discuss first) | Today the catch chance ignores how strong your creature is, so level-20s can catch 30s, those catch 40s, and so on, skipping training. Options raised Dec 9: catching gets much harder above your lead's level; creatures caught above your level don't obey until their bond grows; a player level that sets what you can catch or command; raised creatures stronger than wild ones of the same level (bond bonus, move mastery). Ties to Bond (10), Catching (11) and Mentoring (12). |
 | 15 | **How creatures interact with each other** (to discuss first) | Added Dec 10 by Corban; details to come. |
 | 16 | **Signs in the world, and training stats** (signs moved here Dec 10 from the behavior pass; training stats added Dec 14 by Corban) | Signs: tracks, rustling, ripples, song, eyeshine, glow. Then training stats, an EV-style system that includes what a creature eats shaping its stats: creatures grow chosen stats through what they eat and do (Pokémon EVs: up to +63 points per stat at level 100, about +20–45%, with a total cap so only about two stats max out). To discuss: what earns it (diet, battles, training), and how it stacks with bond's +8% and genes. |
 | 17 | **Overcrowding at the homebase** (to discuss first) | Added Dec 13 by Corban, after a Day 34 homebase reached 121 creatures and 7 eggs: the land is packed and the names pile on top of each other. What should keep numbers in check, and what crowding should do. |
+| 18 | **Nursing** (to discuss first; moved here Dec 15 from stage 11) | A fainted creature needs healing leaves from a healing plant and rest in its pod at home within about a day, or it dies (the hard option, for now). Open questions: whether the mother plant still revives fainted creatures, which plant heals, how the leaves are fed, whether the timer runs on trips and while the game is closed, and healers in the world. |
 
 **Later:** wood and ore, fences and structures, natural events (drought, storms, disease), real-time day and night, more species, real map data, servers.
 
@@ -980,6 +981,15 @@ First answers from Corban (Dec 12); each part still to be discussed in depth bef
 - The list scrolls and the Continue button always stays in view.
 - Lines are grouped: hunger warnings first, then deaths, then one line each for eggs hatched, eggs laid ("3 mothers laid 10 eggs: …"), new pairs, and growing up (one line per stage). The "Your creatures grazed N times" line is gone, and so are the plant and land lines (seeds sprouted, plants grew to full size, spread to new spots, wilted in the wrong spot, patches of land grew taller, patches thinned out, worn paths grew back over): the report is for your creatures.
 - Fix: while you're away, a hungry Kudzoon in shade now creeps out to the sunniest open spot within 8 tiles, as it does while you play (it used to stay put and could starve under trees).
+
+## The pod scene (stage 11, in discussion Dec 15)
+
+- **Where:** leaning towards playing it in the battle scene itself; still exploring the visual options.
+- **The catch chance is hidden:** no "% to catch" before you try. You only see how close it was after you try, through our own scene of drama and anticipation (our answer to a Pokéball's shakes, not a copy of it).
+- **Fleeing:** too annoying as a common result. Maybe a very small chance, and you could find the same one again. Open: whether a wild creature you run from (or that runs from your pod) stays on the map as the same individual.
+- **Pods:** there's only one pod type for now, so no choosing between pods yet.
+- **During the scene you just watch** (no lures or actions for now).
+- **Art:** a sprite list for the pod scene, and the mother plant (mother tree) concept, are being worked out now.
 
 ## Look and feel ideas for later (saved Dec 15)
 
