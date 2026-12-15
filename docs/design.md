@@ -980,3 +980,11 @@ First answers from Corban (Dec 12); each part still to be discussed in depth bef
 - The list scrolls and the Continue button always stays in view.
 - Lines are grouped: hunger warnings first, then deaths, then one line each for eggs hatched, eggs laid ("3 mothers laid 10 eggs: …"), new pairs, and growing up (one line per stage). The "Your creatures grazed N times" line is gone, and so are the plant and land lines (seeds sprouted, plants grew to full size, spread to new spots, wilted in the wrong spot, patches of land grew taller, patches thinned out, worn paths grew back over): the report is for your creatures.
 - Fix: while you're away, a hungry Kudzoon in shade now creeps out to the sunniest open spot within 8 tiles, as it does while you play (it used to stay put and could starve under trees).
+
+## Look and feel ideas for later (saved Dec 15)
+
+Not scheduled: the game's structure comes first.
+
+- **HD-2D look (from a video Corban shared, in the style of Octopath Traveler):** a low, tilted 3D camera over a flat ground plane, with every sprite (creatures, player, rocks, each grass tuft) standing upright facing the camera; hundreds of separate grass sprites that sway and part as you walk through, kicking up a few particles; a sun light with sprites casting real shadows; soft cloud shadows drifting across the ground; tilt-shift blur at the top and bottom of the screen so it reads as a miniature diorama; vignette, a little bloom, warm yellow-green color grading with blue shadows, and the world fading into darkness at the far edge.
+- **The full version** needs a 3D renderer (most likely Three.js, still in the browser on GitHub Pages): a big rewrite of the drawing code, and phone speed with hundreds of creatures and grass needs care.
+- **A cheap first step in the current 2D canvas** to see how much of the mood it gives: drifting cloud shadows, a vignette and color grading, and a light tilt-shift blur. Tilting the whole canvas in perspective is possible but makes sprites lean back instead of standing up.
