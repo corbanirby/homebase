@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mother tree grower</title>
+<meta name="claude:search" content="A tree generator that grows a pixel-art tree with a space colonization algorithm: branches reach toward open space, taper by Da Vinci's rule, bend under gravity and lean in the wind. Sliders set the seed, age, light side, wind, crown shape, dead limbs and hanging pods, and a play button animates the tree growing from a sapling. Dark grassy look, like a game sprite workshop.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Silkscreen&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#14200f;--panel:#1d2c16;--line:#34482a;--ink:#e8edd8;--dim:#a9b596;--acc:#f2a73b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+header{padding:18px max(16px,env(safe-area-inset-left)) 6px}
+h1{font:400 26px/1.1 Silkscreen,monospace;margin:0;letter-spacing:.5px}
+header p{margin:6px 0 0;color:var(--dim);max-width:70ch;font-size:14px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:18px;padding:12px max(16px,env(safe-area-inset-left)) 28px;max-width:1240px}
+@media(max-width:820px){main{grid-template-columns:minmax(0,1fr)}}
+.stage{background:#467034;border-radius:10px;display:flex;align-items:flex-end;justify-content:center;gap:24px;padding:14px;flex-wrap:wrap;position:relative}
+#big{image-rendering:pixelated;width:min(100%,576px);aspect-ratio:192/256;height:auto;display:block}
+.small{display:flex;flex-direction:column;align-items:center;gap:6px;color:#e8f0d0;font-size:12px}
+#tiny{image-rendering:pixelated;width:192px;height:256px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+button{font:600 14px Inter,sans-serif;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:0 14px;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button.on{background:var(--acc);color:#1b1206;border-color:var(--acc)}
+aside{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:10px;align-self:start}
+aside h2{font:400 14px Silkscreen,monospace;margin:6px 0 0;color:var(--acc)}
+label{display:grid;grid-template-columns:1fr auto;gap:2px 8px;font-size:13px;color:var(--dim)}
+label output{color:var(--ink);font-variant-numeric:tabular-nums}
+input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--acc);height:28px}
+.chk{display:flex;align-items:center;gap:8px;grid-template-columns:none;color:var(--ink)}
+.chk input{width:20px;height:20px;accent-color:var(--acc)}
+.note{color:var(--dim);font-size:13px;max-width:70ch;padding:0 max(16px,env(safe-area-inset-left)) 24px}
+</style>
+<header>
+<h1>Mother tree grower</h1>
+<p>Grown, not drawn: branches reach for open space (space colonization), thicken by Da Vinci's rule, sag under their own weight and lean with the wind. Change the seed for a different tree, or press Grow to watch it from a sapling.</p>
+</header>
+<main>
+<section>
+<div class="stage">
+<canvas id="big" width="192" height="256"></canvas>
+<div class="small"><canvas id="tiny" width="192" height="256"></canvas>game size (1×)</div>
+</div>
+<div class="bar">
+<button id="grow">▶ Grow</button>
+<button id="newseed">New seed</button>
+<button id="night">Night</button>
+<button id="copy">Copy settings</button>
+</div>
+</section>
+<aside id="ctl"></aside>
+</main>
+<p class="note">Same 192 × 256 canvas as the trees in the game, drawn with a fixed palette (light from the top-left). The pods are dark by day and glow at night. Prototype: foliage is simple shaded clumps, meant as the structure a painted finish could go over.</p>
+<script>
+{
+const P={seed:7,age:100,height:58,width:160,crownH:165,lean:10,light:-25,gravity:35,density:55,gaps:30,leaf:6,roots:5,dead:1,pods:3,podsPer:3,hollow:1};
+const SL=[
+ ["Tree",[["seed","Seed",1,999,1],["age","Age %",5,100,1]]],
+ ["Shape",[["height","Trunk height",20,110,1],["width","Crown width",60,186,1],["crownH","Crown height",50,190,1],["lean","Wind lean",-40,40,1],["light","Light side (− left, + right)",-60,60,1],["gravity","Limb sag",0,80,1]]],
+ ["Detail",[["density","Branchiness",20,100,1],["gaps","Gaps in crown",0,70,1],["leaf","Leaf clump size",3,9,1],["roots","Roots",0,9,1],["dead","Dead limbs",0,3,1],["pods","Pod clusters",0,6,1],["podsPer","Pods per cluster",1,5,1]]]];
+const ctl=document.getElementById('ctl');
+ctl.innerHTML=SL.map(([h,rows])=>`<h2>${h}</h2>`+rows.map(([k,n,a,b,s])=>`<label>${n}<output id="o_${k}">${P[k]}</output><input type="range" id="s_${k}" min="${a}" max="${b}" step="${s}" value="${P[k]}"></label>`).join('')).join('')+`<label class="chk"><input type="checkbox" id="s_hollow" checked> Doorway hollow at the base</label>`;
+try{const sv=JSON.parse(localStorage.getItem('mtg')||'null');if(sv)for(const k in P)if(k in sv){P[k]=sv[k];const e=document.getElementById('s_'+k);if(e){if(e.type==='checkbox')e.checked=!!sv[k];else e.value=sv[k];}const o=document.getElementById('o_'+k);if(o)o.textContent=sv[k];}}catch(e){}
+let night=false;
+const W=192,H=256,GY=246;
+const rng=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const hex=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
+const BARK=['#241a13','#3a2b1f','#52402e','#6c563e','#8a7154','#a68c69'].map(hex);
+const DEAD=['#3a3633','#57524c','#78716a','#9a9288'].map(hex);
+const LEAF=['#16260f','#22391a','#304f22','#40662b','#557f35','#6f9a43','#90b55c'].map(hex);
+const POD=['#2a1c10','#4a311a','#704a26','#946336'].map(hex);
+const GLOW=['#c8571c','#f08a2e','#ffc061','#fff0b8'].map(hex);
+const MOSS=['#3e4f1c','#5d6d26','#7d8a33','#a1a64a'].map(hex);
+const BAY=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
+const bay=(x,y)=>(BAY[(y&3)*4+(x&3)]+.5)/16;
+
+// grow the whole tree once per seed/shape; age picks how much of it to show
+let tree=null,key='';
+function grow(){
+  const r=rng(P.seed*9973+1),sx=96;
+  const cx=sx+P.lean*0.6+P.light*0.25,cy=Math.max(6+P.crownH/2,GY-P.height-P.crownH/2);
+  const att=[];const N=Math.round((250+P.density*9)*(P.width*P.crownH)/(150*140));
+  // crown envelope: lumpy ellipse made of a few overlapping blobs, biased to the light side
+  const blobs=[];for(let i=0;i<5;i++)blobs.push({x:cx+(r()-.5)*P.width*0.45+P.light*0.3*r(),y:cy+(r()-.5)*P.crownH*0.35,rx:P.width/2*(0.45+r()*0.4),ry:P.crownH/2*(0.45+r()*0.35)});
+  const holes=[];for(let i=0;i<Math.round(P.gaps/8);i++){const b=blobs[Math.floor(r()*blobs.length)];holes.push({x:b.x+(r()-.5)*b.rx*1.6,y:b.y+(r()-.5)*b.ry*1.6,r:8+r()*P.gaps*0.35})}
+  let tries=0;while(att.length<N&&tries<N*60){tries++;const x=r()*W,y=r()*(GY-P.height*0.7);
+    let inside=false;for(const b of blobs){const dx=(x-b.x)/b.rx,dy=(y-b.y)/b.ry;if(dx*dx+dy*dy<1){inside=true;break}}
+    if(!inside||y<4||x<4||x>W-4)continue;
+    if(holes.some(h=>Math.hypot(x-h.x,y-h.y)<h.r))continue;
+    att.push({x,y,alive:1})}
+  const nodes=[{x:sx,y:GY,p:-1,o:0,dead:0,dx:0,dy:-1}];
+  const step=3,di=34,dk=5;
+  // trunk rises until it can see the crown, wandering a little
+  let cur=0,guard=0;
+  while(guard++<200){const n=nodes[cur];let near=false;for(const a of att){if(Math.hypot(a.x-n.x,a.y-n.y)<di){near=true;break}}if(near)break;
+    let dx=(cx-n.x)*0.004+(r()-.5)*0.25+P.lean*0.004,dy=-1;const l=Math.hypot(dx,dy);dx/=l;dy/=l;
+    nodes.push({x:n.x+dx*step,y:n.y+dy*step,p:cur,o:nodes.length,dead:0,dx,dy});cur=nodes.length-1}
+  const trunkTop=cur;
+  for(const a of att){a.best=-1;a.bd=di}
+  let seen=0;
+  for(let it=0;it<200;it++){
+    const pull=new Map();
+    for(const a of att){if(!a.alive)continue;for(let i=seen;i<nodes.length;i++){const n=nodes[i],d=Math.hypot(a.x-n.x,a.y-n.y);if(d<a.bd){a.bd=d;a.best=i}}
+      const best=a.best,bd=a.bd;if(best<0)continue;if(bd<dk){a.alive=0;continue}
+      const n=nodes[best],v=pull.get(best)||[0,0];v[0]+=(a.x-n.x)/bd;v[1]+=(a.y-n.y)/bd;pull.set(best,v)}
+    seen=nodes.length;if(!pull.size)break;
+    for(const [i,v] of pull){const n=nodes[i];let l=Math.hypot(v[0],v[1])||1,dx=v[0]/l,dy=v[1]/l;
+      // tropisms: toward the light side and up, sag with gravity on long horizontal reaches, wind
+      dx+=P.light*0.004+P.lean*0.003+(r()-.5)*0.35;dy+=-0.12+P.gravity*0.004*Math.abs(dx);
+      l=Math.hypot(dx,dy);dx/=l;dy/=l;
+      const nx=n.x+dx*step,ny=Math.min(GY-P.height*0.5,n.y+dy*step);
+      if(nodes.some(m=>Math.abs(m.x-nx)<0.6&&Math.abs(m.y-ny)<0.6))continue;
+      nodes.push({x:nx,y:ny,p:i,o:nodes.length,dead:0,dx,dy})}
+  }
+  // children lists
+  for(const n of nodes)n.kids=[];for(const n of nodes)if(n.p>=0)nodes[n.p].kids.push(n.o);
+  // dead limbs: big side branches off the trunk/lower crown, cut short and leafless
+  const cands=nodes.filter(n=>n.p>=0&&nodes[n.p].kids.length>1&&n.o>trunkTop*0.6);
+  const sub=i=>{const out=[i];for(let k=0;k<out.length;k++)out.push(...nodes[out[k]].kids);return out};
+  // a dead limb is a side branch carrying about 4-12% of the tree, not a main fork
+  const tot=nodes.length,mid=cands.filter(c=>{const k=sub(c.o).length;return k>tot*0.04&&k<tot*0.12});
+  const deadUsed=[];
+  for(let d=0;d<P.dead&&mid.length;d++){const c=mid.splice(Math.floor(r()*mid.length),1)[0];if(deadUsed.some(u=>sub(u).includes(c.o)||sub(c.o).includes(u)))continue;deadUsed.push(c.o);
+    for(const i of sub(c.o)){const n=nodes[i];n.dead=1;
+      // count depth from c; anything far out is snapped off
+      let depth=0,q=n;while(q.o!==c.o&&q.p>=0){q=nodes[q.p];depth++}
+      if(depth>5+Math.floor(r()*4))n.gone=1}}
+  // roots: a few curving lines out of the flare
+  const roots=[];for(let i=0;i<P.roots;i++){const side=i%2?1:-1,len=14+r()*22;let x=sx+side*(2+r()*3),y=GY-2,a=side*(0.35+r()*0.9);const pts=[[x,y]];
+    for(let s=0;s<len;s+=2){x+=Math.sin(a)*2;y+=Math.cos(a)*0.55+0.05;a+=(r()-.5)*0.4+side*0.03;pts.push([x,Math.min(GY+5,y)])}roots.push({pts,w:2.4+r()*1.6})}
+  // pod clusters on lower outer living branches
+  const ripe=nodes.filter(n=>!n.dead&&n.kids.length<=1&&n.y>cy-P.crownH*0.2&&n.o>trunkTop);
+  ripe.sort((a,b)=>Math.abs(b.x-cx)-Math.abs(a.x-cx));
+  const pods=[];const used=[];
+  for(let c=0;c<P.pods&&ripe.length;c++){let pick=ripe[Math.floor(r()*Math.min(ripe.length,12+c*6))];
+    if(used.some(u=>Math.hypot(u.x-pick.x,u.y-pick.y)<14)){pick=ripe[Math.floor(r()*ripe.length)]}
+    used.push(pick);const n=1+Math.floor(r()*P.podsPer);
+    for(let k=0;k<n;k++)pods.push({n:pick.o,ox:(r()-.5)*7,oy:3+r()*5,s:0.7+r()*0.5,lit:r()<0.7})}
+
+  return {nodes,roots,pods,trunkTop,att};
+}
+function render(cv){
+  const k=JSON.stringify([P.seed,P.height,P.width,P.crownH,P.lean,P.light,P.gravity,P.density,P.gaps,P.roots,P.dead,P.pods,P.podsPer]);
+  if(k!==key){tree=grow();key=k}
+  const {nodes,roots,pods,trunkTop}=tree;
+  const lim=Math.max(trunkTop+2,Math.round(nodes.length*P.age/100));
+  const show=n=>n.o<lim&&!n.gone;
+  // pipe model / Da Vinci: radius from the leaves above
+  const rad=new Float32Array(nodes.length);
+  for(let i=nodes.length-1;i>=0;i--){const n=nodes[i];if(!show(n)){rad[i]=0;continue}let s=0;for(const c of n.kids)s+=rad[c]**2.3;rad[i]=s?s**(1/2.3):0.5}
+  const g=1+0.6*(1-P.age/100);
+  const img=new Uint8ClampedArray(W*H*4),z=new Float32Array(W*H).fill(-1e9);
+  const put=(x,y,c,zz=0)=>{x|=0;y|=0;if(x<0||y<0||x>=W||y>=H)return;const i=y*W+x;if(zz<z[i])return;z[i]=zz;img[i*4]=c[0];img[i*4+1]=c[1];img[i*4+2]=c[2];img[i*4+3]=255};
+  const L=[-0.6,-0.8];
+  const ramp=(R,v,x,y)=>{v=Math.max(0,Math.min(0.999,v))*(R.length-1);const f=v-Math.floor(v);return R[Math.floor(v)+(f>bay(x,y)?1:0)]||R[R.length-1]};
+  const seg=(x1,y1,x2,y2,r1,r2,R,zz,flare=0)=>{
+    const dx=x2-x1,dy=y2-y1,l2=dx*dx+dy*dy||1,ln=Math.sqrt(l2),m=Math.max(r1,r2)+1;
+    for(let y=Math.floor(Math.min(y1,y2)-m);y<=Math.max(y1,y2)+m;y++)for(let x=Math.floor(Math.min(x1,x2)-m);x<=Math.max(x1,x2)+m;x++){
+      const px=x+.5,py=y+.5;let t=((px-x1)*dx+(py-y1)*dy)/l2;t=Math.max(0,Math.min(1,t));
+      const qx=x1+dx*t,qy=y1+dy*t,rr=r1+(r2-r1)*t,d=Math.hypot(px-qx,py-qy);
+      if(d>rr)continue;
+      const nx=(px-qx)/(rr||1),ny=(py-qy)/(rr||1);
+      const ridge=Math.sin((nx*dy-ny*dx)/ln*5.5+ (x*0.7+y*1.3)%3)*0.08;
+      put(x,y,ramp(R,0.45-0.5*(nx*L[0]+ny*L[1])*0.9-d/rr*0.12+ridge,x,y),zz+(1-d/(rr+.01)))}};
+  // ground shadow (light from top-left: shadow falls down-right)
+  const sh={x:96+P.lean*0.5+16,y:GY+1,rx:P.width*0.36*Math.min(1,P.age/60+.2),ry:7};
+  // roots
+  const rk=Math.min(1,P.age/70);
+  for(const rt of roots){const n=Math.max(2,Math.round(rt.pts.length*rk));for(let i=1;i<n;i++){const a=rt.pts[i-1],b=rt.pts[i];const w=rt.w*(1-i/n)*rk*g+0.4;seg(a[0],a[1],b[0],b[1],w+0.3,w,BARK,-5)}}
+  // leaves: clumps on thin living nodes; back half drawn darker, behind the wood
+  const lr=rng(P.seed*31+7);const clumps=[];
+  for(const n of nodes){if(!show(n)||n.dead||n.o<=trunkTop)continue;if(rad[n.o]>2.4)continue;if(lr()>0.8)continue;
+    clumps.push({x:n.x+(lr()-.5)*4,y:n.y+(lr()-.5)*3,r:P.leaf*(0.6+lr()*0.7)*Math.min(1,0.5+P.age/150),z:lr()*2-1,s:lr()})}
+  const clump=(c,front)=>{const R=c.r;for(let y=Math.floor(c.y-R-1);y<=c.y+R+1;y++)for(let x=Math.floor(c.x-R-1);x<=c.x+R+1;x++){
+      const dx=(x+.5-c.x)/R,dy=(y+.5-c.y)/R*1.15,d=Math.hypot(dx,dy);
+      const edge=0.78+0.3*Math.sin(x*1.7+y*2.3+c.s*20)*Math.cos(x*0.9-y*1.1);
+      if(d>edge)continue;
+      let v=0.55-0.45*(dx*L[0]+dy*L[1])+(Math.sin(x*3.1+y*1.7+c.s*9)*0.12)-(front?0:0.28)-(c.y>tree.trunkTop?0:0)+(1-y/H)*0.1;
+      put(x,y,ramp(LEAF,v,x,y),(front?20:-20)+c.z-d)}};
+  for(const c of clumps)if(c.z<0)clump(c,false);
+  // wood
+  for(const n of nodes){if(!show(n)||n.p<0)continue;const p=nodes[n.p];const r1=rad[p.o]*1.15*g,r2=rad[n.o]*1.15*g;
+    let f1=0;if(p.o<6)f1=(6-p.o)*0.55*rk;
+    seg(p.x,p.y,n.x,n.y,Math.max(0.5,r1+f1),Math.max(0.5,r2+(n.o<6?(6-n.o)*0.55*rk:0)),n.dead?DEAD:BARK,0)}
+  for(const c of clumps)if(c.z>=0)clump(c,true);
+  // doorway hollow in the trunk base
+  if(P.hollow&&P.age>45){const hw=Math.max(3,rad[2]*0.5*g),hh=Math.min(P.height*0.45,22,hw*3.2)*Math.min(1,(P.age-45)/40);
+    for(let y=Math.floor(GY-hh);y<GY;y++)for(let x=Math.floor(96-hw);x<=96+hw;x++){const ty=(GY-y)/hh,ax=(x+.5-96-((nodes[3]?.x||96)-96)*0.5)/hw;
+      if(ty>0.72&&ax*ax+((ty-0.72)/0.28)**2>1)continue;if(Math.abs(ax)>1)continue;
+      const c=night?ramp(GLOW,0.35+0.5*(1-Math.abs(ax))*(1-ty*0.6),x,y):ramp(BARK,0.02+0.1*(1-ty),x,y);put(x,y,c,60)}}
+  // pods
+  for(const pd of pods){const n=nodes[pd.n];if(!show(n)||P.age<55)continue;
+    const px=n.x+pd.ox,py=n.y+pd.oy,s=pd.s*Math.min(1,(P.age-55)/30+.3),h=6*s+1,w=2.6*s+.6;
+    for(let y=Math.floor(n.y);y<py;y++)put(Math.round(n.x+pd.ox*(y-n.y)/(py-n.y)),y,BARK[1],40);
+    for(let y=Math.floor(py);y<py+h;y++)for(let x=Math.floor(px-w-1);x<=px+w+1;x++){const ty=(y+.5-py)/h,ww=w*Math.sin(Math.PI*Math.min(1,ty*1.25))*1.0;const dx=(x+.5-px);
+      if(Math.abs(dx)>ww)continue;const v=0.5-0.55*(dx/ww*L[0]+(ty-.5)*2*L[1]);
+      put(x,y,night&&pd.lit?ramp(GLOW,0.25+v*0.7,x,y):ramp(POD,v,x,y),41)}}
+  // compose: grass, shadow, tree
+  const ctx=cv.getContext('2d'),out=ctx.createImageData(W,H),o=out.data;
+  const gr=rng(5);const GR=[hex('#40682f'),hex('#467034'),hex('#4d7839')];
+  for(let i=0;i<W*H;i++){const x=i%W,y=(i/W)|0;let c=GR[1];const h=Math.sin(x*12.9898+y*78.233)*43758.5453%1;if(h>0.86)c=GR[2];else if(h<-0.86)c=GR[0];
+    const sx=(x-sh.x)/sh.rx,sy=(y-sh.y)/sh.ry;let sd=sx*sx+sy*sy<1&&y>GY-10?0.72:1;
+    // moss around the base
+    const mx=(x-96)/(16+P.width*0.08),my=(y-GY)/5;if(mx*mx+my*my<1&&rk>0.4){const m=ramp(MOSS,0.4+Math.sin(x*1.3+y*2.1)*0.3,x,y);c=m}
+    let col=img[i*4+3]?[img[i*4],img[i*4+1],img[i*4+2]]:[c[0]*sd,c[1]*sd,c[2]*sd];
+    if(night){const lit=img[i*4+3]&&(col[0]>150&&col[1]>70&&col[2]<120);if(!lit){col=[col[0]*0.38,col[1]*0.42,col[2]*0.62+12]}}
+    o[i*4]=col[0];o[i*4+1]=col[1];o[i*4+2]=col[2];o[i*4+3]=255}
+  // glow halo at night
+  if(night){for(const pd of pods){const n=nodes[pd.n];if(!show(n)||!pd.lit||P.age<55)continue;const px=n.x+pd.ox,py=n.y+pd.oy+3;
+    for(let y=Math.floor(py-10);y<py+12;y++)for(let x=Math.floor(px-10);x<px+10;x++){if(x<0||y<0||x>=W||y>=H)continue;const d=Math.hypot(x-px,y-py)/11;if(d>1)continue;const i=(y*W+x)*4,k=(1-d)**2*0.45;
+      o[i]=Math.min(255,o[i]+255*k);o[i+1]=Math.min(255,o[i+1]+150*k);o[i+2]=Math.min(255,o[i+2]+60*k)}}}
+  ctx.putImageData(out,0,0);
+}
+const big=document.getElementById('big'),tiny=document.getElementById('tiny');
+const draw=()=>{render(big);tiny.getContext('2d').drawImage(big,0,0);try{localStorage.setItem('mtg',JSON.stringify(P))}catch(e){}};
+for(const [,rows] of SL)for(const [k] of rows){const e=document.getElementById('s_'+k);e.addEventListener('input',()=>{P[k]=+e.value;document.getElementById('o_'+k).textContent=e.value;draw()})}
+document.getElementById('s_hollow').addEventListener('change',e=>{P.hollow=e.target.checked?1:0;draw()});
+const setV=(k,v)=>{P[k]=v;document.getElementById('s_'+k).value=v;document.getElementById('o_'+k).textContent=v};
+document.getElementById('newseed').onclick=()=>{setV('seed',1+Math.floor(Math.random()*999));draw()};
+const nb=document.getElementById('night');nb.onclick=()=>{night=!night;nb.classList.toggle('on',night);draw()};
+let anim=0;const gb=document.getElementById('grow');
+gb.onclick=()=>{if(anim){cancelAnimationFrame(anim);anim=0;gb.textContent='▶ Grow';return}gb.textContent='■ Stop';let a=5;
+  const tick=()=>{a+=0.6;setV('age',Math.min(100,Math.round(a)));draw();if(a<100)anim=requestAnimationFrame(tick);else{anim=0;gb.textContent='▶ Grow'}};tick()};
+document.getElementById('copy').onclick=async e=>{const t=JSON.stringify(P);try{await navigator.clipboard.writeText(t);e.target.textContent='Copied'}catch(err){e.target.textContent=t}setTimeout(()=>e.target.textContent='Copy settings',2500)};
+draw();
+}
+</script>
+</body></html>
