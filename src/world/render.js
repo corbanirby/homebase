@@ -340,8 +340,11 @@ function drawNight(ctx, W, H, cam, state, worldLights = []) {
   // The flashlight: a beam from your hand the way you face (8 ways), and a little light on yourself
   const ang = pl.dir8 ? DIR_ANGLE[pl.dir8] : FACE_ANGLE[pl.facing] ?? Math.PI / 2;
   const lens = lensAt && lensAt.frame === frameNo ? { x: lensAt.x - cam.x, y: lensAt.y - cam.y } : { x: px + Math.cos(ang) * 5, y: py - 8 + Math.sin(ang) * 3 };
-  lights.push({ x: px, y: py - 14, r: TS * 1.0, k: 0.75, col: [255, 200, 115] });
-  lights.push({ x: lens.x, y: lens.y, r: TS * 5, k: 1, col: [255, 200, 115], cone: ang, fade: true }); // about 5 tiles, fading to dark
+  // (only once it's dark enough that he's holding it: at dusk the beam came on before the sprite switched)
+  if ((sk.dark ?? 0) > FLASHLIGHT_DARK) {
+    lights.push({ x: px, y: py - 14, r: TS * 1.0, k: 0.75, col: [255, 200, 115] });
+    lights.push({ x: lens.x, y: lens.y, r: TS * 5, k: 1, col: [255, 200, 115], cone: ang, fade: true }); // about 5 tiles, fading to dark
+  }
   lights.push(...worldLights);
   const eyes = [];
   for (const c of state.creatures) {
