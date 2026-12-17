@@ -475,7 +475,7 @@ function treeImage(kind, shape, flip, tint = 0) {
 }
 const tileHash = (c, r, k) => { let h = (c * 374761393 + r * 668265263 + k * 2147483647) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 // Draw a tree standing at the bottom middle of (x, y); returns false if its art isn't loaded yet
-let holeCv = null; const HOLE_R = 64; // (the window cut through a tree you're behind)
+let holeCv = null; const HOLE_R = 100; // (the window cut through a tree you're behind)
 function drawTreeAt(ctx, kind, shape, flip, x, y, player, cam, tint = 0, size = 1) {
   const img = treeImage(kind, shape, flip, tint); if (!img) return false;
   const cv = { width: Math.round(img.width * size), height: Math.round(img.height * size) };
@@ -485,7 +485,10 @@ function drawTreeAt(ctx, kind, shape, flip, x, y, player, cam, tint = 0, size = 
   let hole = null;
   if (player) {
     const ppx = player.col * TS - cam.x, ppy = player.row * TS - cam.y;
-    if (ppy < y - 4 && ppy > top + cv.height * 0.15 && Math.abs(ppx - x) < cv.width * 0.42) hole = { x: ppx - left, y: ppy - 18 - top };
+    // (Dec 17: any tree standing in front of you whose drawing reaches into the window gets cut, so you can
+    // see what's around you, not just the one tree you're behind)
+    const hx = ppx, hy = ppy - 18, nx = Math.max(left, Math.min(hx, left + cv.width)), ny = Math.max(top, Math.min(hy, top + cv.height));
+    if (ppy < y - 4 && Math.hypot(hx - nx, hy - ny) < HOLE_R) hole = { x: hx - left, y: hy - top };
   }
   ctx.globalAlpha = 0.22; ctx.fillStyle = "#000"; ctx.beginPath(); ctx.ellipse(x, y - 2, cv.width * 0.22, 6, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
   if (!hole) { ctx.drawImage(img, left, top, cv.width, cv.height); return true; }
