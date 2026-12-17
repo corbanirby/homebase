@@ -423,7 +423,7 @@ const ground=(()=>{
 const GW=160,GH=120,CS=8,N=GW*GH;
 const GP={seed:7,hills:55,ridge:40,rough:45,rain:60};
 const rng=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
-let B,S,U,burnT,canopy,cover,F,acc,W2,LIT,R,BASE,edge,yr=0;
+let B,S,U,burnT,floodT,flooded,canopy,cover,F,acc,W2,LIT,R,BASE,edge,yr=0,yearR=1,yearKind='';
 function noise2(r){const g=[];const n=33;for(let i=0;i<n*n;i++)g.push(r()*2-1);return(x,y)=>{const xi=Math.floor(x),yi=Math.floor(y),fx=x-xi,fy=y-yi,u=fx*fx*(3-2*fx),v=fy*fy*(3-2*fy);
   const a=g[((yi%n+n)%n)*n+((xi%n+n)%n)],b=g[((yi%n+n)%n)*n+(((xi+1)%n+n)%n)],c=g[(((yi+1)%n+n)%n)*n+((xi%n+n)%n)],d=g[(((yi+1)%n+n)%n)*n+(((xi+1)%n+n)%n)];return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v}}
 const H=i=>B[i]+S[i]+U[i];
@@ -452,7 +452,7 @@ function slide(){for(let y=1;y<GH-1;y++)for(let x=1;x<GW-1;x++){const i=y*GW+x;f
 function past(steps){const hold=()=>1-0.55*0.85,W0=0.0005*(0.6+GP.rain/100*0.8)*(0.25+0.75*0.55);
   for(let s=0;s<steps;s++){rain(Math.round(GP.rain*14),hold);weather(W0);slide()}}
 function newLand(o={}){Object.assign(GP,o);
-  R=rng(GP.seed*7919+3);const nz=noise2(R);B=new Float32Array(N);S=new Float32Array(N);U=new Float32Array(N);burnT=new Float32Array(N).fill(99);canopy=new Float32Array(N);cover=new Float32Array(N);yr=0;
+  R=rng(GP.seed*7919+3);const nz=noise2(R);B=new Float32Array(N);S=new Float32Array(N);U=new Float32Array(N);burnT=new Float32Array(N).fill(99);floodT=new Float32Array(N).fill(99);flooded=new Uint8Array(N);canopy=new Float32Array(N);cover=new Float32Array(N);yr=0;
   const amp=GP.hills/100,rough=GP.rough/100;
   for(let y=0;y<GH;y++)for(let x=0;x<GW;x++){let h=0,f=1/40,a=1;for(let o=0;o<5;o++){h+=nz(x*f+o*7.3,y*f+o*3.1)*a;f*=2;a*=0.35+rough*0.3}
     const ridge=Math.exp(-Math.pow((y-GH*0.45+nz(x/30,9)*14)/(GH*0.22),2))*GP.ridge/100*0.9;
@@ -463,11 +463,23 @@ function newLand(o={}){Object.assign(GP,o);
 // ---- one real year, next to the trees ----
 // cover: trees' crowns (and their roots, under them) or grass; grass is gone for a few years after a fire
 function grass(i){return (S[i]+U[i]<0.006?0.15:0.7)*Math.min(1,burnT[i]/4)}
+// ---- this year's rain (Dec 17): most years near normal (about ±18%, like Atlanta's), a drought about one year
+// in 12 (half the usual rain or less), a very wet year about one in 10 ----
+function newYear(){const r=Math.random,g=Math.sqrt(-2*Math.log(r()+1e-9))*Math.cos(6.2832*r()),q=r();
+  yearR=q<1/12?0.45+0.2*r():q<1/12+1/10?1.35+0.35*r():Math.max(0.7,Math.min(1.3,1+0.18*g));
+  yearKind=yearR<0.7?'drought':yearR<0.88?'dry':yearR>1.3?'very wet':yearR>1.12?'wet':'';return yearR}
+// a flood: in a very wet year creeks spill over the low ground beside them (their floodplain), the higher the
+// water the wider; the water leaves fresh silt (new soil) behind
+function flood(){flooded.fill(0);if(yearR<1.3)return 0;const depth=(yearR-1.25)*0.012,lvl=new Float32Array(N).fill(-9),dist=new Uint8Array(N),reach=3+Math.round((yearR-1.3)*35),q=[],cT=creekT(); // (spreads at most a few metres to about 20 m from the creek)
+  for(let i=0;i<N;i++)if(acc[i]>cT*1.5){lvl[i]=H(i)+depth;q.push(i)}
+  let n=0;for(let k=0;k<q.length;k++){const i=q[k],x=i%GW,y=(i/GW)|0;for(const [ox,oy] of [[1,0],[-1,0],[0,1],[0,-1]]){const X=x+ox,Y=y+oy;if(X<1||Y<1||X>=GW-1||Y>=GH-1)continue;const j=Y*GW+X;
+    if(lvl[j]>-9||H(j)>=lvl[i]||dist[i]>=reach)continue;lvl[j]=lvl[i]-0.0004;dist[j]=dist[i]+1;q.push(j);flooded[j]=1;floodT[j]=0;n++;S[j]+=0.0008*Math.min(1,(lvl[i]-H(j))/depth)}}
+  return n/N}
 function liveYear(){
   for(let i=0;i<N;i++){const g=grass(i);cover[i]=Math.max(canopy[i],g);
     // topsoil: fallen leaves and needles rot into dark topsoil; it builds under trees, much less under grass
-    U[i]+=0.00012*canopy[i]+0.00003*g;U[i]-=U[i]*0.02;burnT[i]=Math.min(99,burnT[i]+1)}
-  rain(Math.round(GP.rain*3),i=>Math.pow(1-cover[i],2)*0.9+0.004); // under forest almost nothing moves; burnt slopes wash
+    U[i]+=0.00012*canopy[i]+0.00003*g;U[i]-=U[i]*0.02;burnT[i]=Math.min(99,burnT[i]+1);floodT[i]=Math.min(99,floodT[i]+1)}
+  rain(Math.round(GP.rain*3*yearR),i=>Math.pow(1-cover[i],2)*0.9+0.004); // under forest almost nothing moves; burnt slopes wash
   weather(0.0005/150);                                              // rock turns to soil, at its real (slow) pace
   slide();yr++;if(yr%3===0)analyse();}
 // ---- where water goes: lakes in hollows, flow to the lowest neighbour, creeks where enough gathers;
@@ -494,14 +506,16 @@ function fit(sp,wx,wy){const i=cell(wx,wy);if(isWater(i))return 0;
   const wet=wetAt(i),d=S[i]+U[i],sun=Math.min(1,LIT[i]/0.9),deep=Math.min(1,d/0.05);
   if(d<0.006)return sp==='pine'?0.25:0.05;                                   // bare rock: a pine may root in a crack
   if(sp==='pine')return (1.2-0.8*wet)*(0.75+0.35*sun)*(0.7+0.3*deep);
-  return (0.5+0.65*wet)*(0.85+0.2*sun)*(0.45+0.55*deep)}
+  return (0.3+0.6*(1-1.6*(wet-0.55)**2))*(0.85+0.2*sun)*(0.45+0.55*deep)}  // (white oak: moist but well-drained slopes best, not soggy bottoms)
+// how short of water a spot is this year (0 none, up to 1): dry years hit dry ridges hardest; creeksides and hollows keep water
+function thirst(wx,wy){const i=cell(wx,wy);return Math.max(0,Math.min(1,(1-yearR)*1.9*(1.15-wetAt(i))))}
 function setCanopy(trees){canopy.fill(0);for(const t of trees){if(t.dead>4)continue;const r=Math.max(1,t.R*0.9)/CS,cx=t.x/CS,cy=t.y/CS,v=t.dead?0.3:Math.min(1,0.3+t.H/80);
   for(let y=Math.max(0,Math.floor(cy-r));y<=Math.min(GH-1,Math.ceil(cy+r));y++)for(let x=Math.max(0,Math.floor(cx-r));x<=Math.min(GW-1,Math.ceil(cx+r));x++)if(Math.hypot(x+.5-cx,y+.5-cy)<=r){const i=y*GW+x;canopy[i]=Math.max(canopy[i],v)}}}
 function burn(wx,wy,r){const cx=wx/CS,cy=wy/CS,rr=r/CS;for(let y=0;y<GH;y++)for(let x=0;x<GW;x++)if(Math.hypot(x+.5-cx,y+.5-cy)<rr*(0.8+0.2*Math.sin(x*0.31+y*0.17)+0.2*Math.sin(x*0.13-y*0.37))){const i=y*GW+x;burnT[i]=0;U[i]*=0.4}}
 // ---- drawing (view: both = soft shading, ledges where steep) ----
 const hex=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
 const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
-const C={dry:hex('#a9a356'),grass:hex('#5f8f3c'),lush:hex('#3c6e2f'),mud:hex('#4f5a2c'),rock:hex('#8c8a84'),rockD:hex('#5f5d59'),water:hex('#3b74a8'),deep:hex('#24507e'),face:hex('#6b5638'),faceD:hex('#4a3a26'),litter:hex('#4d5426'),ash:hex('#2e2a24')};
+const C={dry:hex('#a9a356'),grass:hex('#5f8f3c'),lush:hex('#3c6e2f'),mud:hex('#4f5a2c'),rock:hex('#8c8a84'),rockD:hex('#5f5d59'),water:hex('#3b74a8'),deep:hex('#24507e'),face:hex('#6b5638'),faceD:hex('#4a3a26'),litter:hex('#4d5426'),silt:hex('#9a8f6a'),ash:hex('#2e2a24')};
 const BAY=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
 const img=document.createElement('canvas');img.width=GW*CS;img.height=GH*CS;const ictx=img.getContext('2d');
 function draw(view){
@@ -517,7 +531,8 @@ function draw(view){
     else if(soil<0.006)base=mix(C.rock,C.rockD,Math.min(1,(0.006-soil)/0.006*0.6));
     else{base=wet>0.62?mix(C.lush,C.mud,(wet-0.62)/0.38*0.6):wet>0.3?mix(C.grass,C.lush,(wet-0.3)/0.32):mix(C.dry,C.grass,wet/0.3);
       base=mix(base,C.litter,Math.min(0.55,cb(x,y)*0.6));                       // leaf litter on the forest floor
-      if(burnT[i]<6)base=mix(base,C.ash,(1-burnT[i]/6)*0.85)}                     // burnt ground, greening again
+      if(burnT[i]<6)base=mix(base,C.ash,(1-burnT[i]/6)*0.85);
+      if(flooded[i])base=mix(C.water,base,0.35);else if(floodT[i]<3)base=mix(base,C.silt,(1-floodT[i]/3)*0.6)}                     // burnt ground, greening again
     if(view==='wet')base=mix(hex('#c9b27a'),hex('#1f5f8a'),wet);
     if(view==='soil')base=soil<0.006?C.rock:mix(hex('#d8c79a'),hex('#4b2f17'),Math.min(1,soil/0.09));
     if(view==='top')base=mix(hex('#d8c79a'),hex('#2a1a0c'),Math.min(1,U[i]/0.006));
@@ -538,7 +553,7 @@ function draw(view){
       d[o]=Math.max(0,Math.min(255,c[0]*kk));d[o+1]=Math.max(0,Math.min(255,c[1]*kk));d[o+2]=Math.max(0,Math.min(255,c[2]*kk));d[o+3]=255}}
   ictx.putImageData(im,0,0);return img}
 function stats(){let rock=0,water=0,top=0;for(let i=0;i<N;i++){if(S[i]+U[i]<0.006)rock++;if(isWater(i))water++;top+=U[i]}return{rock:rock/N,water:water/N,top:top/N}}
-return {GP,W:GW*CS,H:GH*CS,newLand,liveYear,setCanopy,fit,burn,draw,stats,okSpot:(wx,wy)=>{const i=cell(wx,wy);return !isWater(i)&&S[i]+U[i]>=0.006},get yr(){return yr}};
+return {newYear,flood,thirst,get yearKind(){return yearKind},get yearR(){return yearR},inFlood:(wx,wy)=>!!flooded[cell(wx,wy)],GP,W:GW*CS,H:GH*CS,newLand,liveYear,setCanopy,fit,burn,draw,stats,okSpot:(wx,wy)=>{const i=cell(wx,wy);return !isWater(i)&&S[i]+U[i]>=0.006},get yr(){return yr}};
 })();
 
 // ===== Grove (Dec 17): oaks and pines growing together, year by year, competing for light =====
@@ -582,14 +597,23 @@ function disturb(){
   // an ice storm: limbs snap, crowns shrink
   if(gr()<1/EV.ice){for(const t of live)t.R*=0.75+gr()*0.15;say('an ice storm broke limbs all over')}
   // pine beetles: a patch of crowded pines dies
-  if(gr()<1/EV.beetles){const p=live.filter(t=>t.sp==='pine'&&t.H>60);if(p.length>3){const c=p[Math.floor(gr()*p.length)];let k=0;for(const t of p)if(gd(t,c)<70&&gr()<0.7){t.dead=1;k++}if(k)say(`pine beetles killed ${k} pine${k>1?'s':''}`)}}
+  if(gr()<(ground.yearR<0.88?2:1)/EV.beetles){ // (drought-stressed pines draw beetles: twice as likely in a dry year)
+const p=live.filter(t=>t.sp==='pine'&&t.H>60);if(p.length>3){const c=p[Math.floor(gr()*p.length)];let k=0;for(const t of p)if(gd(t,c)<70&&gr()<0.7){t.dead=1;k++}if(k)say(`pine beetles killed ${k} pine${k>1?'s':''}`)}}
 }
 function year(){
-  grove.year++;disturb();
+  grove.year++;const say=m=>{glog.unshift(`Year ${grove.year}: ${m}`);glog=glog.slice(0,4)};
+  // this year's rain (Dec 17): droughts kill seedlings on dry ground and slow growth; a very wet year floods the creeks
+  const wr=ground.newYear(),fl=ground.flood();let killD=0,killF=0;
+  if(document.getElementById('gdist')?.checked)for(const t of grove.trees){if(t.dead)continue;
+    if(ground.inFlood(t.x,t.y)&&gr()<(t.H<30?0.6:0.03)){t.dead=1;killF++;continue}         // neither species stands long in floodwater; small ones drown
+    const th=ground.thirst(t.x,t.y);if(t.H<20&&th>0.25&&gr()<th*(t.sp==='oak'?0.4:0.5)){t.dead=1;killD++}}
+  if(ground.yearKind==='drought')say(`a drought${killD?`: ${killD} seedling${killD>1?'s':''} dried out`:''}`);
+  if(fl>0.002)say(`the creeks flooded${killF?`, drowning ${killF} young tree${killF>1?'s':''}`:''}`);
+  disturb();
   for(const t of grove.trees){if(t.dead){t.dead++;continue}
     const s=SPX[t.sp];t.age++;const L=lightAt(t);t.vig=L;
     // height: pines race for full sun, oaks get by in shade
-    const want=Math.pow(L,t.sp==='pine'?1.4:0.6)*soilFit(t.sp,t.x,t.y);t.H=Math.min(s.maxH,t.H+s.hg*want*(1-t.H/s.maxH*0.85));
+    const want=Math.pow(L,t.sp==='pine'?1.4:0.6)*soilFit(t.sp,t.x,t.y)*(1-0.6*ground.thirst(t.x,t.y));t.H=Math.min(s.maxH,t.H+s.hg*want*(1-t.H/s.maxH*0.85));
     // crown: spreads until it nearly touches a neighbour as tall as it (crown shyness), leaning to the open side
     let cap=s.maxR*Math.min(1,0.25+t.H/s.maxH),freeL=99,freeR=99;
     for(const o of grove.trees){if(o===t||o.dead>2||o.H<t.H*0.6)continue;const d=gd(t,o);const room=d-o.R-2;
@@ -600,8 +624,8 @@ function year(){
     // starving or old: dies, stands as a snag for a few years, then falls
     if(L<s.tol*0.6){t.weak++}else t.weak=Math.max(0,t.weak-1);if(t.weak>(t.sp==='oak'?22:6)||t.age>s.life*(0.85+gr()*0.3))t.dead=1;
     // seeds: acorns drop close, pine seeds blow further; they sprout where there's enough light on the ground
-    if(t.age>=s.seedAge&&L>(t.sp==='oak'?0.12:0.35)&&grove.trees.length<600){let n=s.seeds*L*gr()*2;while(n-->=1){const a=gr()*Math.PI*2,r=t.sp==='oak'&&gr()<0.2?80+gr()*320:s.throw*(0.3+gr()); /* (Dec 17: jays and squirrels carry some acorns far and bury them) */const x=t.x+Math.cos(a)*r,y=t.y+Math.sin(a)*r;
-      if(x<12||x>GW-12||y<G0||y>G1)continue;if(grove.trees.some(o=>!o.dead&&Math.hypot(o.x-x,o.y-y)<Math.max(24,o.R*0.5)))continue;if(groundLight(x,y)<SPX[t.sp].need||gr()>soilFit(t.sp,x,y))continue;plant(t.sp,x,y)}}}
+    if(t.age>=s.seedAge&&L>(t.sp==='oak'?0.12:0.35)&&grove.trees.length<600){let n=s.seeds*L*gr()*2*Math.min(1.25,wr);while(n-->=1){const a=gr()*Math.PI*2,r=t.sp==='oak'&&gr()<0.2?80+gr()*320:s.throw*(0.3+gr()); /* (Dec 17: jays and squirrels carry some acorns far and bury them) */const x=t.x+Math.cos(a)*r,y=t.y+Math.sin(a)*r;
+      if(x<12||x>GW-12||y<G0||y>G1)continue;if(grove.trees.some(o=>!o.dead&&Math.hypot(o.x-x,o.y-y)<Math.max(24,o.R*0.5)))continue;if(ground.inFlood(x,y)||groundLight(x,y)<SPX[t.sp].need||gr()>soilFit(t.sp,x,y))continue;plant(t.sp,x,y)}}}
   grove.trees=grove.trees.filter(t=>t.dead<8);
   ground.setCanopy(grove.trees);ground.liveYear();   // the ground's year, under the trees
 }
@@ -642,7 +666,7 @@ function gdraw(){
   gctx.globalAlpha=0.32;for(const [t,cv] of arts)if(cv._sh)gctx.drawImage(cv._sh,Math.round(t.x-96-W),Math.round(t.y-GY));gctx.globalAlpha=1;
   for(const [t,cv] of arts)gctx.drawImage(cv,Math.round(t.x-96),Math.round(t.y-GY));}
   const al=grove.trees.filter(t=>!t.dead),no=al.filter(t=>t.sp==='oak').length,np=al.length-no,snag=grove.trees.length-al.length,st=ground.stats();
-  document.getElementById('glog').textContent=glog.join(' · ');document.getElementById('gstat').textContent=`Year ${grove.year} · ${no} oak${no===1?'':'s'}, ${np} pine${np===1?'':'s'}${snag?` · ${snag} dead standing`:''} · bare rock ${Math.round(st.rock*100)}% · water ${Math.round(st.water*100)}%`+(grove.trees.length?'':' · tap the ground to plant, or plant a few seeds');
+  document.getElementById('glog').textContent=glog.join(' · ');document.getElementById('gstat').textContent=`Year ${grove.year}${ground.yearKind?` (${ground.yearKind})`:''} · ${no} oak${no===1?'':'s'}, ${np} pine${np===1?'':'s'}${snag?` · ${snag} dead standing`:''} · bare rock ${Math.round(st.rock*100)}% · water ${Math.round(st.water*100)}%`+(grove.trees.length?'':' · tap the ground to plant, or plant a few seeds');
 }
 gcv.addEventListener('click',e=>{const r=gcv.getBoundingClientRect(),x=(e.clientX-r.left)*GW/r.width,y=(e.clientY-r.top)*GH/r.height;if(y<G0||y>G1||!ground.okSpot(x,y))return;plant(document.getElementById('gpick').value,x,y);gdraw()});
 const spot=()=>{for(let k=0;k<200;k++){const x=40+gr()*(GW-80),y=40+gr()*(GH-80);if(ground.okSpot(x,y))return[x,y]}return[GW/2,GH/2]};
