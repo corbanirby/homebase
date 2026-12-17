@@ -224,7 +224,7 @@ export function drawWorld(ctx, W, H, state, map, ground, tick, overlay = null, l
     if (map[r][c] === "mother" && (r < r0 || r > r1 || c < c0 || c > c1)) worldLights.push({ x: c * TS + TS / 2 - cam.x, y: r * TS + TS * 0.2 - cam.y, r: TS * 15, k: 0.85, col: [160, 255, 185], soft: true });
   for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
     const t = map[r][c];
-    if (t === "mother") items.push({ y: r + 0.95, draw: () => drawMother(ctx, c, r, cam, tick) });
+    if (t === "mother") items.push({ y: r + 0.95, tall: c, draw: () => drawMother(ctx, c, r, cam, tick) });
     // At night the mother plant lights the homebase: bright close by, fading to dark about 15 tiles out
     if (t === "mother") worldLights.push({ x: c * TS + TS / 2 - cam.x, y: r * TS + TS * 0.2 - cam.y, r: TS * 15, k: 0.85 + Math.sin(tick * 0.03) * 0.04, col: [160, 255, 185], soft: true });
     else if (t === "door") {
@@ -234,13 +234,13 @@ export function drawWorld(ctx, W, H, state, map, ground, tick, overlay = null, l
     }
     else if (t === "spring") items.push({ y: r + 0.3, draw: () => drawSpring(ctx, c, r, cam, tick) });
     else if ((t === "tree" || t === "pine") && !treeStands(map, c, r)) items.push({ y: r + 0.98, draw: () => drawCover(ctx, "tallgrass", c, r, cam, tick, false) }); // (a tree that doesn't stand out: undergrowth)
-    else if (t === "pine") items.push({ y: r + 0.95, draw: () => { if (!drawTreeArt(ctx, "pine", c, r, cam, state.player)) drawPine(ctx, c, r, cam); } });
-    else if (t === "edge") items.push({ y: r + 0.95, draw: () => drawHedge(ctx, c, r, cam) });
-    else if (t === "tree") items.push({ y: r + 0.95, draw: () => { if (!drawTreeArt(ctx, "oak", c, r, cam, state.player)) drawTree(ctx, c, r, cam); } });
-    else if (TILES[t]?.object) items.push({ y: r + 0.95, draw: () => drawTree(ctx, c, r, cam) });
+    else if (t === "pine") items.push({ y: r + 0.95, tall: c, draw: () => { if (!drawTreeArt(ctx, "pine", c, r, cam, null)) drawPine(ctx, c, r, cam); } });
+    else if (t === "edge") items.push({ y: r + 0.95, tall: c, draw: () => drawHedge(ctx, c, r, cam) });
+    else if (t === "tree") items.push({ y: r + 0.95, tall: c, draw: () => { if (!drawTreeArt(ctx, "oak", c, r, cam, null)) drawTree(ctx, c, r, cam); } });
+    else if (TILES[t]?.object) items.push({ y: r + 0.95, tall: c, draw: () => drawTree(ctx, c, r, cam) });
     else if (TILES[t]?.cover) items.push({ y: r + 0.98, draw: () => drawCover(ctx, t, c, r, cam, tick, rustling.has(c + "," + r)) });
   }
-  for (const p of state.plants) items.push({ y: p.row, draw: () => drawPlant(ctx, p, cam) });
+  for (const p of state.plants) items.push({ y: p.row, tall: p.col, draw: () => drawPlant(ctx, p, cam) });
   // Dens: at home, each creature's pod is planted around the mother plant
   if (state.pods && state.pods.length) {
     let mc = -1, mr = -1;
@@ -265,7 +265,23 @@ export function drawWorld(ctx, W, H, state, map, ground, tick, overlay = null, l
   for (const cr of state.creatures) if (cr.riding == null && !(cr.isEgg && cr.carriedBy != null)) items.push({ y: cr.perch ? cr.perch.r + 0.96 : cr.air ? 1e6 : cr.row, draw: () => drawCreature(ctx, cr, tick, cam, cr.id === focusId) });
   items.push({ y: state.player.row, draw: () => drawPlayer(ctx, state.player, cam, (state.sky?.dark ?? 0) > FLASHLIGHT_DARK) });
   items.sort((a, b) => a.y - b.y);
-  for (const it of items) it.draw();
+  // Anything tall standing in front of you near enough to cover you (trees of every kind, young trees and
+  // plants, hedges, the mother plant) is drawn on its own layer with a soft round window cut around you
+  // (Dec 17), so you can see yourself and what's next to you
+  const pl = state.player, hx = pl.col * TS - cam.x, hy = pl.row * TS - cam.y + 6 - 18;
+  for (const it of items) {
+    if (it.tall == null || it.y <= pl.row + 0.05 || it.y > pl.row + 7 || Math.abs(it.tall + 0.5 - pl.col) > 6) { it.draw(); continue; }
+    const real = ctx, cvs = real.canvas;
+    if (!holeCv) holeCv = document.createElement("canvas");
+    if (holeCv.width !== cvs.width || holeCv.height !== cvs.height) { holeCv.width = cvs.width; holeCv.height = cvs.height; }
+    const g = holeCv.getContext("2d"); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cvs.width, cvs.height);
+    g.setTransform(real.getTransform()); g.imageSmoothingEnabled = false;
+    ctx = g; try { it.draw(); } finally { ctx = real; }
+    const gr = g.createRadialGradient(hx, hy, 0, hx, hy, HOLE_R);
+    gr.addColorStop(0, "rgba(0,0,0,1)"); gr.addColorStop(0.45, "rgba(0,0,0,0.95)"); gr.addColorStop(0.75, "rgba(0,0,0,0.5)"); gr.addColorStop(1, "rgba(0,0,0,0)");
+    g.globalCompositeOperation = "destination-out"; g.fillStyle = gr; g.beginPath(); g.arc(hx, hy, HOLE_R, 0, Math.PI * 2); g.fill(); g.globalCompositeOperation = "source-over";
+    real.save(); real.setTransform(1, 0, 0, 1, 0, 0); real.drawImage(holeCv, 0, 0); real.restore();
+  }
 
   // Health bars over a fight out in the world
   for (const b of state.bars || []) {
