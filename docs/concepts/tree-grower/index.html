@@ -284,7 +284,7 @@ function render(cv){
   const sh={x:96+P.lean*0.5+16,y:GY+1,rx:P.width*0.36*Math.min(1,P.age/60+.2),ry:7};
   // roots
   const rk=Math.min(1,P.age/70)*(1+0.5*Math.max(0,P.age-100)/200);
-  for(const rt of roots){const n=Math.max(2,Math.min(rt.pts.length,Math.round(rt.pts.length/1.5*rk)));for(let i=1;i<n;i++){const a=rt.pts[i-1],b=rt.pts[i];const w=rt.w*(1-i/n)*rk*g+0.4;seg(a[0],a[1],b[0],b[1],w+0.3,w,BARK,-5,i*2,i*2+2)}}
+  const TS=P.tscale||1;for(const rt of roots){const n=Math.max(2,Math.min(rt.pts.length,Math.round(rt.pts.length/1.5*rk*Math.sqrt(TS))));for(let i=1;i<n;i++){const a=rt.pts[i-1],b=rt.pts[i];const w=rt.w*(1-i/n)*rk*g*TS+0.4;seg(a[0],a[1],b[0],b[1],w+0.3,w,BARK,-5,i*2,i*2+2)}}
   // leaves: clumps on thin living nodes; back half drawn darker, behind the wood
   const lr=rng(P.seed*31+7);const clumps=[];
   // Oaks (Dec 17): leaves gather into a few big domed groups at the ends of the limbs, each lit as one
@@ -334,9 +334,12 @@ function render(cv){
   for(const c of clumps)if(c.back!=null?c.back:c.z<0)clump(c,false);
   // wood (each node knows how far along the wood it is, for wrapping the bark)
   const along=new Float32Array(nodes.length);for(const n of nodes)if(n.p>=0)along[n.o]=along[n.p]+Math.hypot(n.x-nodes[n.p].x,n.y-nodes[n.p].y);
+  const r0=(rad[1]||rad[0])*RS*g,FLK=(S?.flare??1)*0.45*Math.min(rk,1.3),flen=14*Math.sqrt(P.tscale||1)+4;
   for(const n of nodes){if(!show(n)||n.p<0)continue;const p=nodes[n.p];const r1=rad[p.o]*RS*g,r2=rad[n.o]*RS*g;
-    let f1=0;if(p.o<6)f1=(6-p.o)*0.55*Math.min(rk,1.3)*FL;
-    seg(p.x,p.y,n.x,n.y,Math.max(0.5,r1+f1),Math.max(0.5,r2+(n.o<6?(6-n.o)*0.55*rk*FL:0)),isDead(n)?DEAD:BARK,0,along[p.o],along[n.o])}
+    // root flare: in proportion to the trunk, over a stretch that grows with the tree (was a fixed 18 px, which
+    // made small oaks bulb-shaped)
+    const fl=q=>{if(n.o>40&&!tree.leader)return 0;const a=along[q];return r0*FLK*Math.pow(Math.max(0,1-a/flen),2)};
+    seg(p.x,p.y,n.x,n.y,Math.max(0.5,r1+fl(p.o)),Math.max(0.5,r2+fl(n.o)),isDead(n)?DEAD:BARK,0,along[p.o],along[n.o])}
   for(const c of clumps)if(c.back!=null?!c.back:c.z>=0)clump(c,true);
   // doorway hollow in the trunk base
   if(P.hollow&&P.age>45){const hw=Math.max(3,rad[2]*0.5*g),hh=Math.min(P.height*0.45,22,hw*3.2)*Math.min(1,(P.age-45)/40);
@@ -428,7 +431,7 @@ function year(){
       if(Math.abs(o.y-t.y)*2.2<d*0.8){if(o.x<t.x)freeL=Math.min(freeL,room);else freeR=Math.min(freeR,room)}cap=Math.min(cap,Math.max(5,room+(o.H>t.H*1.15?-4:o.R*0.15)))}
     t.R=Math.min(cap,t.R+s.rg*Math.pow(L,0.7));t.lean=Math.max(-20,Math.min(20,(Math.min(freeR,60)-Math.min(freeL,60))*0.35));
     // shaded lower branches die: the crown base only rises
-    const ratio=Math.min(0.92,s.ratioOpen*(0.55+0.45*L)+(t.H<40?0.3:0));t.base=Math.max(t.base,t.H*(1-ratio));
+    const ratio=Math.min(t.sp==='oak'?0.72:0.92,s.ratioOpen*(0.55+0.45*L)+(t.H<40?0.3:0)); // (an oak keeps at least a quarter of its height as clear trunk)t.base=Math.max(t.base,t.H*(1-ratio));
     // starving or old: dies, stands as a snag for a few years, then falls
     if(L<s.tol*0.6){t.weak++}else t.weak=Math.max(0,t.weak-1);if(t.weak>(t.sp==='oak'?14:6)||t.age>s.life*(0.85+gr()*0.3))t.dead=1;
     // seeds: acorns drop close, pine seeds blow further; they sprout where there's enough light on the ground
@@ -446,7 +449,7 @@ function treeArt(t){
   Object.assign(P,{species:t.sp,seed:t.seed,bare:1,hollow:0,pods:0,snag:dead,tscale:Math.max(0.18,Math.pow(t.H/s.maxH,0.9)),dead:t.age>120?1:0,lean:ln,light:Math.sign(ln)*20,gaps:t.sp==='oak'?18:10,
     width:Math.max(14,Math.min(186,rr*2)),gravity:24,density:t.sp==='oak'?55:50,leaf:t.sp==='oak'?7:5,roots:t.sp==='oak'?4:0});
   if(t.sp==='pine'){const af=age/100,f=0.22+0.78*af**0.8,Ht=Math.min(236,hh);P.height=Math.max(6,(bb)/f);P.crownH=Math.max(8,(Ht-bb)/f);P.age=age}
-  else{P.height=Math.max(4,bb);P.crownH=Math.max(8,Math.min(190,hh-bb));P.age=age;P.density=Math.round(30+30*Math.min(1,t.H/120))}
+  else{P.height=Math.max(4,bb,hh*0.26);P.crownH=Math.max(8,Math.min(190,hh-bb));P.age=age;P.density=Math.round(30+30*Math.min(1,t.H/120))}
   render(cv);t.c={cv,k,tree,key};
   const n=JSON.parse(JSON.stringify(save));for(const q in P)delete P[q];Object.assign(P,n);[tree,key]=st;return cv}
 const gcv=document.getElementById('gcv'),gctx=gcv.getContext('2d');
