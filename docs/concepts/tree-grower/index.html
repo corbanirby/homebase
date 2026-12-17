@@ -427,17 +427,18 @@ function groundLight(x,y){let sh=0;for(const o of grove.trees){if(o.dead>2)conti
 // Ground: dry sandy ridge on the left, moist rich ground on the right (pines like dry, oaks like wet)
 const soilFit=(sp,x)=>{if(!document.getElementById('gsoil')?.checked)return 1;const wet=x/GW;return sp==='pine'?1.2-0.8*wet:0.55+0.6*wet};
 // Natural disturbance, kept rare (Corban, Dec 17): about once in this many years on average
-const EV={fire:30,storm:70,lightning:18,ice:45,beetles:45};
+const EV={fire:15,storm:35,lightning:9,ice:22,beetles:22}; // (twice as often, Dec 17)
 let glog=[];
 function disturb(){
   if(!document.getElementById('gdist')?.checked)return;
   const live=grove.trees.filter(t=>!t.dead),say=m=>{glog.unshift(`Year ${grove.year}: ${m}`);glog=glog.slice(0,4)};
   // a ground fire: kills small trees (young hardwoods most), big pines' thick bark survives
-  if(gr()<1/EV.fire){let k=0;for(const t of live){const small=t.H<(t.sp==='pine'?22:38);if(small&&gr()<(t.sp==='oak'?0.6:0.45)){t.dead=1;k++}}say(`a ground fire burned through${k?`, killing ${k} young tree${k>1?'s':''}`:''}`)}
+  if(gr()<1/EV.fire&&live.filter(t=>t.H>70).length>=4){ // (needs a grown stand to carry it: fallen needles and leaves)
+   let k=0;for(const t of live){const small=t.H<(t.sp==='pine'?22:38);if(small&&gr()<(t.sp==='oak'?0.45:0.35)){if(t.sp==='oak'&&gr()<0.7){t.H=6;t.R=3;t.base=0;t.c={}}else t.dead=1;k++} /* (a burned young oak usually sprouts again from its roots) */}say(`a ground fire burned through${k?`, killing ${k} young tree${k>1?'s':''}`:''}`)}
   // a windstorm: tall trees blow over, leaving gaps
   if(gr()<1/EV.storm){let k=0;for(const t of live)if(!t.dead&&gr()<Math.max(0,(t.H-120)/400)){t.dead=6;k++}if(k)say(`a windstorm blew down ${k} tall tree${k>1?'s':''}`)}
-  // lightning: the tallest tree is struck
-  if(gr()<1/EV.lightning&&live.length){const t=live.reduce((a,b)=>a.H>b.H?a:b);if(gr()<0.5){t.dead=1;say(`lightning killed a tall ${t.sp}`)}else{t.R*=0.7;say(`lightning scarred a tall ${t.sp}`)}}
+    // lightning: strikes a random tree, a tall one a little more likely
+  if(gr()<1/EV.lightning&&live.length){let tot=0;for(const o of live)tot+=o.H;let pick=gr()*tot,t=live[0];for(const o of live){pick-=o.H;if(pick<=0){t=o;break}}if(gr()<0.5){t.dead=1;say(`lightning killed a tall ${t.sp}`)}else{t.R*=0.7;say(`lightning scarred a tall ${t.sp}`)}}
   // an ice storm: limbs snap, crowns shrink
   if(gr()<1/EV.ice){for(const t of live)t.R*=0.75+gr()*0.15;say('an ice storm broke limbs all over')}
   // pine beetles: a patch of crowded pines dies

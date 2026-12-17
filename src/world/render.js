@@ -475,18 +475,30 @@ function treeImage(kind, shape, flip, tint = 0) {
 }
 const tileHash = (c, r, k) => { let h = (c * 374761393 + r * 668265263 + k * 2147483647) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 // Draw a tree standing at the bottom middle of (x, y); returns false if its art isn't loaded yet
+let holeCv = null; const HOLE_R = 22; // (the window cut through a tree you're behind)
 function drawTreeAt(ctx, kind, shape, flip, x, y, player, cam, tint = 0, size = 1) {
   const img = treeImage(kind, shape, flip, tint); if (!img) return false;
   const cv = { width: Math.round(img.width * size), height: Math.round(img.height * size) };
   const left = Math.round(x - cv.width / 2), top = Math.round(y - cv.height + 2);
-  let fade = 1;
+  // You behind it (above its base and within its crown): instead of fading the whole tree (until Dec 17),
+  // a round window is cut through it around you, with a ragged pixel edge, so the rest of the tree stays solid
+  let hole = null;
   if (player) {
     const ppx = player.col * TS - cam.x, ppy = player.row * TS - cam.y;
-    // you're behind it: above its base and within its crown
-    if (ppy < y - 4 && ppy > top + cv.height * 0.15 && Math.abs(ppx - x) < cv.width * 0.42) fade = 0.45;
+    if (ppy < y - 4 && ppy > top + cv.height * 0.15 && Math.abs(ppx - x) < cv.width * 0.42) hole = { x: ppx - left, y: ppy - 18 - top };
   }
-  ctx.globalAlpha = 0.22 * fade; ctx.fillStyle = "#000"; ctx.beginPath(); ctx.ellipse(x, y - 2, cv.width * 0.22, 6, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.globalAlpha = fade; ctx.drawImage(img, left, top, cv.width, cv.height); ctx.globalAlpha = 1;
+  ctx.globalAlpha = 0.22; ctx.fillStyle = "#000"; ctx.beginPath(); ctx.ellipse(x, y - 2, cv.width * 0.22, 6, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+  if (!hole) { ctx.drawImage(img, left, top, cv.width, cv.height); return true; }
+  if (!holeCv) holeCv = document.createElement("canvas");
+  holeCv.width = cv.width; holeCv.height = cv.height;
+  const g = holeCv.getContext("2d"); g.imageSmoothingEnabled = false; g.drawImage(img, 0, 0, cv.width, cv.height);
+  g.globalCompositeOperation = "destination-out"; g.fillStyle = "#000";
+  const R = HOLE_R; g.beginPath(); g.arc(hole.x, hole.y, R, 0, Math.PI * 2); g.fill();
+  for (let dy = -R - 5; dy <= R + 5; dy++) for (let dx = -R - 5; dx <= R + 5; dx++) { // ragged edge: every other pixel in a thin ring
+    const d = Math.hypot(dx, dy); if (d > R && d < R + 5 && ((Math.round(hole.x + dx) + Math.round(hole.y + dy)) & 1) && d < R + 2 + ((dx * 7 + dy * 13) & 3)) g.fillRect(Math.round(hole.x + dx), Math.round(hole.y + dy), 1, 1);
+  }
+  g.globalCompositeOperation = "source-over";
+  ctx.drawImage(holeCv, left, top);
   return true;
 }
 function drawTreeArt(ctx, kind, c, r, cam, player) {
