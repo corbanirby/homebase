@@ -57,7 +57,12 @@ input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--acc);height:28p
 <label class="gl">Tap to plant <select id="gpick"><option value="oak">White oak</option><option value="pine">Loblolly pine</option></select></label>
 <label class="gl">Years a second <input type="range" id="gspeed" min="1" max="20" value="4"><output id="o_gspeed">4</output></label>
 </div>
+<div class="bar">
+<label class="gl"><input type="checkbox" id="gdist" checked> Weather and pests</label>
+<label class="gl"><input type="checkbox" id="gsoil" checked> Dry ground left, wet ground right</label>
+</div>
 <p class="gstat" id="gstat"></p>
+<p class="gstat" id="glog"></p>
 </section>
 <section id="single">
 <div class="stage">
@@ -284,7 +289,7 @@ function render(cv){
   const sh={x:96+P.lean*0.5+16,y:GY+1,rx:P.width*0.36*Math.min(1,P.age/60+.2),ry:7};
   // roots
   const rk=Math.min(1,P.age/70)*(1+0.5*Math.max(0,P.age-100)/200);
-  const TS=P.tscale||1;for(const rt of roots){const n=Math.max(2,Math.min(rt.pts.length,Math.round(rt.pts.length/1.5*rk*Math.sqrt(TS))));for(let i=1;i<n;i++){const a=rt.pts[i-1],b=rt.pts[i];const w=rt.w*(1-i/n)*rk*g*TS+0.4;seg(a[0],a[1],b[0],b[1],w+0.3,w,BARK,-5,i*2,i*2+2)}}
+  const TS=P.tscale||1,rb=(rad[1]||rad[0]||1)*RS*g;for(const rt of roots){const n=Math.max(2,Math.min(rt.pts.length,Math.round(rt.pts.length/1.5*rk*Math.sqrt(TS))));for(let i=1;i<n;i++){const a=rt.pts[i-1],b=rt.pts[i];const w=Math.min(rt.w*(1-i/n)*rk*g*TS,rb*0.5*(1-i/n))+0.4;seg(a[0],a[1],b[0],b[1],w+0.3,w,BARK,-5,i*2,i*2+2)}}
   // leaves: clumps on thin living nodes; back half drawn darker, behind the wood
   const lr=rng(P.seed*31+7);const clumps=[];
   // Oaks (Dec 17): leaves gather into a few big domed groups at the ends of the limbs, each lit as one
@@ -334,7 +339,7 @@ function render(cv){
   for(const c of clumps)if(c.back!=null?c.back:c.z<0)clump(c,false);
   // wood (each node knows how far along the wood it is, for wrapping the bark)
   const along=new Float32Array(nodes.length);for(const n of nodes)if(n.p>=0)along[n.o]=along[n.p]+Math.hypot(n.x-nodes[n.p].x,n.y-nodes[n.p].y);
-  const r0=(rad[1]||rad[0])*RS*g,FLK=(S?.flare??1)*0.45*Math.min(rk,1.3),flen=14*Math.sqrt(P.tscale||1)+4;
+  const r0=(rad[1]||rad[0])*RS*g,FLK=(S?.flare??1)*0.45*Math.min(rk,1.3)*(0.45+0.55*(P.tscale||1)),flen=Math.max(r0*2.2,14*Math.sqrt(P.tscale||1)+4);
   for(const n of nodes){if(!show(n)||n.p<0)continue;const p=nodes[n.p];const r1=rad[p.o]*RS*g,r2=rad[n.o]*RS*g;
     // root flare: in proportion to the trunk, over a stretch that grows with the tree (was a fixed 18 px, which
     // made small oaks bulb-shaped)
@@ -419,12 +424,31 @@ function lightAt(t){ // light reaching a tree's crown: shaded by taller neighbou
     const taller=(o.H-t.H*0.85)/Math.max(10,o.H);if(taller<=0)continue;const south=o.y>t.y?1.25:0.85;sh+=Math.min(1,over)*Math.min(1,taller*1.6)*0.75*south*(o.dead?0.3:1)}
   return Math.max(0.03,1-sh)}
 function groundLight(x,y){let sh=0;for(const o of grove.trees){if(o.dead>2)continue;const d=Math.hypot(x-o.x,(y-o.y)*2.2);if(d<o.R*0.9)sh+=0.7*(o.dead?0.3:1)}return Math.max(0,1-sh)}
+// Ground: dry sandy ridge on the left, moist rich ground on the right (pines like dry, oaks like wet)
+const soilFit=(sp,x)=>{if(!document.getElementById('gsoil')?.checked)return 1;const wet=x/GW;return sp==='pine'?1.2-0.8*wet:0.55+0.6*wet};
+// Natural disturbance, kept rare (Corban, Dec 17): about once in this many years on average
+const EV={fire:30,storm:70,lightning:18,ice:45,beetles:45};
+let glog=[];
+function disturb(){
+  if(!document.getElementById('gdist')?.checked)return;
+  const live=grove.trees.filter(t=>!t.dead),say=m=>{glog.unshift(`Year ${grove.year}: ${m}`);glog=glog.slice(0,4)};
+  // a ground fire: kills small trees (young hardwoods most), big pines' thick bark survives
+  if(gr()<1/EV.fire){let k=0;for(const t of live){const small=t.H<(t.sp==='pine'?22:38);if(small&&gr()<(t.sp==='oak'?0.6:0.45)){t.dead=1;k++}}say(`a ground fire burned through${k?`, killing ${k} young tree${k>1?'s':''}`:''}`)}
+  // a windstorm: tall trees blow over, leaving gaps
+  if(gr()<1/EV.storm){let k=0;for(const t of live)if(!t.dead&&gr()<Math.max(0,(t.H-120)/400)){t.dead=6;k++}if(k)say(`a windstorm blew down ${k} tall tree${k>1?'s':''}`)}
+  // lightning: the tallest tree is struck
+  if(gr()<1/EV.lightning&&live.length){const t=live.reduce((a,b)=>a.H>b.H?a:b);if(gr()<0.5){t.dead=1;say(`lightning killed a tall ${t.sp}`)}else{t.R*=0.7;say(`lightning scarred a tall ${t.sp}`)}}
+  // an ice storm: limbs snap, crowns shrink
+  if(gr()<1/EV.ice){for(const t of live)t.R*=0.75+gr()*0.15;say('an ice storm broke limbs all over')}
+  // pine beetles: a patch of crowded pines dies
+  if(gr()<1/EV.beetles){const p=live.filter(t=>t.sp==='pine'&&t.H>60);if(p.length>3){const c=p[Math.floor(gr()*p.length)];let k=0;for(const t of p)if(gd(t,c)<70&&gr()<0.7){t.dead=1;k++}if(k)say(`pine beetles killed ${k} pine${k>1?'s':''}`)}}
+}
 function year(){
-  grove.year++;
+  grove.year++;disturb();
   for(const t of grove.trees){if(t.dead){t.dead++;continue}
     const s=SPX[t.sp];t.age++;const L=lightAt(t);t.vig=L;
     // height: pines race for full sun, oaks get by in shade
-    const want=Math.pow(L,t.sp==='pine'?1.4:0.6);t.H=Math.min(s.maxH,t.H+s.hg*want*(1-t.H/s.maxH*0.85));
+    const want=Math.pow(L,t.sp==='pine'?1.4:0.6)*soilFit(t.sp,t.x);t.H=Math.min(s.maxH,t.H+s.hg*want*(1-t.H/s.maxH*0.85));
     // crown: spreads until it nearly touches a neighbour as tall as it (crown shyness), leaning to the open side
     let cap=s.maxR*Math.min(1,0.25+t.H/s.maxH),freeL=99,freeR=99;
     for(const o of grove.trees){if(o===t||o.dead>2||o.H<t.H*0.6)continue;const d=gd(t,o);const room=d-o.R-2;
@@ -433,10 +457,10 @@ function year(){
     // shaded lower branches die: the crown base only rises
     const ratio=Math.min(t.sp==='oak'?0.72:0.92,s.ratioOpen*(0.55+0.45*L)+(t.H<40?0.3:0)); // (an oak keeps at least a quarter of its height as clear trunk)t.base=Math.max(t.base,t.H*(1-ratio));
     // starving or old: dies, stands as a snag for a few years, then falls
-    if(L<s.tol*0.6){t.weak++}else t.weak=Math.max(0,t.weak-1);if(t.weak>(t.sp==='oak'?14:6)||t.age>s.life*(0.85+gr()*0.3))t.dead=1;
+    if(L<s.tol*0.6){t.weak++}else t.weak=Math.max(0,t.weak-1);if(t.weak>(t.sp==='oak'?22:6)||t.age>s.life*(0.85+gr()*0.3))t.dead=1;
     // seeds: acorns drop close, pine seeds blow further; they sprout where there's enough light on the ground
-    if(t.age>=s.seedAge&&L>0.35&&grove.trees.length<40){let n=s.seeds*L*gr()*2;while(n-->=1){const a=gr()*Math.PI*2,r=s.throw*(0.3+gr());const x=t.x+Math.cos(a)*r,y=t.y+Math.sin(a)*r/2.2;
-      if(x<12||x>GW-12||y<G0||y>G1)continue;if(grove.trees.some(o=>!o.dead&&Math.hypot(o.x-x,(o.y-y)*2.2)<Math.max(14,o.R*0.5)))continue;if(groundLight(x,y)<SPX[t.sp].need)continue;plant(t.sp,x,y)}}}
+    if(t.age>=s.seedAge&&L>(t.sp==='oak'?0.12:0.35)&&grove.trees.length<55){let n=s.seeds*L*gr()*2;while(n-->=1){const a=gr()*Math.PI*2,r=s.throw*(0.3+gr());const x=t.x+Math.cos(a)*r,y=t.y+Math.sin(a)*r/2.2;
+      if(x<12||x>GW-12||y<G0||y>G1)continue;if(grove.trees.some(o=>!o.dead&&Math.hypot(o.x-x,(o.y-y)*2.2)<Math.max(14,o.R*0.5)))continue;if(groundLight(x,y)<SPX[t.sp].need||gr()>soilFit(t.sp,x))continue;plant(t.sp,x,y)}}}
   grove.trees=grove.trees.filter(t=>t.dead<8);
 }
 // draw each tree with the grower, fitted to its numbers (cached until they change)
@@ -463,11 +487,11 @@ function gdraw(){
   gctx.globalAlpha=0.32;for(const [t,cv] of arts)if(cv._sh)gctx.drawImage(cv._sh,Math.round(t.x-96-W),Math.round(t.y-GY));gctx.globalAlpha=1;
   for(const [t,cv] of arts)gctx.drawImage(cv,Math.round(t.x-96),Math.round(t.y-GY));
   const al=grove.trees.filter(t=>!t.dead),no=al.filter(t=>t.sp==='oak').length,np=al.length-no,snag=grove.trees.length-al.length;
-  document.getElementById('gstat').textContent=`Year ${grove.year} · ${no} oak${no===1?'':'s'}, ${np} pine${np===1?'':'s'}${snag?` · ${snag} dead standing`:''}`+(grove.trees.length?'':' · tap the ground to plant, or plant a mix');
+  document.getElementById('glog').textContent=glog.join(' · ');document.getElementById('gstat').textContent=`Year ${grove.year} · ${no} oak${no===1?'':'s'}, ${np} pine${np===1?'':'s'}${snag?` · ${snag} dead standing`:''}`+(grove.trees.length?'':' · tap the ground to plant, or plant a mix');
 }
 gcv.addEventListener('click',e=>{const r=gcv.getBoundingClientRect(),x=(e.clientX-r.left)*GW/r.width,y=(e.clientY-r.top)*GH/r.height;if(y<G0||y>G1)return;plant(document.getElementById('gpick').value,x,y);gdraw()});
 document.getElementById('gseed').onclick=()=>{for(let i=0;i<4;i++){plant('oak',40+gr()*(GW-80),G0+gr()*(G1-G0));plant('pine',40+gr()*(GW-80),G0+gr()*(G1-G0))}gdraw()};
-document.getElementById('gclear').onclick=()=>{grove={year:0,trees:[],nid:1};gdraw()};
+document.getElementById('gclear').onclick=()=>{grove={year:0,trees:[],nid:1};glog=[];gdraw()};
 document.getElementById('gstep').onclick=()=>{year();gdraw()};
 const gsp=document.getElementById('gspeed');gsp.oninput=()=>document.getElementById('o_gspeed').textContent=gsp.value;
 const gpb=document.getElementById('gplay');let glast=0;
