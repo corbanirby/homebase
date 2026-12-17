@@ -992,6 +992,13 @@ First answers from Corban (Dec 12); each part still to be discussed in depth bef
 - **During the scene you just watch** (no lures or actions for now).
 - **Art:** a sprite list for the pod scene, and the mother plant (mother tree) concept, are being worked out now.
 
+## Tree creation tool (stage 11, plan agreed Dec 17)
+
+- **Plan:** (1) species presets in the grower, starting with the trees already in the game (oak, pine), compared against the painted oaks; (2) per-species leaf-cluster stamps from PixelLab in place of shaded blobs; (3) bark patterns per species; (4) a "photo → species profile" step that measures a species from a photo (palette, crown outline, trunk-to-crown proportions, bark and leaf samples) rather than converting the photo into the sprite; (5) the mother tree as its own special species.
+- **A species is how it grows plus what it's made of:** shape type (one leader like pine or spreading limbs like oak), branch angle, response to gravity and light (weeping, stiff, layered), proportions and taper, crown outline, size, limb loss and old-age look; then leaf clusters, bark, seasonal colours and extras (acorns, cones, flowers, Spanish moss). Each tree of a species still varies by its seed.
+- **Idea (Corban, Dec 17): every leaf its own few pixels (the Noita inspiration).** Leaves change colour with the seasons, die, drop and drift down one by one, and lie on the ground as litter that rots into the soil. To discuss: deciduous vs evergreen species, leaf litter feeding the land (like remains do), creatures eating or hiding in it, wind gusts, and phone speed (simulate only trees on screen; most leaves derived from the tree's seed, only falling ones as live pieces).
+- **Idea (Corban, Dec 17): photograph a real tree to get its seed.** Later in the game, a photo of a tree in real life gives you a seed of that species for your homebase, and maybe its shape, so your tree resembles the one you photographed. Fits each real region having its own plants. To discuss: identifying the species from the photo, whether the photo must be taken where you are, and how it fits the economy.
+
 ## Look and feel ideas for later (saved Dec 15)
 
 Not scheduled: the game's structure comes first.
