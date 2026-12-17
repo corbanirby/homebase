@@ -475,7 +475,7 @@ function treeImage(kind, shape, flip, tint = 0) {
 }
 const tileHash = (c, r, k) => { let h = (c * 374761393 + r * 668265263 + k * 2147483647) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 // Draw a tree standing at the bottom middle of (x, y); returns false if its art isn't loaded yet
-let holeCv = null; const HOLE_R = 40; // (the window cut through a tree you're behind)
+let holeCv = null; const HOLE_R = 64; // (the window cut through a tree you're behind)
 function drawTreeAt(ctx, kind, shape, flip, x, y, player, cam, tint = 0, size = 1) {
   const img = treeImage(kind, shape, flip, tint); if (!img) return false;
   const cv = { width: Math.round(img.width * size), height: Math.round(img.height * size) };
