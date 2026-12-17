@@ -90,7 +90,7 @@ function grow(){
   const r=rng(P.seed*9973+1),sx=96;
   if(sp()&&sp().mode==='leader')return growLeader(r);
   const cx=sx+P.lean*0.6+P.light*0.25,cy=Math.max(6+P.crownH/2,GY-P.height-P.crownH/2);
-  const att=[];const N=Math.round((250+P.density*9)*(P.width*P.crownH)/(150*140));
+  const att=[];const N=Math.max(12,Math.round((250+P.density*9)*(P.width*P.crownH)/(150*140)));
   // crown envelope: lumpy ellipse made of a few overlapping blobs, biased to the light side
   const blobs=[];for(let i=0;i<5;i++)blobs.push({x:cx+(r()-.5)*P.width*0.45+P.light*0.3*r(),y:cy+(r()-.5)*P.crownH*0.35,rx:P.width/2*(0.45+r()*0.4),ry:P.crownH/2*(0.45+r()*0.35)});
   const holes=[];for(let i=0;i<Math.round(P.gaps/8);i++){const b=blobs[Math.floor(r()*blobs.length)];holes.push({x:b.x+(r()-.5)*b.rx*1.6,y:b.y+(r()-.5)*b.ry*1.6,r:8+r()*P.gaps*0.35})}
@@ -103,7 +103,7 @@ function grow(){
   const step=3,di=34,dk=5;
   // trunk rises until it can see the crown, wandering a little
   let cur=0,guard=0;
-  while(guard++<200){const n=nodes[cur];let near=false;for(const a of att){if(Math.hypot(a.x-n.x,a.y-n.y)<di){near=true;break}}if(near)break;
+  while(guard++<200){const n=nodes[cur];if(n.y<=cy)break; /* (Dec 17: never rise past the crown's middle, even when a tiny crown has no points to find) */let near=false;for(const a of att){if(Math.hypot(a.x-n.x,a.y-n.y)<di){near=true;break}}if(near)break;
     let dx=(cx-n.x)*0.004+(r()-.5)*0.25+P.lean*0.004,dy=-1;const l=Math.hypot(dx,dy);dx/=l;dy/=l;
     nodes.push({x:n.x+dx*step,y:n.y+dy*step,p:cur,o:nodes.length,dead:0,dx,dy});cur=nodes.length-1}
   const trunkTop=cur;
@@ -307,6 +307,18 @@ function render(cv){
 const MAXH = { oak: 200, pine: 236 };
 // Draw tree t ({sp, seed, H, R, base, lean, dead, age}) into a canvas; returns {cv, key}
 export function treeArt(t, old = null) {
+  // Seedlings (Dec 17): the grower can't make a tree this small (an oak under about 30 px shot a one-pixel
+  // leader up the whole canvas), so a seedling is grown at 30 px and drawn shrunk to its height
+  if (t.H < 30 && !t.dead) {
+    const s = Math.max(0.2, t.H / 30), k = "s" + Math.round(t.H / 3) + "," + t.sp + "," + t.seed + "," + artVersion;
+    if (old && old.k === k) return old;
+    const big = treeArt({ ...t, H: 30, R: Math.max(6, t.R / s), base: 0 }, old?.big || null);
+    const cv = old?.cv || document.createElement("canvas"); cv.width = W; cv.height = H;
+    const g = cv.getContext("2d"); g.clearRect(0, 0, W, H); g.imageSmoothingEnabled = false;
+    const w = Math.round(W * s), h = Math.round(H * s);
+    g.drawImage(big.cv, Math.round(W / 2 - w / 2), Math.round(GY - GY * s), w, h);
+    return { cv, k, big };
+  }
   const hh = Math.round(t.H / 3) * 3, rr = Math.round(t.R / 3) * 3, bb = Math.round(t.base / 3) * 3, ln = Math.round(t.lean / 4) * 4, dead = t.dead ? 1 : 0;
   const k = [hh, rr, bb, ln, dead, artVersion].join(",");
   if (old && old.k === k) return old;
