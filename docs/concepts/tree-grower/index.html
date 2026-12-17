@@ -69,7 +69,7 @@ const SL=[
  ["Colour",[["hue","Leaf hue",-60,60,1],["bark","Bark tone",-30,30,1]]]];
 // Species presets (Dec 17): how each grows and what it's made of. Palettes measured from the game's painted trees.
 const SPEC={
- oak:{name:'White oak',mode:'colonize',leafStyle:'clump',barkStyle:'ridged',rs:2.1,flare:1.6,clumpP:0.5,clumpRad:1.4,contrast:1.5,
+ oak:{name:'White oak',mode:'colonize',groups:1,leafStyle:'clump',barkStyle:'ridged',rs:2.1,flare:1.6,clumpP:0.5,clumpRad:1.4,contrast:1.5,
   leaf:['#2b352a','#36422e','#434e32','#545e36','#6e7539','#908b40','#b2aa49'],bark:['#262727','#403631','#544339','#6d5646','#947862','#ad9278'],
   set:{height:62,width:156,crownH:165,lean:4,light:-15,gravity:26,density:58,gaps:22,leaf:8,roots:5,dead:1,pods:0,podsPer:1,hue:0,bark:0,hollow:0},
   rand:{height:[45,80],width:[130,180],crownH:[140,180],lean:[-14,14],light:[-30,30],gravity:[12,42],density:[40,75],gaps:[10,40],leaf:[7,9],roots:[3,7],dead:[0,2]}},
@@ -255,7 +255,29 @@ function render(cv){
   for(const rt of roots){const n=Math.max(2,Math.min(rt.pts.length,Math.round(rt.pts.length/1.5*rk)));for(let i=1;i<n;i++){const a=rt.pts[i-1],b=rt.pts[i];const w=rt.w*(1-i/n)*rk*g+0.4;seg(a[0],a[1],b[0],b[1],w+0.3,w,BARK,-5)}}
   // leaves: clumps on thin living nodes; back half drawn darker, behind the wood
   const lr=rng(P.seed*31+7);const clumps=[];
-  for(const n of nodes){if(!show(n)||isDead(n)||(n.o<=trunkTop&&!tree.leader))continue;if(tree.leader?!n.tuft:rad[n.o]>(S?.clumpRad??2.4))continue;if(lr()>(tree.leader?(S&&P.stamps?0.4:0.62):(S?.clumpP??0.8)*(S&&P.stamps?0.85:1)))continue;
+  // Oaks (Dec 17): leaves gather into a few big domed groups at the ends of the limbs, each lit as one
+  // mass (bright top-left, shadowed underside), with open gaps between groups where the limbs show.
+  if(S?.groups&&!tree.leader){
+    const cnt=new Float32Array(nodes.length);
+    for(let i=nodes.length-1;i>=0;i--){const n=nodes[i];if(!show(n)||isDead(n)){cnt[i]=0;continue}let c=0;for(const k of n.kids)c+=cnt[k];cnt[i]=c||1}
+    const G=Math.max(3,cnt[0]*(0.018+P.gaps/1500)),roots=[];
+    const walk=i=>{if(cnt[i]<=G&&i>trunkTop){if(cnt[i]>=2)roots.push(i);return}for(const k of nodes[i].kids)if(cnt[k])walk(k)};walk(0);
+    const groups=[];
+    for(const g of roots){const sub=[g];for(let q=0;q<sub.length;q++)for(const k of nodes[sub[q]].kids)if(cnt[k])sub.push(k);
+      const tips=sub.filter(i=>!nodes[i].kids.some(k=>cnt[k]));let sx=0,sy=0;for(const i of tips){sx+=nodes[i].x;sy+=nodes[i].y}const cx=sx/tips.length,cy=sy/tips.length-2;
+      let rr=0;for(const i of tips)rr=Math.max(rr,Math.hypot(nodes[i].x-cx,nodes[i].y-cy));
+      groups.push({cx,cy,rx:Math.max(7,Math.min(24,rr*0.8+P.leaf*1.1))})}
+    // leafy groups along limbs that would otherwise run bare through the crown
+    const limbs=nodes.filter(n=>show(n)&&!isDead(n)&&n.o>trunkTop&&cnt[n.o]&&rad[n.o]*RS<3.2);
+    for(let k=limbs.length-1;k>0;k--){const j=Math.floor(lr()*(k+1));[limbs[k],limbs[j]]=[limbs[j],limbs[k]]}
+    for(const n of limbs){if(groups.some(g=>Math.hypot(g.cx-n.x,g.cy-n.y)<g.rx*0.95+9))continue;groups.push({cx:n.x+(lr()-.5)*4,cy:n.y-2,rx:6+P.leaf*0.9+lr()*4})}
+    for(const G0 of groups){const cx=G0.cx,cy=G0.cy;
+      const rx=G0.rx*Math.min(1,0.45+P.age/160),ry=rx*0.82,back=lr()<0.28,gz=(back?-30:10)+lr()*8;
+      const per=P.leaf*(S&&P.stamps?0.95:0.8),n=Math.round(Math.PI*rx*ry/(per*per*1.7));
+      for(let k=0;k<n;k++){let ox,oy;do{ox=lr()*2-1;oy=lr()*2-1}while(ox*ox+oy*oy>1);
+        clumps.push({x:cx+ox*rx,y:cy+oy*ry,r:per*(0.75+lr()*0.45),z:gz+(1-Math.hypot(ox,oy))*3,s:lr(),k:Math.floor(lr()*97),f:lr()<0.5,gx:ox,gy:oy,back})}}
+  }
+  else for(const n of nodes){if(!show(n)||isDead(n)||(n.o<=trunkTop&&!tree.leader))continue;if(tree.leader?!n.tuft:rad[n.o]>(S?.clumpRad??2.4))continue;if(lr()>(tree.leader?(S&&P.stamps?0.4:0.62):(S?.clumpP??0.8)*(S&&P.stamps?0.85:1)))continue;
     clumps.push({x:n.x+(lr()-.5)*4,y:n.y+(lr()-.5)*3,r:P.leaf*(0.6+lr()*0.7)*Math.min(1,0.5+P.age/150),z:lr()*2-1,s:lr(),side:n.side||0,k:Math.floor(lr()*97),f:lr()<0.5})}
   // a pine tuft: needles radiating out and up from the twig, lit from the top-left
   const tuft=(c,front)=>{const n=14+Math.floor(c.r*2);for(let k=0;k<n;k++){const a=-Math.PI/2+(c.s*7+k*2.399)%(Math.PI*1.7)-Math.PI*0.85,len=c.r*(0.55+((k*0.618+c.s)%1)*0.6);
@@ -269,20 +291,20 @@ function render(cv){
     for(let y=-R;y<=R;y++)for(let x=-R;x<=R;x++){let sx=Math.floor(t.cx+x/sc),sy=Math.floor(t.cy+y/sc);if(flip)sx=Math.floor(t.cx-x/sc);
       if(sx<0||sy<0||sx>31||sy>31)continue;const i=(sy*32+sx)*4;if(t.px[i+3]<100)continue;
       const l=(t.px[i]*0.3+t.px[i+1]*0.59+t.px[i+2]*0.11-t.lo)/(t.hi-t.lo||1);
-      const ox=x/R,oy=y/R,v=l*0.8+0.12-0.18*(ox*L[0]+oy*L[1])+(1-c.y/H)*0.08-(front?0:0.32);
+      const ox=x/R,oy=y/R,v=c.gx!=null?l*0.5+0.3-0.38*((c.gx+ox*0.25)*L[0]+(c.gy+oy*0.25)*L[1])-(c.gy>0.35?0.12:0)+(1-c.y/H)*0.06-(c.back?0.3:0):l*0.8+0.12-0.18*(ox*L[0]+oy*L[1])+(1-c.y/H)*0.08-(front?0:0.32);
       const X=Math.round(c.x+x),Y=Math.round(c.y+y);put(X,Y,ramp(LEAF,v,X,Y),(front?20:-20)+c.z-(Math.abs(x)+Math.abs(y))/(R*2))}};
   const clump=(c,front)=>{if(st)return stamp(c,front);if(leafStyle==='tuft')return tuft(c,front);const R=c.r;for(let y=Math.floor(c.y-R-1);y<=c.y+R+1;y++)for(let x=Math.floor(c.x-R-1);x<=c.x+R+1;x++){
       const dx=(x+.5-c.x)/R,dy=(y+.5-c.y)/R*1.15,d=Math.hypot(dx,dy);
       const edge=0.78+0.3*Math.sin(x*1.7+y*2.3+c.s*20)*Math.cos(x*0.9-y*1.1);
       if(d>edge)continue;
-      const K=S?.contrast||1;let v=0.55-0.45*K*(dx*L[0]+dy*L[1])+(Math.sin(x*3.1+y*1.7+c.s*9)*0.12)-(front?0:0.28*K)-(c.y>tree.trunkTop?0:0)+(1-y/H)*0.1;
+      const K=S?.contrast||1;let v=c.gx!=null?0.5-0.4*((c.gx+dx*0.3)*L[0]+(c.gy+dy*0.3)*L[1])-(c.back?0.3:0):0.55-0.45*K*(dx*L[0]+dy*L[1])+(Math.sin(x*3.1+y*1.7+c.s*9)*0.12)-(front?0:0.28*K)-(c.y>tree.trunkTop?0:0)+(1-y/H)*0.1;
       put(x,y,ramp(LEAF,v,x,y),(front?20:-20)+c.z-d)}};
-  for(const c of clumps)if(c.z<0)clump(c,false);
+  for(const c of clumps)if(c.back!=null?c.back:c.z<0)clump(c,false);
   // wood
   for(const n of nodes){if(!show(n)||n.p<0)continue;const p=nodes[n.p];const r1=rad[p.o]*RS*g,r2=rad[n.o]*RS*g;
     let f1=0;if(p.o<6)f1=(6-p.o)*0.55*Math.min(rk,1.3)*FL;
     seg(p.x,p.y,n.x,n.y,Math.max(0.5,r1+f1),Math.max(0.5,r2+(n.o<6?(6-n.o)*0.55*rk*FL:0)),isDead(n)?DEAD:BARK,0)}
-  for(const c of clumps)if(c.z>=0)clump(c,true);
+  for(const c of clumps)if(c.back!=null?!c.back:c.z>=0)clump(c,true);
   // doorway hollow in the trunk base
   if(P.hollow&&P.age>45){const hw=Math.max(3,rad[2]*0.5*g),hh=Math.min(P.height*0.45,22,hw*3.2)*Math.min(1,(P.age-45)/40);
     for(let y=Math.floor(GY-hh);y<GY;y++)for(let x=Math.floor(96-hw);x<=96+hw;x++){const ty=(GY-y)/hh,ax=(x+.5-96-((nodes[3]?.x||96)-96)*0.5)/hw;
