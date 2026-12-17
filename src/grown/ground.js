@@ -1,0 +1,145 @@
+// ─── The grown land's ground (Dec 17) ─────────────────────────────────────────
+// From the Ground grower and Land grower tools (docs/concepts/ground-grower, land-grower):
+// bedrock (B) under mineral soil (S) under topsoil (U, rotted leaves). Hills come from a seed and a
+// long past of rain wears them into valleys, creeks and lakes; after that the ground runs one step a
+// year next to the trees: wet and dry years, floods, fires, topsoil under trees, soil washing off
+// bare slopes. One cell is one 32 px tile; the map is 120 x 90 tiles.
+/* eslint-disable */
+export const ground=(()=>{
+const GW=120,GH=90,CS=32,N=GW*GH; // one cell = one 32 px tile
+const GP={seed:7,hills:55,ridge:40,rough:45,rain:60};
+const rng=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+let B,S,U,burnT,floodT,flooded,canopy,cover,F,acc,W2,LIT,R,BASE,edge,yr=0,yearR=1,yearKind='';
+function noise2(r){const g=[];const n=33;for(let i=0;i<n*n;i++)g.push(r()*2-1);return(x,y)=>{const xi=Math.floor(x),yi=Math.floor(y),fx=x-xi,fy=y-yi,u=fx*fx*(3-2*fx),v=fy*fy*(3-2*fy);
+  const a=g[((yi%n+n)%n)*n+((xi%n+n)%n)],b=g[((yi%n+n)%n)*n+(((xi+1)%n+n)%n)],c=g[(((yi+1)%n+n)%n)*n+((xi%n+n)%n)],d=g[(((yi+1)%n+n)%n)*n+(((xi+1)%n+n)%n)];return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v}}
+const H=i=>B[i]+S[i]+U[i];
+function hAt(x,y){const xi=Math.max(0,Math.min(GW-2,Math.floor(x))),yi=Math.max(0,Math.min(GH-2,Math.floor(y))),fx=x-xi,fy=y-yi,i=yi*GW+xi;
+  const a=H(i),b=H(i+1),c=H(i+GW),d=H(i+GW+1);return{h:a*(1-fx)*(1-fy)+b*fx*(1-fy)+c*(1-fx)*fy+d*fx*fy,gx:(b-a)*(1-fy)+(d-c)*fy,gy:(c-a)*(1-fx)+(d-b)*fx}}
+function erode(i,amt){ // topsoil first, then soil, then rock (much harder); never below base level, never the border
+  if(edge[i])return 0;amt=Math.min(amt,Math.max(0,H(i)-BASE));
+  const fromU=Math.min(U[i],amt);U[i]-=fromU;amt-=fromU;
+  const fromS=Math.min(S[i],amt);S[i]-=fromS;const rest=amt-fromS;if(rest>0){B[i]-=rest*0.12;return fromU+fromS+rest*0.12}return fromU+fromS}
+// rain drops run downhill, picking up soil where they speed up and dropping it where they slow;
+// hold(i) says how well the ground there holds its soil (1 bare, near 0 under forest)
+function rain(drops,hold){
+  for(let k=0;k<drops;k++){let x=R()*(GW-2),y=R()*(GH-2),dx=0,dy=0,sp=1,w=1,sed=0;
+    for(let life=0;life<40;life++){const xi=Math.floor(x),yi=Math.floor(y),fx=x-xi,fy=y-yi,i=yi*GW+xi;const p=hAt(x,y);
+      dx=dx*0.3-p.gx*0.7;dy=dy*0.3-p.gy*0.7;const l=Math.hypot(dx,dy);if(l<1e-6){dx=R()-.5;dy=R()-.5}else{dx/=l;dy/=l}
+      x+=dx;y+=dy;if(x<0||y<0||x>=GW-1||y>=GH-1)break;
+      const dh=hAt(x,y).h-p.h,cap=Math.max(-dh,0.0004)*sp*w*2.5;
+      if(sed>cap||dh>0){const put=dh>0?Math.min(dh,sed):(sed-cap)*0.3;sed-=put;
+        S[i]+=put*(1-fx)*(1-fy);S[i+1]+=put*fx*(1-fy);S[i+GW]+=put*(1-fx)*fy;S[i+GW+1]+=put*fx*fy}
+      else{const want=Math.min((cap-sed)*0.12*hold(i),-dh);let got=0;
+        for(let oy=-1;oy<=1;oy++)for(let ox=-1;ox<=1;ox++){const j=i+oy*GW+ox;if(j<0||j>=N)continue;got+=erode(j,want*(ox===0&&oy===0?0.36:0.08))}sed+=got}
+      sp=Math.min(1.6,Math.sqrt(Math.max(0.01,sp*sp-dh*4)));w*=0.97}}}
+function weather(W0){for(let i=0;i<N;i++){const w=W0*Math.exp(-S[i]/0.025);S[i]+=w;B[i]-=w*0.7}}
+function slide(){for(let y=1;y<GH-1;y++)for(let x=1;x<GW-1;x++){const i=y*GW+x;for(const j of [i+1,i+GW]){const d=H(i)-H(j);if(Math.abs(d)>0.012){const m=Math.min((Math.abs(d)-0.012)*0.4,d>0?S[i]:S[j]);if(d>0){S[i]-=m;S[j]+=m}else{S[j]-=m;S[i]+=m}}}}}
+// the long past: thousands of years squeezed into a few hundred rain steps, under a grassy, half-wooded cover
+function past(steps){const hold=()=>1-0.55*0.85,W0=0.0005*(0.6+GP.rain/100*0.8)*(0.25+0.75*0.55);
+  for(let s=0;s<steps;s++){rain(Math.round(GP.rain*14),hold);weather(W0);slide()}}
+function newLand(o={}){Object.assign(GP,o);
+  R=rng(GP.seed*7919+3);const nz=noise2(R);B=new Float32Array(N);S=new Float32Array(N);U=new Float32Array(N);burnT=new Float32Array(N).fill(99);floodT=new Float32Array(N).fill(99);flooded=new Uint8Array(N);canopy=new Float32Array(N);cover=new Float32Array(N);yr=0;
+  const amp=GP.hills/100,rough=GP.rough/100;
+  for(let y=0;y<GH;y++)for(let x=0;x<GW;x++){let h=0,f=1/40,a=1;for(let o=0;o<5;o++){h+=nz(x*f+o*7.3,y*f+o*3.1)*a;f*=2;a*=0.35+rough*0.3}
+    const ridge=Math.exp(-Math.pow((y-GH*0.45+nz(x/30,9)*14)/(GH*0.22),2))*GP.ridge/100*0.9;
+    B[y*GW+x]=0.35+h*amp*0.16+ridge*amp*0.32;S[y*GW+x]=0.06}
+  BASE=9;for(let i=0;i<N;i++)BASE=Math.min(BASE,B[i]);edge=new Uint8Array(N);
+  for(let y=0;y<GH;y++)for(let x=0;x<GW;x++)if(x<2||y<2||x>=GW-2||y>=GH-2)edge[y*GW+x]=1;
+  past(600);for(let i=0;i<N;i++)U[i]=0.0015;analyse();}
+// ---- one real year, next to the trees ----
+// cover: trees' crowns (and their roots, under them) or grass; grass is gone for a few years after a fire
+function grass(i){return (S[i]+U[i]<0.006?0.15:0.7)*Math.min(1,burnT[i]/4)}
+// ---- this year's rain (Dec 17): most years near normal (about ±18%, like Atlanta's), a drought about one year
+// in 12 (half the usual rain or less), a very wet year about one in 10 ----
+function newYear(){const r=Math.random,g=Math.sqrt(-2*Math.log(r()+1e-9))*Math.cos(6.2832*r()),q=r();
+  yearR=q<1/12?0.45+0.2*r():q<1/12+1/10?1.35+0.35*r():Math.max(0.7,Math.min(1.3,1+0.18*g));
+  yearKind=yearR<0.7?'drought':yearR<0.88?'dry':yearR>1.3?'very wet':yearR>1.12?'wet':'';return yearR}
+// a flood: in a very wet year creeks spill over the low ground beside them (their floodplain), the higher the
+// water the wider; the water leaves fresh silt (new soil) behind
+function flood(){flooded.fill(0);if(yearR<1.3)return 0;const depth=(yearR-1.25)*0.012,lvl=new Float32Array(N).fill(-9),dist=new Uint8Array(N),reach=3+Math.round((yearR-1.3)*35),q=[],cT=creekT(); // (spreads at most a few metres to about 20 m from the creek)
+  for(let i=0;i<N;i++)if(acc[i]>cT*1.5){lvl[i]=H(i)+depth;q.push(i)}
+  let n=0;for(let k=0;k<q.length;k++){const i=q[k],x=i%GW,y=(i/GW)|0;for(const [ox,oy] of [[1,0],[-1,0],[0,1],[0,-1]]){const X=x+ox,Y=y+oy;if(X<1||Y<1||X>=GW-1||Y>=GH-1)continue;const j=Y*GW+X;
+    if(lvl[j]>-9||H(j)>=lvl[i]||dist[i]>=reach)continue;lvl[j]=lvl[i]-0.0004;dist[j]=dist[i]+1;q.push(j);flooded[j]=1;floodT[j]=0;n++;S[j]+=0.0008*Math.min(1,(lvl[i]-H(j))/depth)}}
+  return n/N}
+function liveYear(){
+  for(let i=0;i<N;i++){const g=grass(i);cover[i]=Math.max(canopy[i],g);
+    // topsoil: fallen leaves and needles rot into dark topsoil; it builds under trees, much less under grass
+    U[i]+=0.00012*canopy[i]+0.00003*g;U[i]-=U[i]*0.02;burnT[i]=Math.min(99,burnT[i]+1);floodT[i]=Math.min(99,floodT[i]+1)}
+  rain(Math.round(GP.rain*3*yearR),i=>Math.pow(1-cover[i],2)*0.9+0.004); // under forest almost nothing moves; burnt slopes wash
+  weather(0.0005/150);                                              // rock turns to soil, at its real (slow) pace
+  slide();yr++;if(yr%3===0)analyse();}
+// ---- where water goes: lakes in hollows, flow to the lowest neighbour, creeks where enough gathers;
+// rain falling on forest is partly drunk by the trees, so less reaches the creeks
+function analyse(){
+  F=new Float32Array(N);const done=new Uint8Array(N);const heap=[];
+  const push=(i,h)=>{heap.push([h,i]);let c=heap.length-1;while(c>0){const p=(c-1)>>1;if(heap[p][0]<=heap[c][0])break;[heap[p],heap[c]]=[heap[c],heap[p]];c=p}};
+  const pop=()=>{const t=heap[0],l=heap.pop();if(heap.length){heap[0]=l;let c=0;for(;;){const a=2*c+1,b=a+1;let m=c;if(a<heap.length&&heap[a][0]<heap[m][0])m=a;if(b<heap.length&&heap[b][0]<heap[m][0])m=b;if(m===c)break;[heap[m],heap[c]]=[heap[c],heap[m]];c=m}}return t};
+  for(let x=0;x<GW;x++)for(const y of [0,GH-1]){const i=y*GW+x;F[i]=H(i);done[i]=1;push(i,F[i])}
+  for(let y=1;y<GH-1;y++)for(const x of [0,GW-1]){const i=y*GW+x;F[i]=H(i);done[i]=1;push(i,F[i])}
+  while(heap.length){const [h,i]=pop();const x=i%GW,y=(i/GW)|0;for(const [ox,oy] of [[1,0],[-1,0],[0,1],[0,-1]]){const X=x+ox,Y=y+oy;if(X<0||Y<0||X>=GW||Y>=GH)continue;const j=Y*GW+X;if(done[j])continue;done[j]=1;F[j]=Math.max(H(j),h+1e-6);push(j,F[j])}}
+  acc=new Float32Array(N);for(let i=0;i<N;i++)acc[i]=1-0.35*canopy[i];const order=[...Array(N).keys()].sort((a,b)=>F[b]-F[a]);
+  for(const i of order){const x=i%GW,y=(i/GW)|0;let best=-1,bh=F[i];for(let oy=-1;oy<=1;oy++)for(let ox=-1;ox<=1;ox++){if(!ox&&!oy)continue;const X=x+ox,Y=y+oy;if(X<0||Y<0||X>=GW||Y>=GH)continue;const j=Y*GW+X;if(F[j]<bh){bh=F[j];best=j}}if(best>=0)acc[best]+=acc[i]}
+  W2=new Float32Array(N);for(let y=0;y<GH;y++)for(let x=0;x<GW;x++){let s2=0,n=0;for(let oy=-2;oy<=2;oy++)for(let ox=-2;ox<=2;ox++){const X=x+ox,Y=y+oy;if(X<0||Y<0||X>=GW||Y>=GH)continue;s2+=Math.log(Math.max(1,acc[Y*GW+X]));n++}W2[y*GW+x]=s2/n}
+  LIT=new Float32Array(N);const sun=[0.0,0.55,0.83];
+  for(let y=0;y<GH;y++)for(let x=0;x<GW;x++){const i=y*GW+x;const hx=(H(Math.min(i+1,y*GW+GW-1))-H(Math.max(i-1,y*GW)))*22,hy=(H(Math.min(i+GW,N-1))-H(Math.max(i-GW,0)))*22;
+    const nl=Math.hypot(hx,hy,1);LIT[i]=Math.max(0,(-hx/nl)*sun[0]+(-hy/nl)*sun[1]+(1/nl)*sun[2])}}
+const creekT=()=>260+(100-GP.rain)*4;
+const cell=(wx,wy)=>Math.max(0,Math.min(GH-1,Math.floor(wy/CS)))*GW+Math.max(0,Math.min(GW-1,Math.floor(wx/CS)));
+const isWater=i=>F[i]-H(i)>0.0015||acc[i]>creekT();
+const wetAt=i=>Math.min(1,W2[i]/Math.log(60)*0.9+(isWater(i)?1:0));
+// ---- what a spot offers a tree (Dec 17): pines take dry, thin, sunny ground; oaks want deeper, moister soil ----
+function fit(sp,wx,wy){const i=cell(wx,wy);if(isWater(i))return 0;
+  const wet=wetAt(i),d=S[i]+U[i],sun=Math.min(1,LIT[i]/0.9),deep=Math.min(1,d/0.05);
+  if(d<0.006)return sp==='pine'?0.25:0.05;                                   // bare rock: a pine may root in a crack
+  if(sp==='pine')return (1.2-0.8*wet)*(0.75+0.35*sun)*(0.7+0.3*deep);
+  return (0.3+0.6*(1-1.6*(wet-0.55)**2))*(0.85+0.2*sun)*(0.45+0.55*deep)}  // (white oak: moist but well-drained slopes best, not soggy bottoms)
+// how short of water a spot is this year (0 none, up to 1): dry years hit dry ridges hardest; creeksides and hollows keep water
+function thirst(wx,wy){const i=cell(wx,wy);return Math.max(0,Math.min(1,(1-yearR)*1.9*(1.15-wetAt(i))))}
+function setCanopy(trees){canopy.fill(0);for(const t of trees){if(t.dead>4)continue;const r=Math.max(1,t.R*0.9)/CS,cx=t.x/CS,cy=t.y/CS,v=t.dead?0.3:Math.min(1,0.3+t.H/80);
+  for(let y=Math.max(0,Math.floor(cy-r));y<=Math.min(GH-1,Math.ceil(cy+r));y++)for(let x=Math.max(0,Math.floor(cx-r));x<=Math.min(GW-1,Math.ceil(cx+r));x++)if(Math.hypot(x+.5-cx,y+.5-cy)<=r){const i=y*GW+x;canopy[i]=Math.max(canopy[i],v)}}}
+function burn(wx,wy,r){const cx=wx/CS,cy=wy/CS,rr=r/CS;for(let y=0;y<GH;y++)for(let x=0;x<GW;x++)if(Math.hypot(x+.5-cx,y+.5-cy)<rr*(0.8+0.2*Math.sin(x*0.31+y*0.17)+0.2*Math.sin(x*0.13-y*0.37))){const i=y*GW+x;burnT[i]=0;U[i]*=0.4}}
+// ---- drawing (view: both = soft shading, ledges where steep) ----
+const hex=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
+const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
+const C={dry:hex('#a9a356'),grass:hex('#5f8f3c'),lush:hex('#3c6e2f'),mud:hex('#4f5a2c'),rock:hex('#8c8a84'),rockD:hex('#5f5d59'),water:hex('#3b74a8'),deep:hex('#24507e'),face:hex('#6b5638'),faceD:hex('#4a3a26'),litter:hex('#4d5426'),silt:hex('#9a8f6a'),ash:hex('#2e2a24')};
+let ver=0;              // bumps whenever the ground's look changes
+let look=null;          // per cell: colour after shading, level, water, steep
+// Each cell's colour (soft shading from a sun in the south) and its ledge level; the renderer blends
+// neighbouring cells' colours across each tile and draws cliff faces where a level steps down
+function cellLook(){
+  if(look&&look.ver===ver)return look;
+  const R3=new Float32Array(N*3),lv=new Uint8Array(N),wat=new Uint8Array(N),steep=new Uint8Array(N);
+  let mn=9,mx=-9;for(let i=0;i<N;i++){const h=H(i);if(h<mn)mn=h;if(h>mx)mx=h}
+  const step=(mx-mn)/9,cT=creekT();
+  const cb=(x,y)=>{let s=0,n=0;for(let oy=-1;oy<=1;oy++)for(let ox=-1;ox<=1;ox++){const X=x+ox,Y=y+oy;if(X<0||Y<0||X>=GW||Y>=GH)continue;s+=canopy[Y*GW+X];n++}return s/n};
+  for(let y=0;y<GH;y++)for(let x=0;x<GW;x++){const i=y*GW+x;
+    const hx=(H(Math.min(i+1,y*GW+GW-1))-H(Math.max(i-1,y*GW)))*22,hy=(H(Math.min(i+GW,N-1))-H(Math.max(i-GW,0)))*22,lit=LIT[i];
+    const lake=F[i]-H(i)>0.0015,creek=acc[i]>cT,wet=wetAt(i),soil=S[i]+U[i];
+    let base;
+    if(lake||creek){const dep=lake?Math.min(1,(F[i]-H(i))*60):Math.min(1,Math.log(acc[i]/cT)/3);base=mix(C.water,C.deep,dep);wat[i]=lake?2:1}
+    else if(soil<0.006)base=mix(C.rock,C.rockD,Math.min(1,(0.006-soil)/0.006*0.6));
+    else{base=wet>0.62?mix(C.lush,C.mud,(wet-0.62)/0.38*0.6):wet>0.3?mix(C.grass,C.lush,(wet-0.3)/0.32):mix(C.dry,C.grass,wet/0.3);
+      base=mix(base,C.litter,Math.min(0.55,cb(x,y)*0.6));
+      if(burnT[i]<6)base=mix(base,C.ash,(1-burnT[i]/6)*0.85);
+      if(flooded[i])base=mix(C.water,base,0.35);else if(floodT[i]<3)base=mix(base,C.silt,(1-floodT[i]/3)*0.6)}
+    const k=1+(lit-0.83)*1.6*0.55;
+    R3[i*3]=base[0]*k;R3[i*3+1]=base[1]*k;R3[i*3+2]=base[2]*k;
+    lv[i]=Math.min(8,Math.floor((H(i)-mn)/step));steep[i]=Math.hypot(hx,hy)>0.3?1:0}
+  look={ver,R3,lv,wat,steep,C};return look}
+// ---- saving: the land as numbers (bedrock, soil, topsoil, fire and flood marks), base64 ----
+const f2b=a=>{const u=new Uint8Array(a.buffer);let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)};
+const b2f=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return new Float32Array(u.buffer)};
+function save(){return{v:1,GP:{...GP},yr,BASE,B:f2b(B),S:f2b(S),U:f2b(U),burnT:f2b(burnT),floodT:f2b(floodT)}}
+function load(o){if(!o||o.v!==1)return false;Object.assign(GP,o.GP);R=rng(GP.seed*7919+3+(o.yr||0));yr=o.yr||0;BASE=o.BASE;
+  B=b2f(o.B);S=b2f(o.S);U=b2f(o.U);burnT=b2f(o.burnT);floodT=b2f(o.floodT);flooded=new Uint8Array(N);canopy=new Float32Array(N);cover=new Float32Array(N);
+  edge=new Uint8Array(N);for(let y=0;y<GH;y++)for(let x=0;x<GW;x++)if(x<2||y<2||x>=GW-2||y>=GH-2)edge[y*GW+x]=1;
+  analyse();ver++;return true}
+const lakeAt=(col,row)=>{const x=Math.floor(col),y=Math.floor(row);if(x<0||y<0||x>=GW||y>=GH)return true;const i=y*GW+x;return F[i]-H(i)>0.0015};
+const creekAt=(col,row)=>{const x=Math.floor(col),y=Math.floor(row);if(x<0||y<0||x>=GW||y>=GH)return false;const i=y*GW+x;return acc[i]>creekT()||!!flooded[i]};
+// a dry, open spot near the middle for the door
+function doorSpot(){let best=null,bs=-1;for(let y=8;y<GH-8;y++)for(let x=8;x<GW-8;x++){const i=y*GW+x;if(isWater(i)||S[i]+U[i]<0.006)continue;
+  const d=Math.hypot(x-GW/2,y-GH/2),sc=1/(1+d)*(1-wetAt(i)*0.5);if(sc>bs){bs=sc;best={c:x,r:y}}}return best||{c:GW>>1,r:GH>>1}}
+return {GW,GH,CS,N,newLand(o){newLand(o);ver++},liveYear(){liveYear();ver++},newYear,flood,thirst,setCanopy,fit,burn:(x,y,r)=>{burn(x,y,r);ver++},
+  get yearKind(){return yearKind},get yearR(){return yearR},inFlood:(wx,wy)=>!!flooded[cell(wx,wy)],okSpot:(wx,wy)=>{const i=cell(wx,wy);return !isWater(i)&&S[i]+U[i]>=0.006},
+  cellLook,get ver(){return ver},save,load,lakeAt,creekAt,doorSpot,get yr(){return yr},get ready(){return !!B}};
+})();

@@ -32,6 +32,7 @@ const GROUND = {
   path:   [[150,118,80],[134,104,70],[168,136,96]],
   edge:   [[64,112,56],[54,98,48],[78,128,66]],
   mother: [[95,154,69],[79,138,60],[116,173,82]],
+  landdoor: [[95,154,69],[79,138,60],[116,173,82]],
   needles:  [[150,112,72],[132,98,62],[168,128,84]],
   pine:     [[150,112,72],[132,98,62],[168,128,84]],
   clay:     [[176,86,50],[156,72,42],[192,106,64]],
@@ -230,6 +231,10 @@ export function drawWorld(ctx, W, H, state, map, ground, tick, overlay = null, l
     else if (t === "door") {
       items.push({ y: r + 0.95, draw: () => drawDoor(ctx, c, r, cam, tick) });
       // Your doorway home shines out into the dark, about 3 tiles, fading to dark
+      worldLights.push({ x: c * TS + TS / 2 - cam.x, y: r * TS + TS / 2 - cam.y, r: TS * 3, k: 0.9, col: [170, 255, 190], fade: true });
+    }
+    else if (t === "landdoor") {
+      items.push({ y: r + 0.95, tall: c, draw: () => drawDoor(ctx, c, r, cam, tick) });
       worldLights.push({ x: c * TS + TS / 2 - cam.x, y: r * TS + TS / 2 - cam.y, r: TS * 3, k: 0.9, col: [170, 255, 190], fade: true });
     }
     else if (t === "spring") items.push({ y: r + 0.3, draw: () => drawSpring(ctx, c, r, cam, tick) });
@@ -594,6 +599,7 @@ function drawPine(ctx, c, r, cam) {
   ctx.globalAlpha = 0.25; ctx.fillStyle = "#000"; ctx.beginPath(); ctx.ellipse(x + TS / 2, y + TS - 3, 10, 3.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
   ctx.drawImage(PINE, x + TS / 2 - 20, y + TS - 80, 40, 80);
 }
+export function drawDoorAt(ctx, c, r, cam, tick) { drawDoor(ctx, c, r, cam, tick); }
 function drawDoor(ctx, c, r, cam, tick) {
   const x = c * TS - cam.x, y = r * TS - cam.y;
   ctx.globalAlpha = 0.25 + Math.sin(tick * 0.06) * 0.1; ctx.fillStyle = "#9ff0b8"; ctx.beginPath(); ctx.ellipse(x + TS / 2, y + TS - 40, 26, 34, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
@@ -985,7 +991,7 @@ function loadLook(l) { PLAYER_DIRS.forEach(d => { playerSprite(d, l); playerSpri
 loadLook(look);
 const OLD_DIR = { down: "south", up: "north", left: "west", right: "east" };
 let lensAt = null; // where the flashlight's lens was drawn this frame (world pixels)
-function drawPlayer(ctx, p, cam, lit = false) {
+export function drawPlayer(ctx, p, cam, lit = false) {
   const x = Math.round(p.col * TS - cam.x), footY = Math.round(p.row * TS - cam.y + 6);
   ctx.globalAlpha = 0.25; ctx.fillStyle = "#000"; ctx.beginPath(); ctx.ellipse(x, footY - 1, 10, 3.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
   const dir = p.dir8 || OLD_DIR[p.facing] || "south", k = 44 / 60, S = Math.round(64 * k);
@@ -1009,7 +1015,7 @@ function drawPlayer(ctx, p, cam, lit = false) {
   const bob = walking ? Math.round(Math.abs(Math.sin(p.moveAnim * 2))) : 0;
   ctx.drawImage(frames[fr], x - 16, footY - 44 - bob, 32, 44);
 }
-function drawFloats(ctx, floats, tick, cam) {
+export function drawFloats(ctx, floats, tick, cam) {
   for (const f of floats) {
     if (f.kind === "tail") { // a dropped Flintback tail, wriggling on the ground for a few seconds
       const age = tick - f.tick; if (age > 100) continue;

@@ -6,7 +6,12 @@ import { readSave, writeSave, clearSave, timeAgo } from "./engine/save.js";
 import { catchUp, formatDuration } from "./engine/time.js";
 import { makeBattler, executeBattleMove, endOfRound, aiPickMove, leechDrain, typesOf } from "./battle/engine.js";
 import { isPassable, isCover } from "./world/tiles.js";
-import { makeLand, deriveMap, growLand, trample, timeSpeed, SOILS } from "./world/land.js";
+import { makeLand, deriveMap, growLand, trample, timeSpeed, SOILS, ensureLandDoor } from "./world/land.js";
+import { openGrown, newGrown, saveGrown, catchUpGrown, growYears, plantFew, grownForest } from "./grown/grown.js";
+import { ground as grownGround } from "./grown/ground.js";
+import { trunkHit, plant as plantGrown } from "./grown/forest.js";
+import { drawGrown, resetGrownArt } from "./grown/render.js";
+import { movePlayer } from "./sim/movement.js";
 import { likeAt, likeWord, likesOf } from "./sim/likes.js";
 import { buildGround, drawWorld, SOIL_COLORS, PET_LIGHT_MS, PLAYER_LOOKS, setPlayerLook } from "./world/render.js";
 import { typeBg, typeEdge } from "./creatures/typeTint.js";
@@ -151,7 +156,7 @@ const FOOD_NAMES={bogmoss:"Moss clump",cattail:"Cattail shoots",oak:"Acorns",pin
 
 // A brand-new homebase: land, wild plants, and a pair of baby Ramtarugs next to you
 function makeNewWorld(){
-  const land=makeLand();
+  const land=ensureLandDoor(makeLand());
   const map=deriveMap(land);
   const player=makePlayer(map);
   const spots=[[1,0.6],[-1,0.6],[1,-0.6],[-1,-0.6],[0,1],[0,-1],[2,0],[-2,0]].map(([dc,dr])=>({col:player.col+dc,row:player.row+dr}))
@@ -201,6 +206,7 @@ export default function Homebase(){
   const lastGroundRef=useRef(0);    // when the ground was last redrawn
   const lastTileRef=useRef(new Map()); // the patch each walker was last on, for trampling
   const speedRef=useRef(timeSpeed()); // ?speed=N speeds up time for testing
+  const grownRateRef=useRef(0), grownAccRef=useRef(0); // growing the grown land faster: years a second
   const focusRef=useRef(null);      // the creature the Act button would reach
   const outGroundRef=useRef(null);  // painted ground for Atlanta
   const battleRef=useRef(null);     // the battle in progress, if any
@@ -245,6 +251,8 @@ export default function Homebase(){
   const mapRef=useRef(null);
   const[lastSaved,setLastSaved]=useState(0);
   const[confirmNew,setConfirmNew]=useState(false);
+  const[confirmNewLand,setConfirmNewLand]=useState(false);
+  const[grownOpen,setGrownOpen]=useState(true); // the grown land's panel
   const[dims,setDims]=useState({W:390,H:320});
   const[uiState,setUiState]=useState({creatures:[],plants:0,clock:0,paused:false,vine:[]});
   const[panel,setPanel]=useState(null);   // null | "creatures" | "bag"
@@ -268,12 +276,13 @@ export default function Homebase(){
   // Resume a saved world, then catch up on the time you were away
   const continueGame=useCallback(()=>{
     const d=readSave(); if(!d) { setScreen("title"); return; }
-    landRef.current=d.land;
+    landRef.current=ensureLandDoor(d.land);
     const away=Date.now()-(d.savedAt||Date.now());
     // The id counter comes back first, so eggs and babies made while catching up get fresh ids
     const ds=d.state, maxId=[...(ds.creatures||[]),...(ds.plants||[]),...(ds.pods||[]),...(ds.remains||[]),...(ds.remembered||[]),...(ds.trip?.wilds||[])].reduce((m,e)=>Math.max(m,typeof e.id==="number"?e.id:0),0);
     setNextId(Math.max(d.nextId||1,maxId+1));
     // Older saves: critters that live on this land naturally move in
+    if(d.state.where==="grown"){ d.state={...d.state,where:"home",grownTrip:null}; saveGrown(); } // (saved in the grown land: you wake up back home)
     const {state,report}=advanceAway(withTripFields(fixDuplicateIds({...d.state,critters:d.state.critters||seedCritters(d.land),jar:d.state.jar||{},vine:d.state.vine||[],events:[],floats:[]})),d.land,away,speedRef.current);
     const map=deriveMap(d.land);
     mapRef.current=map; groundRef.current=buildGround(map);
@@ -361,6 +370,12 @@ export default function Homebase(){
     for(let r=0;r<map.length;r++) for(let c=0;c<map[0].length;c++) if(map[r][c]==="mother"&&Math.hypot(c+0.5-s.player.col,r+0.5-s.player.row)<1.9) return true;
     return false;
   };
+  // The second door (Dec 17), to the grown land
+  const nearLandDoor=()=>{
+    const s=stateRef.current, map=mapRef.current; if(!s||!map) return false;
+    for(let r=0;r<map.length;r++) for(let c=0;c<map[0].length;c++) if(map[r][c]==="landdoor"&&Math.hypot(c+0.5-s.player.col,r+0.5-s.player.row)<1.9) return true;
+    return false;
+  };
   // A grown plant next to you with enough on it to pick some food
   const harvestable=()=>{
     const s=stateRef.current; if(!s) return null;
@@ -389,6 +404,7 @@ export default function Homebase(){
   const teamHurt=s=>{ const ids=teamIds(s); return s.creatures.some(c=>ids.has(c.id)&&!c.isEgg&&((c.hp??1)<0.999||(c.statuses||[]).length||(c.stamina??1)<0.99||c.fatigued)); };
   const actHint=()=>{
     const s=stateRef.current; if(!s) return null;
+    if(s.where==="grown"){ const d=grownForest()?.door, p=s.grownTrip?.player; return d&&p&&Math.hypot(d.c+0.5-p.col,d.r+0.5-p.row)<1.9?{kind:"leaveGrown",label:"Go home"}:null; }
     if(s.where==="out"){
       const tp=s.trip.player, l=lostNear(s,tp.col,tp.row); if(l) return {kind:"lost",label:`Bring ${l.c.name} back`,id:l.id};
       const dis=s.trip.distract, fp=s.trip.followPos, fc=s.trip.follow&&s.creatures.find(c=>c.id===s.trip.follow.id);
@@ -400,6 +416,7 @@ export default function Homebase(){
     const c=nearestCreature();
     const look=c&&(c.isEgg?{kind:"pet",label:"Look at egg",id:c.id}:c.perch?{kind:"pet",label:"Call "+c.name+" down",id:c.id}:{kind:"pet",label:"Pet "+c.name,id:c.id});
     if(c&&!c.isEgg&&Math.hypot(c.col-s.player.col,c.row-s.player.row)<1) return look;
+    if(nearLandDoor()) return {kind:"grown",label:"Grown land"};
     // The mother plant heals your team fully (Nov 30); then it's the door out
     if(nearMother()) return teamHurt(s)?{kind:"heal",label:"Heal at the mother plant"}:{kind:"out",label:"Go out"};
     if(c) return look;
@@ -416,6 +433,8 @@ export default function Homebase(){
   const doAct=()=>{
     const s0=stateRef.current; if(!s0) return;
     const hint=actHint();
+    if(s0.where==="grown"){ if(hint?.kind==="leaveGrown") leaveGrown(); else addFloat("Nothing to do here","#94a3b8",s0.grownTrip.player); return; }
+    if(hint?.kind==="grown"){ goGrown(); return; }
     if(s0.where==="out"){
       if(!hint){ addFloat("Nothing to do here","#94a3b8",s0.trip.player); return; }
       if(hint.kind==="call"){ stateRef.current={...s0,trip:{...s0.trip,distract:null}}; addFloat(`${s0.creatures.find(c=>c.id===hint.id)?.name} comes back to you`,"#86efac",s0.trip.player); return; }
@@ -497,6 +516,43 @@ export default function Homebase(){
       return;
     }
     addFloat("Nothing to do here","#94a3b8");
+  };
+
+  // ── The second door (Dec 17): the grown land, where oaks and pines grow on land shaped by rain.
+  // Your creatures stay home (for now); the homebase is caught up when you come back.
+  const goGrown=()=>{
+    const s=stateRef.current; if(!s) return;
+    const first=!grownForest();
+    if(first) addFloat("Opening the door…","#c8e6a0");
+    setTimeout(()=>{
+      const f=openGrown(); catchUpGrown();
+      const s1=stateRef.current, d=f.door;
+      stateRef.current={...s1,where:"grown",grownTrip:{player:{col:d.c+0.5,row:d.r+1.5,facing:"down",dir8:"south",moveAnim:0},startedAt:Date.now()},floats:[]};
+      addFloat("The grown land","#c8e6a0",stateRef.current.grownTrip.player);
+      setPanel(null); setCardId(null); setShowSeeds(false); refreshUi(); saveNow();
+    },first?30:0);
+  };
+  const leaveGrown=()=>{
+    const s=stateRef.current; if(!s||s.where!=="grown") return;
+    grownRateRef.current=0; saveGrown();
+    const away=Date.now()-(s.grownTrip?.startedAt||Date.now());
+    const {state:adv,report,landStats}=advanceAway({...s,where:"home",grownTrip:null},landRef.current,away,speedRef.current);
+    if(landStats) landDirtyRef.current=true;
+    // you come out in front of the second door
+    const map=mapRef.current; let pl={...s.player};
+    for(let r=0;r<map.length;r++) for(let c=0;c<map[0].length;c++) if(map[r][c]==="landdoor") pl={...pl,col:c+0.5,row:r+1.5,facing:"down"};
+    stateRef.current={...adv,clock:s.clock,where:"home",grownTrip:null,player:pl,floats:[]};
+    if(away>=60000&&report?.lines?.length) setAwayReport({awayMs:away,lines:report.lines,title:"Back home"});
+    refreshUi(); saveNow();
+  };
+  const grownWalk={walk:(c,r)=>!grownGround.lakeAt(c,r)&&!trunkHit(grownForest(),c*32,r*32),slow:(c,r)=>grownGround.creekAt(c,r),cols:120,rows:90};
+  const grownPanel=(what)=>{
+    const s=stateRef.current, f=grownForest(); if(!s||s.where!=="grown"||!f) return;
+    const p=s.grownTrip.player;
+    if(what==="few"){ plantFew(f); addFloat("3 acorns and 3 pine seeds planted around the land","#c8e6a0",p); }
+    if(what==="oak"||what==="pine"){ const x=p.col*32, y=p.row*32+10; if(!grownGround.okSpot(x,y)){ addFloat("Nothing will grow here","#f87171",p); return; } if(Math.hypot(x-(f.door.c+0.5)*32,y-(f.door.r+1)*32)<72){ addFloat("Too close to the door","#f87171",p); return; } plantGrown(f,what,x,y); addFloat(what==="oak"?"Planted an acorn":"Planted a pine seed","#c8e6a0",p); }
+    if(what==="new"){ grownRateRef.current=0; resetGrownArt(); const n=newGrown(); const d=n.door; stateRef.current={...s,grownTrip:{...s.grownTrip,player:{...p,col:d.c+0.5,row:d.r+1.5}}}; addFloat("New land","#c8e6a0",stateRef.current.grownTrip.player); }
+    saveGrown(); refreshUi();
   };
 
   // ── The door: out to Atlanta and back
@@ -605,7 +661,7 @@ export default function Homebase(){
     setCardId(null); refreshUi(); saveNow();
   };
   const stopFollow=()=>{ const s=stateRef.current; if(!s?.trip) return; stateRef.current={...s,trip:{...s.trip,follow:null}}; refreshUi(); saveNow(); };
-  fnRef.current={goOut:()=>goOut(),letOutToForage,followMe,stopFollow,helpFight,doAct:()=>doAct(),refreshUi,startBattle,openCard:id=>setCardId(id)};
+  fnRef.current={goOut:()=>goOut(),goGrown:()=>goGrown(),leaveGrown:()=>leaveGrown(),grownPanel:w=>grownPanel(w),grownRate:r=>{grownRateRef.current=r;},letOutToForage,followMe,stopFollow,helpFight,doAct:()=>doAct(),refreshUi,startBattle,openCard:id=>setCardId(id)};
   const callBackForager=id=>{ const s=stateRef.current; if(!s?.trip) return; stateRef.current=callBack(s,id); refreshUi(); };
   const swapToFront=idx=>{
     const p=[...partyRef.current]; const t=p[0]; p[0]=p[idx]; p[idx]=t;
@@ -926,6 +982,21 @@ export default function Homebase(){
           accRef.current-=TICK_MS;
           tickRef.current++;
           const land=landRef.current;
+          // In the grown land (Dec 17): you walk; the land grows a year each real day, or faster from the panel
+          if(stateRef.current.where==="grown"){
+            const sG=stateRef.current, f=grownForest();
+            if(!f) continue;
+            const player=movePlayer(sG.grownTrip.player,inputRef.current,[],null,grownWalk);
+            stateRef.current={...sG,grownTrip:{...sG.grownTrip,player},floats:(sG.floats||[]).filter(fl=>tickRef.current-fl.tick<45)};
+            if(tickRef.current%200===0&&catchUpGrown()) refreshUi();
+            if(grownRateRef.current){ grownAccRef.current+=grownRateRef.current*TICK_MS/1000; let n=0; while(grownAccRef.current>=1&&n<3){ growYears(1); grownAccRef.current--; n++; } if(f.year%10===0&&n) saveGrown(); }
+            if(tickRef.current%6===0){
+              const al=f.trees.filter(t=>!t.dead), oaks=al.filter(t=>t.sp==="oak").length;
+              setUiState(u=>({...u,where:"grown",act:actHint(),grown:{year:f.year,kind:grownGround.yearKind,oaks,pines:al.length-oaks,snags:f.trees.length-al.length,log:f.log.slice(0,3),rate:grownRateRef.current}}));
+            }
+            if(tickRef.current%100===0) saveNow();
+            continue;
+          }
           // Out in Atlanta: the homebase waits, and is caught up when you go home
           if(stateRef.current.where==="out"){
             const prevP=stateRef.current.trip.player;
@@ -1068,6 +1139,12 @@ export default function Homebase(){
           }
         }
       } else accRef.current=0;
+      if(stateRef.current.where==="grown"){
+        const sG=stateRef.current, z=zoomRef.current, f=grownForest();
+        ctx.setTransform(dpr*z,0,0,dpr*z,0,0);
+        if(f) drawGrown(ctx,dims.W/z,dims.H/z,f,sG.grownTrip.player,tickRef.current,sG.floats||[]);
+        return;
+      }
       if(stateRef.current.where==="out"){
         const sO=stateRef.current, z=zoomRef.current;
         if(!outGroundRef.current) outGroundRef.current=buildGround(atlanta().tiles);
@@ -1192,7 +1269,7 @@ export default function Homebase(){
     <div style={{background:"#0e0e0e",height:"100%",width:"100vw",display:"flex",flexDirection:"column",overflow:"hidden",fontFamily:"Georgia,serif",userSelect:"none"}}>
       {/* Header */}
       <div style={{display:"flex",alignItems:"center",gap:10,padding:"5px 12px",flexShrink:0,background:"rgba(0,0,0,0.5)",borderBottom:"1px solid rgba(200,230,160,0.08)",height:36}}>
-        <span style={{color:"#c8e6a0",fontSize:13,letterSpacing:"0.14em",textTransform:"uppercase"}}>{uiState.where==="out"?"Atlanta":"Homebase"}</span>
+        <span style={{color:"#c8e6a0",fontSize:13,letterSpacing:"0.14em",textTransform:"uppercase"}}>{uiState.where==="out"?"Atlanta":uiState.where==="grown"?"Grown land":"Homebase"}</span>
         {uiState.where==="out"&&uiState.place?.zone&&<span style={{color:"#9cb98a",fontSize:12,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{uiState.place.zone}</span>}
         <div style={{display:"flex",gap:10,marginLeft:"auto",alignItems:"center"}}>
           <span style={{color:"#4a6a32",fontSize:11}}>🐾 <span style={{color:"#86efac"}}>{creatures.filter(c=>!c.isEgg).length}</span>{creatures.some(c=>c.isEgg)&&<span style={{color:"#fde68a"}}> +{creatures.filter(c=>c.isEgg).length}🥚</span>}</span>
@@ -1205,7 +1282,7 @@ export default function Homebase(){
       </div>
 
       {/* The patch you're standing on: tap one to see it across the land */}
-      {uiState.where!=="out"&&<div style={{display:"flex",gap:6,padding:"3px 8px",height:30,flexShrink:0,background:"rgba(0,0,0,0.35)",alignItems:"center",overflowX:"auto"}}>
+      {uiState.where==="home"&&<div style={{display:"flex",gap:6,padding:"3px 8px",height:30,flexShrink:0,background:"rgba(0,0,0,0.35)",alignItems:"center",overflowX:"auto"}}>
         {[
           ["wet","💧",uiState.here?Math.round(uiState.here.wet*100)+"%":"–","Wetness"],
           ["temp","🌡",uiState.here?Math.round(20+uiState.here.temp*80)+"°F":"–","Temperature"],
@@ -1221,7 +1298,7 @@ export default function Homebase(){
 
       {/* Canvas */}
       <div style={{position:"relative",flexShrink:0}}>
-        {overlay&&uiState.where!=="out"&&(
+        {overlay&&uiState.where==="home"&&(
           <div style={{position:"absolute",top:6,left:6,zIndex:5,background:"rgba(0,0,0,0.65)",borderRadius:6,padding:"5px 8px",display:"flex",gap:8,flexWrap:"wrap",maxWidth:"calc(100% - 12px)",pointerEvents:"none"}}>
             {(overlay==="veg"?[["Bare","rgba(170,120,70,0.85)"],["Grass","rgba(150,200,90,0.85)"],["Tall","rgba(70,160,70,0.85)"],["Forest","rgba(20,90,40,0.9)"],["Path","rgba(220,180,120,0.9)"]]:overlay==="soil"?Object.entries(SOILS).map(([k,v])=>[v.label,SOIL_COLORS[k]]):overlay==="wet"?[["Dry","rgba(230,190,90,0.8)"],["Damp","rgba(90,170,220,0.8)"],["Waterlogged","rgba(40,90,220,0.9)"]]:[["Cool","rgba(80,140,230,0.8)"],["Mild","rgba(200,200,120,0.8)"],["Hot","rgba(230,90,60,0.8)"]]).map(([label,col])=>(
               <span key={label} style={{display:"flex",alignItems:"center",gap:4,color:"#e2e8f0",fontSize:10}}><span style={{width:9,height:9,borderRadius:2,background:col}}/>{label}</span>
@@ -1236,6 +1313,23 @@ export default function Homebase(){
               style={{width:34,height:34,borderRadius:8,background:"rgba(0,0,0,0.55)",border:"1px solid rgba(200,230,160,0.3)",color:"#e3f5c8",fontSize:18,lineHeight:1,cursor:"pointer",opacity:(k>1?zoom>=2:zoom<=0.5)?0.35:1,touchAction:"manipulation"}}>{label}</button>
           ))}
         </div>
+        {uiState.where==="grown"&&uiState.grown&&(()=>{ const g=uiState.grown, b={background:"rgba(0,0,0,0.55)",border:"1px solid rgba(200,230,160,0.35)",borderRadius:8,color:"#e3f5c8",fontFamily:"Georgia,serif",fontSize:11,minHeight:34,padding:"0 9px",cursor:"pointer",touchAction:"manipulation"};
+          return <div style={{position:"absolute",left:8,top:8,zIndex:5,maxWidth:"calc(100% - 64px)",display:"flex",flexDirection:"column",gap:6}}>
+            <button onClick={()=>setGrownOpen(o=>!o)} aria-expanded={grownOpen} style={{background:"rgba(0,0,0,0.6)",border:"none",textAlign:"left",fontFamily:"Georgia,serif",cursor:"pointer",borderRadius:8,padding:"5px 9px",color:"#d9e6c4",fontSize:11,lineHeight:1.45}}>
+              <div style={{color:"#c8e6a0"}}>{grownOpen?"▾":"▸"} Year {g.year}{g.kind?` · ${g.kind}`:""} · {g.oaks} oak{g.oaks===1?"":"s"}, {g.pines} pine{g.pines===1?"":"s"}{g.snags?` · ${g.snags} dead standing`:""}</div>
+              {grownOpen&&g.log.map(l=><div key={l} style={{color:"#9cb98a",fontSize:10}}>{l}</div>)}
+              {!g.oaks&&!g.pines&&<div style={{color:"#9cb98a",fontSize:10}}>Plant some seeds. A year passes every real day, or grow it faster.</div>}
+            </button>
+            {grownOpen&&<><div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+              {[[0,"⏸ Real time"],[1,"▶ 1 yr/s"],[10,"⏩ 10 yr/s"]].map(([r,l])=><button key={r} onClick={()=>{grownRateRef.current=r;grownAccRef.current=0;setUiState(u=>({...u,grown:{...u.grown,rate:r}}));}} aria-pressed={g.rate===r} style={{...b,background:g.rate===r?"rgba(200,230,160,0.25)":b.background}}>{l}</button>)}
+            </div>
+            <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+              <button onClick={()=>grownPanel("oak")} style={b}>🌰 Plant an acorn here</button>
+              <button onClick={()=>grownPanel("pine")} style={b}>🌲 Plant a pine seed here</button>
+              <button onClick={()=>grownPanel("few")} style={b}>A few of each</button>
+              <button onClick={()=>{ if(confirmNewLand){ setConfirmNewLand(false); grownPanel("new"); } else { setConfirmNewLand(true); setTimeout(()=>setConfirmNewLand(false),4000); } }} style={{...b,borderColor:confirmNewLand?"rgba(248,113,113,0.7)":b.border}}>{confirmNewLand?"Tap again: start over":"New land"}</button>
+            </div></>}
+          </div>; })()}
         {uiState.where==="out"&&uiState.forages?.length>0&&<div style={{position:"absolute",left:8,top:8,zIndex:5,maxWidth:"calc(100% - 64px)",display:"flex",flexDirection:"column",gap:4}}>
           {[...uiState.forages].sort((x,y)=>(y.fight?1:0)-(x.fight?1:0)).map(fo=>{ const fi=fo.fight;
           const arrows=["→","↘","↓","↙","←","↖","↑","↗"], arrow=arrows[((Math.round(fo.ang/(Math.PI/4))%8)+8)%8];
@@ -1259,7 +1353,7 @@ export default function Homebase(){
 
       {/* Controls */}
       <div style={{flex:1,position:"relative",touchAction:"none",background:"rgba(0,0,0,0.55)",borderTop:"1px solid rgba(200,230,160,0.08)",display:"flex",flexDirection:"column",padding:"8px max(12px, env(safe-area-inset-right, 0px)) max(28px, calc(env(safe-area-inset-bottom, 0px) + 12px)) max(12px, env(safe-area-inset-left, 0px))",gap:8,overflow:"hidden"}}>
-          {showSeeds&&uiState.where!=="out"&&(
+          {showSeeds&&uiState.where==="home"&&(
           <div data-scroll="" style={{position:"absolute",left:158,right:"max(8px, env(safe-area-inset-right, 0px))",top:8,bottom:"max(24px, calc(env(safe-area-inset-bottom, 0px) + 8px))",zIndex:6,background:"#0c100a",border:"1px solid rgba(134,239,172,0.3)",borderRadius:10,padding:"7px 8px",display:"flex",flexDirection:"column",gap:5,overflowY:"auto",WebkitOverflowScrolling:"touch",overscrollBehavior:"contain",touchAction:"pan-y"}}>
             <div style={{display:"flex",alignItems:"center",justifyContent:"space-between"}}>
               <span style={{color:"#c8e6a0",fontSize:12,letterSpacing:"0.08em"}}>Seeds</span>
@@ -1302,7 +1396,7 @@ export default function Homebase(){
             <div style={{display:"flex",gap:8}}>
               <button onClick={doAct} onContextMenu={e=>e.preventDefault()} aria-label={uiState.act?.label||"Act"}
                 style={{...btnBase,width:96,height:52,background:uiState.act?"rgba(253,230,138,0.16)":"rgba(253,230,138,0.06)",border:"2px solid "+(uiState.act?"rgba(253,230,138,0.6)":"rgba(253,230,138,0.22)"),color:"#fde68a",fontWeight:"bold",borderRadius:14,flexDirection:"column",gap:2}}>
-                <span style={{fontSize:17}}>{{pet:"🤚",harvest:"🌾",out:"🚪",home:"🚪",battle:"⚔️",rest:"💧",help:"🛡️"}[uiState.act?.kind]||"✋"}</span>
+                <span style={{fontSize:17}}>{{pet:"🤚",harvest:"🌾",out:"🚪",home:"🚪",grown:"🚪",leaveGrown:"🚪",battle:"⚔️",rest:"💧",help:"🛡️"}[uiState.act?.kind]||"✋"}</span>
                 <span style={{fontSize:10,maxWidth:88,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{uiState.act?.label||"ACT"}</span>
               </button>
               <button onClick={()=>{setPanel("creatures");refreshUi();}} onContextMenu={e=>e.preventDefault()} aria-label="Your creatures"
@@ -1315,8 +1409,8 @@ export default function Homebase(){
                 style={{...btnBase,width:58,height:40,flexDirection:"column",gap:1}}>
                 <span style={{fontSize:14}}>🎒</span><span style={{fontSize:9,color:"#fcd34d"}}>{(uiState.bag||[]).length}/{BAG_MAX}{jarCount(uiState.jar)?<span style={{color:"#d9f99d"}}> · 🫙{jarCount(uiState.jar)}</span>:null}</span>
               </button>
-              <button disabled={uiState.where==="out"} onClick={()=>{setShowSeeds(v=>!v);setUiState(u=>({...u,garden:gardenInfo(),food:stateRef.current?.food||{}}));}} onContextMenu={e=>e.preventDefault()} aria-label="Seeds"
-                style={{...btnBase,width:58,height:40,flexDirection:"column",gap:1,opacity:uiState.where==="out"?0.35:1,background:showSeeds?"rgba(134,239,172,0.16)":btnBase.background,border:showSeeds?"1.5px solid rgba(134,239,172,0.5)":btnBase.border}}>
+              <button disabled={uiState.where!=="home"} onClick={()=>{setShowSeeds(v=>!v);setUiState(u=>({...u,garden:gardenInfo(),food:stateRef.current?.food||{}}));}} onContextMenu={e=>e.preventDefault()} aria-label="Seeds"
+                style={{...btnBase,width:58,height:40,flexDirection:"column",gap:1,opacity:uiState.where!=="home"?0.35:1,background:showSeeds?"rgba(134,239,172,0.16)":btnBase.background,border:showSeeds?"1.5px solid rgba(134,239,172,0.5)":btnBase.border}}>
                 <span style={{fontSize:14}}>🌱</span><span style={{fontSize:9,color:"#86efac"}}>{Object.values(uiState.food||{}).reduce((a,b)=>a+b,0)}</span>
               </button>
               <button onClick={togglePause} onContextMenu={e=>e.preventDefault()} aria-label={uiState.paused?"Resume":"Pause"}

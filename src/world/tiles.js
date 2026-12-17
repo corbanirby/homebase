@@ -17,6 +17,7 @@ export const TILES = {
   tree:   { id:"tree",   passable:false, object:true, trunk:0.22 }, // trunk: you only bump into the trunk (its radius, in tiles)
   edge:   { id:"edge",   passable:false, object:true }, // the leafy wall at the edge of your pod
   mother: { id:"mother", passable:false, object:true }, // the mother plant
+  landdoor: { id:"landdoor", passable:false, object:true }, // the second door, to the grown land (Dec 17)
   // Atlanta (the shared world)
   needles:  { id:"needles",  passable:true  },              // pine-needle floor
   clay:     { id:"clay",     passable:true  },              // red Georgia clay

@@ -3,17 +3,19 @@ import { isPassable, isWalkable, isFast, isSlow } from "../world/tiles.js";
 
 const DIR8 = ["east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east"];
 // Player movement (each axis separately, so you slide along water and trees)
-export function movePlayer(player, input, creatures, map) {
+// (opts, Dec 17: the grown land passes its own walk/slow checks and size, since it has no tile map)
+export function movePlayer(player, input, creatures, map, opts = null) {
   let { col: pc, row: pr, facing, moveAnim } = player;
   const { dx: idx, dy: idy } = input;
   // Soft collision: pushing through a creature slows you a little but never blocks you
   const pushing = creatures.some(c => !c.dead && !c.isEgg && !c.air && !c.perch && c.riding == null && Math.hypot(c.col - pc, c.row - pr) < 0.55);
-  const spd = PLAYER_SPEED * (isFast(map, pc, pr + 0.25) ? PATH_SPEED_BONUS : 1) * (isSlow(map, pc, pr + 0.25) ? 0.6 : 1) * (pushing ? 0.7 : 1);
-  const COLS = map[0].length, ROWS = map.length;
+  const walk = opts?.walk || ((c, r) => isWalkable(map, c, r)), slow = opts?.slow || ((c, r) => isSlow(map, c, r)), fast = opts ? () => false : (c, r) => isFast(map, c, r);
+  const spd = PLAYER_SPEED * (fast(pc, pr + 0.25) ? PATH_SPEED_BONUS : 1) * (slow(pc, pr + 0.25) ? 0.6 : 1) * (pushing ? 0.7 : 1);
+  const COLS = opts?.cols ?? map[0].length, ROWS = opts?.rows ?? map.length;
   const nc = Math.max(0.3, Math.min(COLS - 0.3, pc + idx * spd));
-  if (isWalkable(map, nc, pr + 0.25)) pc = nc;
+  if (walk(nc, pr + 0.25)) pc = nc;
   const nr = Math.max(0.3, Math.min(ROWS - 0.1, pr + idy * spd));
-  if (isWalkable(map, pc, nr + 0.25)) pr = nr;
+  if (walk(pc, nr + 0.25)) pr = nr;
   if (Math.abs(idx) > Math.abs(idy)) facing = idx < 0 ? "left" : "right";
   else if (idy !== 0) facing = idy < 0 ? "up" : "down";
   const moving = idx !== 0 || idy !== 0;

@@ -48,6 +48,7 @@ function potential(cell) {
 // What a patch looks like, from its conditions
 export function tileOf(cell) {
   if (cell.mother) return "mother";
+  if (cell.landDoor) return "landdoor";
   if (cell.edge) return "edge";
   if (cell.water) return "water";
   if (cell.trample >= PATH_AT && cell.veg <= 1) return "path";
@@ -140,12 +141,25 @@ export function makeLand(climate = { temp: 0.65, wet: 0.42 }) {
   return land;
 }
 
+// The second door (Dec 17): a few steps east of the mother plant, it leads to the grown land.
+// Older homebases get it the first time they load.
+export function ensureLandDoor(land) {
+  let mc = -1, mr = -1;
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) { if (land.cells[r][c].landDoor) return land; if (land.cells[r][c].mother) { mc = c; mr = r; } }
+  if (mc < 0) return land;
+  for (const [dc, dr] of [[4, 0], [-4, 0], [4, 2], [-4, 2], [0, 4], [3, -3]]) {
+    const cell = land.cells[mr + dr]?.[mc + dc]; if (!cell || cell.edge) continue;
+    cell.water = false; cell.veg = 1; cell.landDoor = true; cell.fixed = true; return land;
+  }
+  return land;
+}
+
 // Turn an older (v2) tile map into land, so existing homebases carry over
 export function landFromMap(map) {
   const land = makeLand();
   for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
     const cell = land.cells[r][c], t = map[r]?.[c];
-    if (cell.edge || cell.mother) continue;
+    if (cell.edge || cell.mother || cell.landDoor) continue;
     cell.water = t === "water";
     if (t === "tree" || t === "reeds" || t === "marsh") cell.soil = "rich";
     cell.veg = { tree: 3, flower: 2, reeds: 2, grass: 1, marsh: 1, dirt: 0, stone: 1 }[t] ?? 1;
