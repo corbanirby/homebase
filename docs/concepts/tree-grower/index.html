@@ -21,6 +21,10 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:18px;padding:12p
 .stage{background:#467034;border-radius:10px;display:flex;align-items:flex-end;justify-content:center;gap:24px;padding:14px;flex-wrap:wrap;position:relative}
 #big{image-rendering:pixelated;width:min(100%,576px);aspect-ratio:192/256;height:auto;display:block}
 .cmp{flex-direction:row!important;align-items:flex-end!important;flex-wrap:wrap;gap:4px!important}.cmp span{width:100%;text-align:center}.cmp img{image-rendering:pixelated}
+.left{min-width:0}.modes{display:flex;gap:8px;margin-bottom:10px}.modes button.on{background:var(--acc);color:#1b1206;border-color:var(--acc)}
+.gstage{background:#467034;border-radius:10px;overflow:hidden}#gcv{width:100%;height:auto;display:block;image-rendering:pixelated;cursor:crosshair}
+.gl{display:flex;align-items:center;gap:6px;color:var(--dim);font-size:13px;grid-template-columns:none}.gl input{height:28px;accent-color:var(--acc)}
+.gstat{color:var(--dim);font-size:14px;margin:8px 0 0}
 .small{display:flex;flex-direction:column;align-items:center;gap:6px;color:#e8f0d0;font-size:12px}
 #tiny{image-rendering:pixelated;width:192px;height:256px}
 .bar{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
@@ -42,7 +46,20 @@ input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--acc);height:28p
 <p>Grown, not drawn: branches reach for open space (space colonization), thicken by Da Vinci's rule, sag under their own weight and lean with the wind. Pick a species (white oak, loblolly pine) to grow trees the way that species grows, next to the painted ones in the game now. Change the seed for a different tree, or press Grow to watch it from a sapling to an ancient tree. Past full size (age 100) it keeps spreading, thickens, drops limbs and fruits more.</p>
 </header>
 <main>
-<section>
+<div class="left"><nav class="modes"><button id="m_tree" class="on">One tree</button><button id="m_grove">Grove</button></nav>
+<section id="grove" hidden>
+<div class="gstage"><canvas id="gcv" width="640" height="500"></canvas></div>
+<div class="bar">
+<button id="gplay">▶ Play</button>
+<button id="gstep">+1 year</button>
+<button id="gseed">Plant 4 oaks + 4 pines</button>
+<button id="gclear">Clear</button>
+<label class="gl">Tap to plant <select id="gpick"><option value="oak">White oak</option><option value="pine">Loblolly pine</option></select></label>
+<label class="gl">Years a second <input type="range" id="gspeed" min="1" max="20" value="4"><output id="o_gspeed">4</output></label>
+</div>
+<p class="gstat" id="gstat"></p>
+</section>
+<section id="single">
 <div class="stage">
 <canvas id="big" width="192" height="256"></canvas>
 <div class="small"><canvas id="tiny" width="192" height="256"></canvas>grown here (1×)</div>
@@ -55,7 +72,7 @@ input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--acc);height:28p
 <button id="night">Night</button>
 <button id="copy">Copy settings</button>
 </div>
-</section>
+</section></div>
 <aside id="ctl"></aside>
 </main>
 <p class="note">Same 192 × 256 canvas as the trees in the game, drawn with a fixed palette (light from the top-left). The pods are dark by day and glow at night. Prototype: foliage is simple shaded clumps, meant as the structure a painted finish could go over.</p>
@@ -226,9 +243,9 @@ function render(cv){
   if(k!==key){tree=grow();key=k}
   const {nodes,roots,pods,trunkTop,A}=tree;
   const S=sp();BARK=(S?S.bark.map(hex):BARK0).map(c=>tone(c,P.bark));LEAF=(S?S.leaf.map(hex):LEAF0).map(c=>hueRot(c,P.hue));
-  const BL=S?0.2:0,leafStyle=S?.leafStyle||'clump',barkStyle=S?.barkStyle||'',RS=S?.rs||1.15,FL=S?.flare??1;
+  const BL=S?0.2:0,leafStyle=S?.leafStyle||'clump',barkStyle=S?.barkStyle||'',RS=(S?.rs||1.15)*(P.tscale||1),FL=(S?.flare??1)*(P.tscale||1);
   const lim=tree.leader?nodes.length:P.age<=100?Math.max(trunkTop+2,Math.round(A*P.age/100)):A+Math.round((nodes.length-A)*Math.min(1,(P.age-100)/130));
-  const isDead=n=>n.deadAt!=null&&P.age>=n.deadAt;
+  const isDead=n=>P.snag?n.o>2:n.deadAt!=null&&P.age>=n.deadAt;
   const show=n=>n.o<lim&&!(n.gone&&isDead(n));
   // pipe model / Da Vinci: radius from the leaves above
   const rad=new Float32Array(nodes.length);
@@ -339,6 +356,15 @@ function render(cv){
       for(let k=0;k<2;k++){const X=Math.round(x+dx*hgt+k*Math.sign(dx)*0.5),Y=Math.round(GY+dy*hgt*1.0-1);if(X>=0&&X<W&&Y>=0&&Y<H)shade[Y*W+X]=1}}
     // soften: fill single-pixel holes so the shadow reads as one shape
     for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const i=y*W+x;if(!shade[i]&&shade[i-1]+shade[i+1]+shade[i-W]+shade[i+W]>=3)shade[i]=2}}
+  if(P.bare){ // (grove: just the tree, and its shadow on a canvas three trees wide)
+    const ctx=cv.getContext('2d'),out=ctx.createImageData(W,H),o=out.data;
+    for(let i=0;i<W*H;i++)if(img[i*4+3]){o[i*4]=img[i*4];o[i*4+1]=img[i*4+1];o[i*4+2]=img[i*4+2];o[i*4+3]=255}
+    ctx.putImageData(out,0,0);
+    const SW=W*3,sc=cv._sh||(cv._sh=document.createElement('canvas'));sc.width=SW;sc.height=H;const sg=sc.getContext('2d'),so=sg.createImageData(SW,H),sd=so.data;
+    const len=Math.min(2.2,0.55/Math.tan(el)),dx=-sunE*len,dy=sunN*len*0.45;
+    for(let y=0;y<GY+2;y++)for(let x=0;x<W;x++){if(!img[(y*W+x)*4+3])continue;const hgt=GY-y;
+      for(let k=0;k<2;k++){const X=Math.round(x+W+dx*hgt+k*Math.sign(dx)*0.5),Y=Math.round(GY+dy*hgt-1);if(X>=0&&X<SW&&Y>=0&&Y<H)sd[(Y*SW+X)*4+3]=255}}
+    sg.putImageData(so,0,0);return}
   const ctx=cv.getContext('2d'),out=ctx.createImageData(W,H),o=out.data;
   const gr=rng(5);const GR=[hex('#40682f'),hex('#467034'),hex('#4d7839')];
   for(let i=0;i<W*H;i++){const x=i%W,y=(i/W)|0;let c=GR[1];const h=Math.sin(x*12.9898+y*78.233)*43758.5453%1;if(h>0.86)c=GR[2];else if(h<-0.86)c=GR[0];
@@ -374,6 +400,80 @@ gb.onclick=()=>{if(anim){cancelAnimationFrame(anim);anim=0;gb.textContent='▶ G
   const tick=()=>{a+=0.6;setV('age',Math.min(300,Math.round(a)));draw();if(a<300)anim=requestAnimationFrame(tick);else{anim=0;gb.textContent='▶ Grow'}};tick()};
 document.getElementById('copy').onclick=async e=>{const t=JSON.stringify(P);try{await navigator.clipboard.writeText(t);e.target.textContent='Copied'}catch(err){e.target.textContent=t}setTimeout(()=>e.target.textContent='Copy settings',2500)};
 draw();
+
+// ===== Grove (Dec 17): oaks and pines growing together, year by year, competing for light =====
+// Each tree is simulated simply (height, crown size each side, crown base, vigor); its drawing is then
+// grown by the single-tree grower to fit those numbers, and redrawn only when they change enough.
+const GW=640,GH=500,G0=270,G1=490;               // ground band: trees stand between rows G0 and G1
+const SPX={oak:{maxH:200,hg:5.5,rg:3.2,maxR:92,tol:0.28,need:0.18,life:320,seedAge:25,seeds:0.6,throw:34,ratioOpen:0.75},
+           pine:{maxH:236,hg:8.5,rg:1.9,maxR:58,tol:0.5,need:0.7,life:170,seedAge:16,seeds:0.7,throw:110,ratioOpen:0.55}};
+let grove={year:0,trees:[],nid:1},gplay=false,gacc=0;
+const gr=Math.random;
+const gd=(a,b)=>Math.hypot(a.x-b.x,(a.y-b.y)*2.2);     // distance on the ground (rows are foreshortened)
+function plant(sp,x,y,age=0){grove.trees.push({id:grove.nid++,sp,x,y,age,H:6,R:3,base:0,lean:0,vig:1,weak:0,dead:0,seed:1+Math.floor(gr()*998),c:{}})}
+function lightAt(t){ // light reaching a tree's crown: shaded by taller neighbours whose crowns overlap it, more from the south
+  let sh=0;for(const o of grove.trees){if(o===t||o.dead>2)continue;const d=gd(t,o);const over=(t.R+o.R-d)/Math.max(4,Math.min(t.R,o.R)*2);if(over<=0)continue;
+    const taller=(o.H-t.H*0.85)/Math.max(10,o.H);if(taller<=0)continue;const south=o.y>t.y?1.25:0.85;sh+=Math.min(1,over)*Math.min(1,taller*1.6)*0.75*south*(o.dead?0.3:1)}
+  return Math.max(0.03,1-sh)}
+function groundLight(x,y){let sh=0;for(const o of grove.trees){if(o.dead>2)continue;const d=Math.hypot(x-o.x,(y-o.y)*2.2);if(d<o.R*0.9)sh+=0.7*(o.dead?0.3:1)}return Math.max(0,1-sh)}
+function year(){
+  grove.year++;
+  for(const t of grove.trees){if(t.dead){t.dead++;continue}
+    const s=SPX[t.sp];t.age++;const L=lightAt(t);t.vig=L;
+    // height: pines race for full sun, oaks get by in shade
+    const want=Math.pow(L,t.sp==='pine'?1.4:0.6);t.H=Math.min(s.maxH,t.H+s.hg*want*(1-t.H/s.maxH*0.85));
+    // crown: spreads until it nearly touches a neighbour as tall as it (crown shyness), leaning to the open side
+    let cap=s.maxR*Math.min(1,0.25+t.H/s.maxH),freeL=99,freeR=99;
+    for(const o of grove.trees){if(o===t||o.dead>2||o.H<t.H*0.6)continue;const d=gd(t,o);const room=d-o.R-2;
+      if(Math.abs(o.y-t.y)*2.2<d*0.8){if(o.x<t.x)freeL=Math.min(freeL,room);else freeR=Math.min(freeR,room)}cap=Math.min(cap,Math.max(5,room+(o.H>t.H*1.15?-4:o.R*0.15)))}
+    t.R=Math.min(cap,t.R+s.rg*Math.pow(L,0.7));t.lean=Math.max(-20,Math.min(20,(Math.min(freeR,60)-Math.min(freeL,60))*0.35));
+    // shaded lower branches die: the crown base only rises
+    const ratio=Math.min(0.92,s.ratioOpen*(0.55+0.45*L)+(t.H<40?0.3:0));t.base=Math.max(t.base,t.H*(1-ratio));
+    // starving or old: dies, stands as a snag for a few years, then falls
+    if(L<s.tol*0.6){t.weak++}else t.weak=Math.max(0,t.weak-1);if(t.weak>(t.sp==='oak'?14:6)||t.age>s.life*(0.85+gr()*0.3))t.dead=1;
+    // seeds: acorns drop close, pine seeds blow further; they sprout where there's enough light on the ground
+    if(t.age>=s.seedAge&&L>0.35&&grove.trees.length<40){let n=s.seeds*L*gr()*2;while(n-->=1){const a=gr()*Math.PI*2,r=s.throw*(0.3+gr());const x=t.x+Math.cos(a)*r,y=t.y+Math.sin(a)*r/2.2;
+      if(x<12||x>GW-12||y<G0||y>G1)continue;if(grove.trees.some(o=>!o.dead&&Math.hypot(o.x-x,(o.y-y)*2.2)<Math.max(14,o.R*0.5)))continue;if(groundLight(x,y)<SPX[t.sp].need)continue;plant(t.sp,x,y)}}}
+  grove.trees=grove.trees.filter(t=>t.dead<8);
+}
+// draw each tree with the grower, fitted to its numbers (cached until they change)
+function treeArt(t){
+  const s=SPX[t.sp],hh=Math.round(t.H/3)*3,rr=Math.round(t.R/3)*3,bb=Math.round(t.base/3)*3,ln=Math.round(t.lean/4)*4,dead=t.dead?1:0;
+  const k=[hh,rr,bb,ln,dead,P.sun,P.stamps,P.hue].join(',');if(t.c.k===k)return t.c.cv;
+  const cv=t.c.cv||document.createElement('canvas');cv.width=W;cv.height=H;
+  const save=JSON.parse(JSON.stringify(P)),st=[tree,key];tree=t.c.tree||null;key=t.c.key||'';
+  const age=t.sp==='pine'?Math.min(100,8+t.age*2.2):100;
+  Object.assign(P,{species:t.sp,seed:t.seed,bare:1,hollow:0,pods:0,snag:dead,tscale:Math.max(0.18,Math.pow(t.H/s.maxH,0.9)),dead:t.age>120?1:0,lean:ln,light:Math.sign(ln)*20,gaps:t.sp==='oak'?18:10,
+    width:Math.max(14,Math.min(186,rr*2)),gravity:24,density:t.sp==='oak'?55:50,leaf:t.sp==='oak'?7:5,roots:t.sp==='oak'?4:0});
+  if(t.sp==='pine'){const af=age/100,f=0.22+0.78*af**0.8,Ht=Math.min(236,hh);P.height=Math.max(6,(bb)/f);P.crownH=Math.max(8,(Ht-bb)/f);P.age=age}
+  else{P.height=Math.max(4,bb);P.crownH=Math.max(8,Math.min(190,hh-bb));P.age=age;P.density=Math.round(30+30*Math.min(1,t.H/120))}
+  render(cv);t.c={cv,k,tree,key};
+  const n=JSON.parse(JSON.stringify(save));for(const q in P)delete P[q];Object.assign(P,n);[tree,key]=st;return cv}
+const gcv=document.getElementById('gcv'),gctx=gcv.getContext('2d');
+let gground=null;
+function gdraw(){
+  if(!gground){gground=document.createElement('canvas');gground.width=GW;gground.height=GH;const g=gground.getContext('2d'),im=g.createImageData(GW,GH),d=im.data;
+    for(let y=0;y<GH;y++)for(let x=0;x<GW;x++){const i=(y*GW+x)*4,h=Math.sin(x*12.9898+y*78.233)*43758.5453%1,c=h>0.86?[77,120,57]:h<-0.86?[64,104,47]:[70,112,52],sky=y<G0-150?0:0;d[i]=c[0];d[i+1]=c[1];d[i+2]=c[2];d[i+3]=255}
+    g.putImageData(im,0,0)}
+  gctx.imageSmoothingEnabled=false;gctx.drawImage(gground,0,0);
+  const live=[...grove.trees].sort((a,b)=>a.y-b.y);const arts=live.map(t=>[t,treeArt(t)]);
+  gctx.globalAlpha=0.32;for(const [t,cv] of arts)if(cv._sh)gctx.drawImage(cv._sh,Math.round(t.x-96-W),Math.round(t.y-GY));gctx.globalAlpha=1;
+  for(const [t,cv] of arts)gctx.drawImage(cv,Math.round(t.x-96),Math.round(t.y-GY));
+  const al=grove.trees.filter(t=>!t.dead),no=al.filter(t=>t.sp==='oak').length,np=al.length-no,snag=grove.trees.length-al.length;
+  document.getElementById('gstat').textContent=`Year ${grove.year} · ${no} oak${no===1?'':'s'}, ${np} pine${np===1?'':'s'}${snag?` · ${snag} dead standing`:''}`+(grove.trees.length?'':' · tap the ground to plant, or plant a mix');
+}
+gcv.addEventListener('click',e=>{const r=gcv.getBoundingClientRect(),x=(e.clientX-r.left)*GW/r.width,y=(e.clientY-r.top)*GH/r.height;if(y<G0||y>G1)return;plant(document.getElementById('gpick').value,x,y);gdraw()});
+document.getElementById('gseed').onclick=()=>{for(let i=0;i<4;i++){plant('oak',40+gr()*(GW-80),G0+gr()*(G1-G0));plant('pine',40+gr()*(GW-80),G0+gr()*(G1-G0))}gdraw()};
+document.getElementById('gclear').onclick=()=>{grove={year:0,trees:[],nid:1};gdraw()};
+document.getElementById('gstep').onclick=()=>{year();gdraw()};
+const gsp=document.getElementById('gspeed');gsp.oninput=()=>document.getElementById('o_gspeed').textContent=gsp.value;
+const gpb=document.getElementById('gplay');let glast=0;
+const gloop=ts=>{if(!gplay)return;if(!glast)glast=ts;gacc+=(ts-glast)/1000*(+gsp.value);glast=ts;let n=0;while(gacc>=1&&n<4){year();gacc--;n++}if(n)gdraw();requestAnimationFrame(gloop)};
+gpb.onclick=()=>{gplay=!gplay;gpb.textContent=gplay?'■ Pause':'▶ Play';glast=0;if(gplay)requestAnimationFrame(gloop)};
+const modeT=document.getElementById('m_tree'),modeG=document.getElementById('m_grove');
+const setMode=g=>{document.getElementById('grove').hidden=!g;document.getElementById('single').hidden=g;document.getElementById('ctl').hidden=g;modeG.classList.toggle('on',g);modeT.classList.toggle('on',!g);if(g)gdraw()};
+modeT.onclick=()=>setMode(false);modeG.onclick=()=>setMode(true);
+window.__grove={get g(){return grove},year,gdraw,plant};
 }
 </script>
 </body></html>
