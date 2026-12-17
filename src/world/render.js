@@ -278,7 +278,8 @@ export function drawWorld(ctx, W, H, state, map, ground, tick, overlay = null, l
     g.setTransform(real.getTransform()); g.imageSmoothingEnabled = false;
     ctx = g; try { it.draw(); } finally { ctx = real; }
     const gr = g.createRadialGradient(hx, hy, 0, hx, hy, HOLE_R);
-    gr.addColorStop(0, "rgba(0,0,0,1)"); gr.addColorStop(0.45, "rgba(0,0,0,0.95)"); gr.addColorStop(0.75, "rgba(0,0,0,0.5)"); gr.addColorStop(1, "rgba(0,0,0,0)");
+    // (Dec 17, Corban: trees in the window 90% see-through, so you can barely still see them)
+    gr.addColorStop(0, "rgba(0,0,0,0.9)"); gr.addColorStop(0.5, "rgba(0,0,0,0.9)"); gr.addColorStop(0.78, "rgba(0,0,0,0.5)"); gr.addColorStop(1, "rgba(0,0,0,0)");
     g.globalCompositeOperation = "destination-out"; g.fillStyle = gr; g.beginPath(); g.arc(hx, hy, HOLE_R, 0, Math.PI * 2); g.fill(); g.globalCompositeOperation = "source-over";
     real.save(); real.setTransform(1, 0, 0, 1, 0, 0); real.drawImage(holeCv, 0, 0); real.restore();
   }
