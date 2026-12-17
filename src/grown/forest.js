@@ -8,19 +8,21 @@
 import { ground } from "./ground.js";
 
 export const SPX = {
-  oak:  { maxH: 200, hg: 5.5, rg: 3.2, maxR: 92, tol: 0.28, need: 0.18, life: 320, seedAge: 25, seeds: 0.6, throw: 34, ratioOpen: 0.75 },
-  pine: { maxH: 236, hg: 8.5, rg: 1.9, maxR: 58, tol: 0.5, need: 0.7, life: 170, seedAge: 16, seeds: 0.7, throw: 110, ratioOpen: 0.55 },
+  // (Dec 17, spread out to the player's scale: trees stand about 3 times as far apart as before for their size;
+  // oaks spread wide like open-grown oaks, about as wide as they're tall or wider; pines stay narrow, so pine woods are open)
+  oak:  { maxH: 200, hg: 5.5, rg: 5.5, maxR: 170, tol: 0.28, need: 0.18, life: 320, seedAge: 25, seeds: 0.6, throw: 80, ratioOpen: 0.75, roots: 0.4 },
+  pine: { maxH: 236, hg: 8.5, rg: 2.1, maxR: 64, tol: 0.5, need: 0.7, life: 170, seedAge: 16, seeds: 0.7, throw: 220, ratioOpen: 0.55, roots: 0.6 },
 };
 const EV = { fire: 15, storm: 35, lightning: 9, ice: 22, beetles: 22 }; // about once in this many years
 const MAX_TREES = 6000;
 const gr = Math.random;
 const gd = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
-export function newForest(seed = 7) { return { v: 1, seed, year: 0, trees: [], nid: 1, log: [], lastAt: Date.now() }; }
+export function newForest(seed = 7) { return { v: 2, seed, year: 0, trees: [], nid: 1, log: [], lastAt: Date.now() }; }
 export const worldW = () => ground.GW * ground.CS, worldH = () => ground.GH * ground.CS;
 
 // ---- a grid of trees, so each tree only looks at its neighbours ----
-const CELL = 128;
+const CELL = 256;
 let grid = null;
 function buildGrid(f) {
   grid = new Map();
@@ -44,7 +46,7 @@ export function plantFew(f) {
 // light reaching a tree's crown: shaded by taller neighbours whose crowns overlap it, more from the south
 function lightAt(t) {
   let sh = 0;
-  for (const o of near(t.x, t.y, t.R + 100)) {
+  for (const o of near(t.x, t.y, t.R + 180)) {
     if (o === t || o.dead > 2) continue; const d = gd(t, o); const over = (t.R + o.R - d) / Math.max(4, Math.min(t.R, o.R) * 2); if (over <= 0) continue;
     const taller = (o.H - t.H * 0.85) / Math.max(10, o.H); if (taller <= 0) continue; const south = o.y > t.y ? 1.25 : 0.85;
     sh += Math.min(1, over) * Math.min(1, taller * 1.6) * 0.75 * south * (o.dead ? 0.3 : 1);
@@ -55,7 +57,7 @@ function lightAt(t) {
 // dark between its crowns too (oak seedlings get by in that shade; pine seedlings need an opening)
 function groundLight(x, y) {
   let L = 1;
-  for (const o of near(x, y, 140)) { if (o.dead > 2 || o.H < 12) continue; const d = Math.hypot(x - o.x, y - o.y), r = o.R * 1.4 + 10; if (d >= r) continue; const q = 1 - (d / r) ** 2; L *= 1 - 0.6 * q * (o.dead ? 0.3 : 1) * Math.min(1, o.H / 60); }
+  for (const o of near(x, y, 250)) { if (o.dead > 2 || o.H < 12) continue; const d = Math.hypot(x - o.x, y - o.y), r = o.R * 1.4 + 10; if (d >= r) continue; const q = 1 - (d / r) ** 2; L *= 1 - 0.6 * q * (o.dead ? 0.3 : 1) * Math.min(1, o.H / 60); }
   return L;
 }
 
@@ -66,8 +68,8 @@ function disturb(f, say) {
   // the grass and topsoil, leaving the ground bare for a few years
   if (gr() < 1 / EV.fire) {
     const big = live.filter(t => t.H > 70), c = big[Math.floor(gr() * big.length)];
-    if (c && [...near(c.x, c.y, 260)].filter(t => !t.dead && t.H > 70).length >= 4) {
-      const r = 170 + gr() * 170; let k = 0;
+    if (c && [...near(c.x, c.y, 520)].filter(t => !t.dead && t.H > 70).length >= 4) {
+      const r = 340 + gr() * 340; let k = 0;
       for (const t of near(c.x, c.y, r)) {
         if (t.dead || gd(t, c) > r) continue; const small = t.H < (t.sp === "pine" ? 22 : 38);
         if (small && gr() < (t.sp === "oak" ? 0.45 : 0.35)) { if (t.sp === "oak" && gr() < 0.7) { t.H = 6; t.R = 3; t.base = 0; } else t.dead = 1; k++; }
@@ -76,16 +78,21 @@ function disturb(f, say) {
     }
   }
   // a windstorm: tall trees blow over, leaving gaps
-  if (gr() < 1 / EV.storm) { let k = 0; for (const t of live) if (!t.dead && gr() < Math.max(0, (t.H - 120) / 400)) { t.dead = 6; k++; } if (k) say(`a windstorm blew down ${k} tall tree${k > 1 ? "s" : ""}`); }
+  // (Dec 17: a storm tears through a strip of the land, not the whole map at once)
+  if (gr() < 1 / EV.storm) {
+    const a = gr() * Math.PI, cx = gr() * worldW(), cy = gr() * worldH(), w = 300 + gr() * 500, sa = Math.sin(a), ca = Math.cos(a); let k = 0;
+    for (const t of live) if (!t.dead && Math.abs((t.x - cx) * sa - (t.y - cy) * ca) < w / 2 && gr() < Math.max(0, (t.H - 120) / 400) * 2.5) { t.dead = 6; k++; }
+    if (k) say(`a windstorm tore through, blowing down ${k} tall tree${k > 1 ? "s" : ""}`);
+  }
   // lightning: as often as there are grown trees to draw it, a tall one a little more likely
   const tall = live.filter(t => t.H > 40);
-  if (gr() < tall.length / 30 / EV.lightning) { let tot = 0; for (const o of tall) tot += o.H; let pick = gr() * tot, t = tall[0]; for (const o of tall) { pick -= o.H; if (pick <= 0) { t = o; break; } } if (gr() < 0.5) { t.dead = 1; say(`lightning killed a tall ${t.sp}`); } else { t.R *= 0.7; say(`lightning scarred a tall ${t.sp}`); } }
+  if (gr() < tall.length / 30 / EV.lightning) { let tot = 0; for (const o of tall) tot += o.H; let pick = gr() * tot, t = tall[0]; for (const o of tall) { pick -= o.H; if (pick <= 0) { t = o; break; } } if (gr() < 0.5) { t.dead = 1; say(`lightning killed a tall ${t.sp}`); } else t.R *= 0.7; /* (scarred: not worth a line in the log on a land this big) */ }
   // an ice storm: limbs snap, crowns shrink
   if (gr() < 1 / EV.ice) { for (const t of live) t.R *= 0.75 + gr() * 0.15; say("an ice storm broke limbs all over"); }
   // pine beetles: a patch of crowded pines dies (twice as likely in a dry year, when pines are stressed)
   if (gr() < (ground.yearR < 0.88 ? 2 : 1) / EV.beetles) {
     const p = live.filter(t => t.sp === "pine" && t.H > 60);
-    if (p.length > 3) { const c = p[Math.floor(gr() * p.length)]; let k = 0; for (const t of near(c.x, c.y, 70)) if (t.sp === "pine" && !t.dead && t.H > 60 && gd(t, c) < 70 && gr() < 0.7) { t.dead = 1; k++; } if (k) say(`pine beetles killed ${k} pine${k > 1 ? "s" : ""}`); }
+    if (p.length > 3) { const c = p[Math.floor(gr() * p.length)]; let k = 0; for (const t of near(c.x, c.y, 160)) if (t.sp === "pine" && !t.dead && t.H > 60 && gd(t, c) < 160 && gr() < 0.7) { t.dead = 1; k++; } if (k) say(`pine beetles killed ${k} pine${k > 1 ? "s" : ""}`); }
   }
 }
 
@@ -112,7 +119,7 @@ export function year(f) {
     t.H = Math.min(s.maxH, t.H + s.hg * want * (1 - t.H / s.maxH * 0.85));
     // crown: spreads until it nearly touches a neighbour as tall as it (crown shyness), leaning to the open side
     let cap = s.maxR * Math.min(1, 0.25 + t.H / s.maxH), freeL = 99, freeR = 99;
-    for (const o of near(t.x, t.y, 190)) {
+    for (const o of near(t.x, t.y, 360)) {
       if (o === t || o.dead > 2 || o.H < t.H * 0.6) continue; const d = gd(t, o); const room = d - o.R - 2;
       if (Math.abs(o.y - t.y) < d * 0.8) { if (o.x < t.x) freeL = Math.min(freeL, room); else freeR = Math.min(freeR, room); }
       cap = Math.min(cap, Math.max(5, room + (o.H > t.H * 1.15 ? -4 : o.R * 0.15)));
@@ -127,10 +134,11 @@ export function year(f) {
     if (t.age >= s.seedAge && L > (t.sp === "oak" ? 0.12 : 0.35) && f.trees.length < MAX_TREES) {
       let n = s.seeds * L * gr() * 2 * Math.min(1.25, wr);
       while (n-- >= 1) {
-        const a = gr() * Math.PI * 2, r = t.sp === "oak" && gr() < 0.2 ? 80 + gr() * 320 : s.throw * (0.3 + gr());
+        const a = gr() * Math.PI * 2, r = t.sp === "oak" && gr() < 0.2 ? 200 + gr() * 700 : s.throw * (0.3 + gr());
         const x = t.x + Math.cos(a) * r, y = t.y + Math.sin(a) * r;
         if (x < 70 || x > W - 70 || y < 70 || y > Hh - 70) continue;
-        let close = false; for (const o of near(x, y, 50)) if (!o.dead && Math.hypot(o.x - x, o.y - y) < Math.max(24, o.R * 0.5)) { close = true; break; }
+        // (a seedling can't take hold close to a grown tree: its roots have the water and soil; pines' more than oaks')
+        let close = false; for (const o of near(x, y, 145)) if (!o.dead && Math.hypot(o.x - x, o.y - y) < Math.max(30, o.H * SPX[o.sp].roots)) { close = true; break; }
         if (f.door && Math.hypot(x - (f.door.c + 0.5) * 32, y - (f.door.r + 1) * 32) < 72) continue; // (the doorway stays clear)
         if (close || ground.inFlood(x, y) || groundLight(x, y) < s.need || gr() > ground.fit(t.sp, x, y)) continue;
         plant(f, t.sp, x, y);

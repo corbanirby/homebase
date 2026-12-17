@@ -18,7 +18,12 @@ export function openGrown() {
   if (forest) return forest;
   try {
     const o = JSON.parse(localStorage.getItem(KEY) || "null");
-    if (o && o.v === 1 && ground.load(o.ground)) { forest = o.forest; refreshGrid(forest); ground.setCanopy(forest.trees); return forest; }
+    if (o && o.v === 1 && ground.load(o.ground)) {
+      forest = o.forest;
+      // (Dec 17: trees were spread out to the player's scale; a forest grown the old, crowded way is cleared, the land kept)
+      if ((forest.v || 1) < 2) { forest = { ...newForest(forest.seed), door: forest.door, lastAt: Date.now() }; }
+      refreshGrid(forest); ground.setCanopy(forest.trees); return forest;
+    }
   } catch (e) { /* start over */ }
   return newGrown();
 }

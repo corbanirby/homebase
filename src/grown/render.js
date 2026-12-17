@@ -79,7 +79,7 @@ export function drawGrown(ctx, W, H, forest, player, tick, floats = []) {
   for (const t of vis) { const a = artFor(t, budget); items.push({ y: t.y, t, a }); }
   // shadows first, on the ground
   ctx.globalAlpha = 0.32;
-  for (const it of items) if (it.a.cv._sh) ctx.drawImage(it.a.cv._sh, Math.round(it.t.x - 96 - ART_W - cam.x), Math.round(it.t.y - ART_GY - cam.y));
+  for (const it of items) if (it.a.cv._sh) ctx.drawImage(it.a.cv._sh, Math.round(it.t.x - ART_W / 2 - ART_W - cam.x), Math.round(it.t.y - ART_GY - cam.y));
   ctx.globalAlpha = 1;
   const door = forest.door;
   if (door) items.push({ y: (door.r + 0.95) * TS, door: true });
@@ -89,7 +89,7 @@ export function drawGrown(ctx, W, H, forest, player, tick, floats = []) {
   for (const it of items) {
     if (it.player) { drawPlayer(ctx, player, cam, false); continue; }
     if (it.door) { drawDoorAt(ctx, door.c, door.r, cam, tick); continue; }
-    const left = Math.round(it.t.x - 96 - cam.x), top = Math.round(it.t.y - ART_GY - cam.y), cv = it.a.cv;
+    const left = Math.round(it.t.x - ART_W / 2 - cam.x), top = Math.round(it.t.y - ART_GY - cam.y), cv = it.a.cv;
     // you behind it: a round window through it around you, fading out toward its edge
     const nx = Math.max(left, Math.min(hx, left + ART_W)), ny = Math.max(top, Math.min(hy, top + cv.height));
     if (it.y > py + 2 && Math.hypot(hx - nx, hy - ny) < HOLE_R) {
@@ -105,6 +105,6 @@ export function drawGrown(ctx, W, H, forest, player, tick, floats = []) {
   }
   if (floats.length) drawFloats(ctx, floats, tick, cam);
   // forget art for trees far away or gone
-  if (arts.size > 400) { const keep = new Set(vis.map(t => t.id)); for (const id of arts.keys()) if (!keep.has(id)) arts.delete(id); }
+  if (arts.size > 120) { const keep = new Set(vis.map(t => t.id)); for (const id of arts.keys()) if (!keep.has(id)) arts.delete(id); }
 }
 export function resetGrownArt() { arts.clear(); chunks.clear(); }
