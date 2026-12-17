@@ -241,7 +241,12 @@ function render(cv){
   const t=(P.sun-6)/14,az=Math.PI*(0.5+t),el=Math.max(0.12,Math.sin(Math.PI*t)*1.05);
   const sunE=Math.sin(az),sunN=Math.cos(az); // east and north parts of the direction toward the sun
   const Lf=[sunE*0.8,-(0.45+0.5*Math.sin(el))];{const l=Math.hypot(Lf[0],Lf[1]);Lf[0]/=l;Lf[1]/=l}
-  const L=[-Lf[0],-Lf[1]]; // (the shading code below brightens surfaces facing against L)
+  const L=[-Lf[0],-Lf[1]];
+  // Shading in 3D (Dec 17): a point's screen offset from the middle of its branch or leaf dome gives its
+  // surface direction: sideways is east/west, up the screen is up, and the middle bulges toward you (south).
+  // So at midday, with the sun in the south behind you, the front of the trunk is lit and the shadow falls away.
+  const S3={e:Math.cos(el)*sunE,n:Math.cos(el)*sunN,u:Math.sin(el)};
+  const lit=(ax,ay)=>{const r2=Math.min(1,ax*ax+ay*ay);return ax*S3.e-ay*S3.u-Math.sqrt(1-r2)*S3.n};
   const rampN=(R,v)=>R[Math.round(Math.max(0,Math.min(1,v))*(R.length-1))];
   const ramp=(R,v,x,y)=>{v=Math.max(0,Math.min(0.999,v))*(R.length-1);const f=v-Math.floor(v);return R[Math.floor(v)+(f>bay(x,y)?1:0)]||R[R.length-1]};
   const TX=S&&P.stamps?BARKTEX[P.species]:null;
@@ -257,7 +262,7 @@ function render(cv){
       else if(barkStyle==='ridged'){const w=Math.sin(u*7.5+Math.sin(y*0.35+x*0.2)*1.2);ridge=w>0.55?-0.22:w*0.09}
       else if(barkStyle==='plated'){const col=Math.floor((u+1)*1.6),row=Math.floor((y+col*2.7)/4.5),h=Math.sin(col*12.9+row*78.2)*43758.5%1;ridge=((y+col*2.7)%4.5<1)?-0.2:Math.abs(h)*0.18-0.04}
       else ridge=Math.sin(u*5.5+(x*0.7+y*1.3)%3)*0.08;
-      const bv=0.45+BL-0.5*(nx*L[0]+ny*L[1])*0.9-d/rr*0.12+ridge-(d/rr>0.86&&nx*L[0]+ny*L[1]>0?0.18:0);put(x,y,TX?rampN(R,bv):ramp(R,bv,x,y),zz+(1-d/(rr+.01)))}};
+      const bv=0.45+BL+0.42*lit(nx,ny)-0.05+ridge-(d/rr>0.86&&lit(nx,ny)<0?0.18:0);put(x,y,TX?rampN(R,bv):ramp(R,bv,x,y),zz+(1-d/(rr+.01)))}};
   // ground shadow (light from top-left: shadow falls down-right)
   const sh={x:96+P.lean*0.5+16,y:GY+1,rx:P.width*0.36*Math.min(1,P.age/60+.2),ry:7};
   // roots
@@ -292,7 +297,7 @@ function render(cv){
   // a pine tuft: needles radiating out and up from the twig, lit from the top-left
   const tuft=(c,front)=>{const n=14+Math.floor(c.r*2);for(let k=0;k<n;k++){const a=-Math.PI/2+(c.s*7+k*2.399)%(Math.PI*1.7)-Math.PI*0.85,len=c.r*(0.55+((k*0.618+c.s)%1)*0.6);
       const ca=Math.cos(a),sa=Math.sin(a);for(let t=0.5;t<len;t+=0.7){const x=Math.round(c.x+ca*t),y=Math.round(c.y+sa*t*0.85);
-      const v=0.5-0.42*(ca*L[0]+sa*L[1])+t/len*0.12-(front?0:0.3);put(x,y,ramp(LEAF,v,x,y),(front?20:-20)+c.z-t/len)}}};
+      const v=0.5+0.42*lit(ca*0.8,sa*0.8)+t/len*0.12-(front?0:0.3);put(x,y,ramp(LEAF,v,x,y),(front?20:-20)+c.z-t/len)}}};
   // stamp a leaf cluster: scaled to the clump, flipped (pine twigs point back toward the trunk), darker at the back
   const st=S&&P.stamps&&STAMPS[P.species];
   const stamp=(c,front)=>{const t=st[c.k%st.length];const sc=Math.max(0.45,Math.min(1.05,c.r*2/t.w*(tree.leader?1.25:1.1)));
@@ -301,13 +306,13 @@ function render(cv){
     for(let y=-R;y<=R;y++)for(let x=-R;x<=R;x++){let sx=Math.floor(t.cx+x/sc),sy=Math.floor(t.cy+y/sc);if(flip)sx=Math.floor(t.cx-x/sc);
       if(sx<0||sy<0||sx>31||sy>31)continue;const i=(sy*32+sx)*4;if(t.px[i+3]<100)continue;
       const l=(t.px[i]*0.3+t.px[i+1]*0.59+t.px[i+2]*0.11-t.lo)/(t.hi-t.lo||1);
-      const ox=x/R,oy=y/R,v=c.gx!=null?l*0.5+0.3-0.38*((c.gx+ox*0.25)*L[0]+(c.gy+oy*0.25)*L[1])-(c.gy>0.35?0.12:0)+(1-c.y/H)*0.06-(c.back?0.3:0):l*0.8+0.12-0.18*(ox*L[0]+oy*L[1])+(1-c.y/H)*0.08-(front?0:0.32);
+      const ox=x/R,oy=y/R,v=c.gx!=null?l*0.5+0.3+0.38*lit(c.gx+ox*0.25,c.gy+oy*0.25)-(c.gy>0.35?0.12:0)+(1-c.y/H)*0.06-(c.back?0.3:0):l*0.8+0.12+0.18*lit(ox,oy)+(1-c.y/H)*0.08-(front?0:0.32);
       const X=Math.round(c.x+x),Y=Math.round(c.y+y);put(X,Y,ramp(LEAF,v,X,Y),(front?20:-20)+c.z-(Math.abs(x)+Math.abs(y))/(R*2))}};
   const clump=(c,front)=>{if(st)return stamp(c,front);if(leafStyle==='tuft')return tuft(c,front);const R=c.r;for(let y=Math.floor(c.y-R-1);y<=c.y+R+1;y++)for(let x=Math.floor(c.x-R-1);x<=c.x+R+1;x++){
       const dx=(x+.5-c.x)/R,dy=(y+.5-c.y)/R*1.15,d=Math.hypot(dx,dy);
       const edge=0.78+0.3*Math.sin(x*1.7+y*2.3+c.s*20)*Math.cos(x*0.9-y*1.1);
       if(d>edge)continue;
-      const K=S?.contrast||1;let v=c.gx!=null?0.5-0.4*((c.gx+dx*0.3)*L[0]+(c.gy+dy*0.3)*L[1])-(c.back?0.3:0):0.55-0.45*K*(dx*L[0]+dy*L[1])+(Math.sin(x*3.1+y*1.7+c.s*9)*0.12)-(front?0:0.28*K)-(c.y>tree.trunkTop?0:0)+(1-y/H)*0.1;
+      const K=S?.contrast||1;let v=c.gx!=null?0.5+0.4*lit(c.gx+dx*0.3,c.gy+dy*0.3)-(c.back?0.3:0):0.55+0.45*K*lit(dx,dy)+(Math.sin(x*3.1+y*1.7+c.s*9)*0.12)-(front?0:0.28*K)-(c.y>tree.trunkTop?0:0)+(1-y/H)*0.1;
       put(x,y,ramp(LEAF,v,x,y),(front?20:-20)+c.z-d)}};
   for(const c of clumps)if(c.back!=null?c.back:c.z<0)clump(c,false);
   // wood (each node knows how far along the wood it is, for wrapping the bark)
@@ -326,7 +331,7 @@ function render(cv){
     const px=n.x+pd.ox,py=n.y+pd.oy,s=pd.s*Math.min(1,(P.age-pd.at)/30+.3),h=6*s+1,w=2.6*s+.6;
     for(let y=Math.floor(n.y);y<py;y++)put(Math.round(n.x+pd.ox*(y-n.y)/(py-n.y)),y,BARK[1],40);
     for(let y=Math.floor(py);y<py+h;y++)for(let x=Math.floor(px-w-1);x<=px+w+1;x++){const ty=(y+.5-py)/h,ww=w*Math.sin(Math.PI*Math.min(1,ty*1.25))*1.0;const dx=(x+.5-px);
-      if(Math.abs(dx)>ww)continue;const v=0.5-0.55*(dx/ww*L[0]+(ty-.5)*2*L[1]);
+      if(Math.abs(dx)>ww)continue;const v=0.5+0.55*lit(dx/ww*0.9,(ty-.5)*1.8);
       put(x,y,night&&pd.lit?ramp(GLOW,0.25+v*0.7,x,y):ramp(POD,v,x,y),41)}}
   // compose: grass, shadow, tree
   const shade=new Uint8Array(W*H);{const len=Math.min(2.2,0.55/Math.tan(el)),dx=-sunE*len,dy=sunN*len*0.45;
