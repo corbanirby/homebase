@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ground grower</title>
+<meta name="claude:search" content="A landscape grower for a pixel-art game map: hills from a seed, then rain wears them down year by year, carving valleys and creeks, moving soil downhill and exposing rock. Views show the land with soft shading, Pokémon-style ledges or both, plus maps of wetness, soil depth and sun. Dark earthy workshop look.">
+<link href="https://fonts.googleapis.com/css2?family=Silkscreen&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#16140f;--panel:#221f17;--line:#3d3727;--ink:#ece6d3;--dim:#b3a98e;--acc:#e0a446}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+header{padding:18px max(16px,env(safe-area-inset-left)) 6px}
+h1{font:400 26px/1.1 Silkscreen,monospace;margin:0}
+header p{margin:6px 0 0;color:var(--dim);max-width:72ch;font-size:14px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:18px;padding:12px max(16px,env(safe-area-inset-left)) 28px;max-width:1240px}
+@media(max-width:820px){main{grid-template-columns:minmax(0,1fr)}}
+#cv{width:100%;height:auto;display:block;image-rendering:pixelated;border-radius:10px;background:#000}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+button{font:600 14px Inter,sans-serif;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:0 14px;cursor:pointer}
+button.on{background:var(--acc);color:#1b1206;border-color:var(--acc)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+aside{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:10px;align-self:start}
+aside h2{font:400 14px Silkscreen,monospace;margin:6px 0 0;color:var(--acc)}
+label{display:grid;grid-template-columns:1fr auto;gap:2px 8px;font-size:13px;color:var(--dim)}
+label output{color:var(--ink)}
+input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--acc);height:28px}
+.stat{color:var(--dim);font-size:14px;margin:8px 0 0}
+.views{display:flex;gap:6px;flex-wrap:wrap}
+.views button{min-height:40px;padding:0 10px;font-size:13px}
+</style>
+<header>
+<h1>Ground grower</h1>
+<p>The land first, trees later. Hills come from a seed, then every year rain runs downhill: it wears slopes down, carries soil into the valleys, cuts creeks and bares rock where the soil runs out. Ground cover slows it, the way roots hold soil.</p>
+</header>
+<main>
+<section>
+<canvas id="cv" width="640" height="480"></canvas>
+<div class="bar">
+<button id="play">▶ Play</button>
+<button id="step">+10 years</button>
+<button id="reset">New land</button>
+</div>
+<p class="stat" id="stat"></p>
+<div class="views" id="views"></div>
+</section>
+<aside id="ctl"></aside>
+</main>
+<script>
+{
+const GW=160,GH=120,CS=4,N=GW*GH;
+const P={seed:12,hills:55,ridge:40,rough:45,rain:50,cover:40,speed:5};
+const SL=[["Land",[["seed","Seed",1,999],["hills","Hill height",10,100],["ridge","Ridge across the middle",0,100],["rough","Roughness",10,90]]],
+ ["Weather",[["rain","Rain",5,100],["cover","Ground cover (holds soil)",0,90],["speed","Years a second",1,30]]]];
+const ctl=document.getElementById('ctl');
+ctl.innerHTML=SL.map(([h,r])=>`<h2>${h}</h2>`+r.map(([k,n,a,b])=>`<label>${n}<output id="o_${k}">${P[k]}</output><input type="range" id="s_${k}" min="${a}" max="${b}" value="${P[k]}"></label>`).join('')).join('');
+const VIEWS=[["shade","Soft shading"],["ledge","Ledges"],["both","Both"],["wet","Wetness"],["soil","Soil depth"],["sun","Sun"]];
+let view='both';
+const vb=document.getElementById('views');vb.innerHTML=VIEWS.map(([k,n])=>`<button data-v="${k}" class="${k===view?'on':''}">${n}</button>`).join('');
+vb.onclick=e=>{const k=e.target.dataset.v;if(!k)return;view=k;for(const b of vb.children)b.classList.toggle('on',b.dataset.v===k);draw()};
+const rng=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+// ---- land: bedrock + soil ----
+let B,S,yr,acc,F,R;
+function noise2(r){const g=[];const n=33;for(let i=0;i<n*n;i++)g.push(r()*2-1);return(x,y)=>{const xi=Math.floor(x),yi=Math.floor(y),fx=x-xi,fy=y-yi,u=fx*fx*(3-2*fx),v=fy*fy*(3-2*fy);
+  const a=g[((yi%n+n)%n)*n+((xi%n+n)%n)],b=g[((yi%n+n)%n)*n+(((xi+1)%n+n)%n)],c=g[(((yi+1)%n+n)%n)*n+((xi%n+n)%n)],d=g[(((yi+1)%n+n)%n)*n+(((xi+1)%n+n)%n)];return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v}}
+function newLand(){
+  R=rng(P.seed*7919+3);const nz=noise2(R);B=new Float32Array(N);S=new Float32Array(N);yr=0;
+  const amp=P.hills/100,rough=P.rough/100;
+  for(let y=0;y<GH;y++)for(let x=0;x<GW;x++){let h=0,f=1/40,a=1;for(let o=0;o<5;o++){h+=nz(x*f+o*7.3,y*f+o*3.1)*a;f*=2;a*=0.35+rough*0.3}
+    const ridge=Math.exp(-Math.pow((y-GH*0.45+nz(x/30,9)*14)/(GH*0.22),2))*P.ridge/100*0.9;
+    B[y*GW+x]=0.35+h*amp*0.16+ridge*amp*0.32;S[y*GW+x]=0.06}
+  analyse();
+}
+// ---- rain: droplets run downhill, picking up soil on the way and dropping it where they slow ----
+const H=i=>B[i]+S[i];
+function hAt(x,y){const xi=Math.max(0,Math.min(GW-2,Math.floor(x))),yi=Math.max(0,Math.min(GH-2,Math.floor(y))),fx=x-xi,fy=y-yi,i=yi*GW+xi;
+  const a=H(i),b=H(i+1),c=H(i+GW),d=H(i+GW+1);return{h:a*(1-fx)*(1-fy)+b*fx*(1-fy)+c*(1-fx)*fy+d*fx*fy,gx:(b-a)*(1-fy)+(d-c)*fy,gy:(c-a)*(1-fx)+(d-b)*fx}}
+function erode(i,amt){ // soil first, then rock (rock is 4x harder)
+  const fromS=Math.min(S[i],amt);S[i]-=fromS;const rest=amt-fromS;if(rest>0){B[i]-=rest*0.12;return fromS+rest*0.12}return fromS}
+function rainYear(){
+  const drops=Math.round(P.rain*14),hold=1-P.cover/100*0.85;
+  for(let k=0;k<drops;k++){let x=R()*(GW-2),y=R()*(GH-2),dx=0,dy=0,sp=1,w=1,sed=0;
+    for(let life=0;life<40;life++){const xi=Math.floor(x),yi=Math.floor(y),fx=x-xi,fy=y-yi,i=yi*GW+xi;const p=hAt(x,y);
+      dx=dx*0.3-p.gx*0.7;dy=dy*0.3-p.gy*0.7;const l=Math.hypot(dx,dy);if(l<1e-6){dx=R()-.5;dy=R()-.5}else{dx/=l;dy/=l}
+      x+=dx;y+=dy;if(x<0||y<0||x>=GW-1||y>=GH-1)break;
+      const dh=hAt(x,y).h-p.h,cap=Math.max(-dh,0.0004)*sp*w*2.5;
+      if(sed>cap||dh>0){const put=dh>0?Math.min(dh,sed):(sed-cap)*0.3;sed-=put;
+        S[i]+=put*(1-fx)*(1-fy);S[i+1]+=put*fx*(1-fy);S[i+GW]+=put*(1-fx)*fy;S[i+GW+1]+=put*fx*fy}
+      else{const want=Math.min((cap-sed)*0.12*hold,-dh);let got=0;
+        for(let oy=-1;oy<=1;oy++)for(let ox=-1;ox<=1;ox++){const j=i+oy*GW+ox;if(j<0||j>=N)continue;got+=erode(j,want*(ox===0&&oy===0?0.36:0.08))}sed+=got}
+      sp=Math.sqrt(Math.max(0.01,sp*sp-dh*4));w*=0.97}}
+  // loose soil slides off steep slopes
+  for(let y=1;y<GH-1;y++)for(let x=1;x<GW-1;x++){const i=y*GW+x;for(const j of [i+1,i+GW]){const d=H(i)-H(j);if(Math.abs(d)>0.012){const m=Math.min((Math.abs(d)-0.012)*0.4,d>0?S[i]:S[j]);if(d>0){S[i]-=m;S[j]+=m}else{S[j]-=m;S[i]+=m}}}}
+  yr++;
+}
+// ---- where water goes: filled heights (lakes), flow down to the lowest neighbour, creeks where enough gathers ----
+function analyse(){
+  F=new Float32Array(N);const done=new Uint8Array(N);const heap=[];
+  const push=(i,h)=>{heap.push([h,i]);let c=heap.length-1;while(c>0){const p=(c-1)>>1;if(heap[p][0]<=heap[c][0])break;[heap[p],heap[c]]=[heap[c],heap[p]];c=p}};
+  const pop=()=>{const t=heap[0],l=heap.pop();if(heap.length){heap[0]=l;let c=0;for(;;){const a=2*c+1,b=a+1;let m=c;if(a<heap.length&&heap[a][0]<heap[m][0])m=a;if(b<heap.length&&heap[b][0]<heap[m][0])m=b;if(m===c)break;[heap[m],heap[c]]=[heap[c],heap[m]];c=m}}return t};
+  for(let x=0;x<GW;x++)for(const y of [0,GH-1]){const i=y*GW+x;F[i]=H(i);done[i]=1;push(i,F[i])}
+  for(let y=1;y<GH-1;y++)for(const x of [0,GW-1]){const i=y*GW+x;F[i]=H(i);done[i]=1;push(i,F[i])}
+  while(heap.length){const [h,i]=pop();const x=i%GW,y=(i/GW)|0;for(const [ox,oy] of [[1,0],[-1,0],[0,1],[0,-1]]){const X=x+ox,Y=y+oy;if(X<0||Y<0||X>=GW||Y>=GH)continue;const j=Y*GW+X;if(done[j])continue;done[j]=1;F[j]=Math.max(H(j),h+1e-6);push(j,F[j])}}
+  acc=new Float32Array(N).fill(1);const order=[...Array(N).keys()].sort((a,b)=>F[b]-F[a]);
+  for(const i of order){const x=i%GW,y=(i/GW)|0;let best=-1,bh=F[i];for(let oy=-1;oy<=1;oy++)for(let ox=-1;ox<=1;ox++){if(!ox&&!oy)continue;const X=x+ox,Y=y+oy;if(X<0||Y<0||X>=GW||Y>=GH)continue;const j=Y*GW+X;if(F[j]<bh){bh=F[j];best=j}}if(best>=0)acc[best]+=acc[i]}
+}
+// ---- drawing ----
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const hex=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
+const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
+const C={dry:hex('#a9a356'),grass:hex('#5f8f3c'),lush:hex('#3c6e2f'),mud:hex('#4f5a2c'),rock:hex('#8c8a84'),rockD:hex('#5f5d59'),water:hex('#3b74a8'),deep:hex('#24507e'),face:hex('#6b5638'),faceD:hex('#4a3a26')};
+const BAY=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
+function draw(){
+  const img=ctx.createImageData(GW*CS,GH*CS),d=img.data;
+  const sun=[0.0,0.55,0.83]; // from the south (down the screen) and above
+  let mn=9,mx=-9;for(let i=0;i<N;i++){const h=H(i);if(h<mn)mn=h;if(h>mx)mx=h}
+  const step=(mx-mn)/9,lvl=i=>Math.floor((H(i)-mn)/step);
+  const creekT=260+(100-P.rain)*4;
+  const W2=new Float32Array(N);for(let y=0;y<GH;y++)for(let x=0;x<GW;x++){let s2=0,n=0;for(let oy=-2;oy<=2;oy++)for(let ox=-2;ox<=2;ox++){const X=x+ox,Y=y+oy;if(X<0||Y<0||X>=GW||Y>=GH)continue;s2+=Math.log(acc[Y*GW+X]);n++}W2[y*GW+x]=s2/n}
+  for(let y=0;y<GH;y++)for(let x=0;x<GW;x++){const i=y*GW+x;
+    const hx=(H(Math.min(i+1,y*GW+GW-1))-H(Math.max(i-1,y*GW)))*22,hy=(H(Math.min(i+GW,N-1))-H(Math.max(i-GW,0)))*22;
+    const nl=Math.hypot(hx,hy,1),nx=-hx/nl,ny=-hy/nl,nz=1/nl;const lit=Math.max(0,nx*sun[0]+ny*sun[1]+nz*sun[2]);
+    const lake=F[i]-H(i)>0.0015,creek=acc[i]>creekT,wet=Math.min(1,W2[i]/Math.log(60)*0.9+(lake?1:0)),soil=S[i];
+    let base;
+    if(lake||creek){const dep=lake?Math.min(1,(F[i]-H(i))*60):Math.min(1,Math.log(acc[i]/creekT)/3);base=mix(C.water,C.deep,dep)}
+    else if(soil<0.006)base=mix(C.rock,C.rockD,Math.min(1,(0.006-soil)/0.006*0.6));
+    else{base=wet>0.62?mix(C.lush,C.mud,(wet-0.62)/0.38*0.6):wet>0.3?mix(C.grass,C.lush,(wet-0.3)/0.32):mix(C.dry,C.grass,wet/0.3)}
+    if(view==='wet')base=mix(hex('#c9b27a'),hex('#1f5f8a'),wet);
+    if(view==='soil')base=soil<0.006?C.rock:mix(hex('#d8c79a'),hex('#4b2f17'),Math.min(1,soil/0.09));
+    if(view==='sun')base=mix(hex('#2a3550'),hex('#f2c55a'),lit);
+    const shadeK=(view==='shade'||view==='both'||view==='sun'||view==='wet'||view==='soil')?(view==='both'?0.55:view==='shade'?1:0.3):0;
+    const k=(1+(lit-0.83)*1.6*shadeK)*(view==='ledge'?0.9+lvl(i)*0.025:1);
+    const L=lvl(i),Ln=y>0?lvl(i-GW):L,Lw=x>0?lvl(i-1):L,Le=x<GW-1?lvl(i+1):L,Ls=y<GH-1?lvl(i+GW):L;
+    const steep=Math.hypot(hx,hy)>0.3;
+    const ledges=view==='ledge'||(view==='both'&&steep);
+    for(let py=0;py<CS;py++)for(let px=0;px<CS;px++){const X=x*CS+px,Y=y*CS+py,o=(Y*GW*CS+X)*4;
+      let c=base.slice();const tex=((BAY[(Y&3)*4+(X&3)]/16)-0.5)*0.08;let kk=k+tex;
+      if(ledges&&!(lake||creek)){
+        const Ln2=y>1?lvl(i-2*GW):Ln;
+        if(Ln>L){c=mix(C.face,C.faceD,py/CS*0.5);kk=0.95+tex}                                // a cliff face below higher ground to the north (two cells tall)
+        else if(Ln2>L&&py<CS/2){c=mix(C.face,C.faceD,0.5+py/CS);kk=0.9+tex}
+        else if(Lw>L&&px===0)kk*=0.7; else if(Le>L&&px===CS-1)kk*=0.7;                      // side edges
+        else if(Ls>L&&py===CS-1)kk*=0.75;                                                     // back edge
+        else if(Ln<L&&py===0)kk*=1.18;                                                        // lit rim on top of a step
+      }
+      d[o]=Math.max(0,Math.min(255,c[0]*kk));d[o+1]=Math.max(0,Math.min(255,c[1]*kk));d[o+2]=Math.max(0,Math.min(255,c[2]*kk));d[o+3]=255}}
+  ctx.putImageData(img,0,0);
+  let rock=0,water=0;for(let i=0;i<N;i++){if(S[i]<0.006)rock++;if(F[i]-H(i)>0.0015||acc[i]>creekT)water++}
+  document.getElementById('stat').textContent=`Year ${yr} · bare rock ${Math.round(rock/N*100)}% · water ${Math.round(water/N*100)}%`;
+}
+for(const [,r] of SL)for(const [k] of r){const e=document.getElementById('s_'+k);e.oninput=()=>{P[k]=+e.value;document.getElementById('o_'+k).textContent=e.value;if(['seed','hills','ridge','rough'].includes(k)){newLand();draw()}}}
+let playing=false,acc2=0,last=0;
+const loop=t=>{if(!playing)return;if(!last)last=t;acc2+=(t-last)/1000*P.speed;last=t;let n=0;while(acc2>=1&&n<6){rainYear();acc2--;n++}if(n){analyse();draw()}requestAnimationFrame(loop)};
+const pb=document.getElementById('play');pb.onclick=()=>{playing=!playing;pb.textContent=playing?'■ Pause':'▶ Play';last=0;if(playing)requestAnimationFrame(loop)};
+document.getElementById('step').onclick=()=>{for(let i=0;i<10;i++)rainYear();analyse();draw()};
+document.getElementById('reset').onclick=()=>{newLand();draw()};
+window.__ground={newLand,rainYear,analyse,draw,setView:v=>{view=v},get yr(){return yr}};
+newLand();draw();
+}
+</script>
+</body></html>
