@@ -475,13 +475,13 @@ function treeImage(kind, shape, flip, tint = 0) {
 }
 const tileHash = (c, r, k) => { let h = (c * 374761393 + r * 668265263 + k * 2147483647) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 // Draw a tree standing at the bottom middle of (x, y); returns false if its art isn't loaded yet
-let holeCv = null; const HOLE_R = 22; // (the window cut through a tree you're behind)
+let holeCv = null; const HOLE_R = 40; // (the window cut through a tree you're behind)
 function drawTreeAt(ctx, kind, shape, flip, x, y, player, cam, tint = 0, size = 1) {
   const img = treeImage(kind, shape, flip, tint); if (!img) return false;
   const cv = { width: Math.round(img.width * size), height: Math.round(img.height * size) };
   const left = Math.round(x - cv.width / 2), top = Math.round(y - cv.height + 2);
   // You behind it (above its base and within its crown): instead of fading the whole tree (until Dec 17),
-  // a round window is cut through it around you, with a ragged pixel edge, so the rest of the tree stays solid
+  // a round window is cut through it around you, fading out toward its edge, so the rest of the tree stays solid
   let hole = null;
   if (player) {
     const ppx = player.col * TS - cam.x, ppy = player.row * TS - cam.y;
@@ -493,10 +493,10 @@ function drawTreeAt(ctx, kind, shape, flip, x, y, player, cam, tint = 0, size = 
   holeCv.width = cv.width; holeCv.height = cv.height;
   const g = holeCv.getContext("2d"); g.imageSmoothingEnabled = false; g.drawImage(img, 0, 0, cv.width, cv.height);
   g.globalCompositeOperation = "destination-out"; g.fillStyle = "#000";
-  const R = HOLE_R; g.beginPath(); g.arc(hole.x, hole.y, R, 0, Math.PI * 2); g.fill();
-  for (let dy = -R - 5; dy <= R + 5; dy++) for (let dx = -R - 5; dx <= R + 5; dx++) { // ragged edge: every other pixel in a thin ring
-    const d = Math.hypot(dx, dy); if (d > R && d < R + 5 && ((Math.round(hole.x + dx) + Math.round(hole.y + dy)) & 1) && d < R + 2 + ((dx * 7 + dy * 13) & 3)) g.fillRect(Math.round(hole.x + dx), Math.round(hole.y + dy), 1, 1);
-  }
+  // (Dec 17, Corban: larger, with a gradient) clear in the middle, fading back to the tree toward the edge
+  const R = HOLE_R, gr = g.createRadialGradient(hole.x, hole.y, 0, hole.x, hole.y, R);
+  gr.addColorStop(0, "rgba(0,0,0,1)"); gr.addColorStop(0.45, "rgba(0,0,0,0.95)"); gr.addColorStop(0.75, "rgba(0,0,0,0.5)"); gr.addColorStop(1, "rgba(0,0,0,0)");
+  g.fillStyle = gr; g.beginPath(); g.arc(hole.x, hole.y, R, 0, Math.PI * 2); g.fill();
   g.globalCompositeOperation = "source-over";
   ctx.drawImage(holeCv, left, top);
   return true;
