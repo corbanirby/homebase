@@ -33,7 +33,7 @@ input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--acc);height:28p
 </style>
 <header>
 <h1>Ground grower</h1>
-<p>The land first, trees later. Hills come from a seed, then every year rain runs downhill: it wears slopes down, carries soil into the valleys, cuts creeks and bares rock where the soil runs out. Ground cover slows it, the way roots hold soil.</p>
+<p>The land first, trees later. Hills come from a seed, then every year rain runs downhill: it wears slopes down, carries soil into the valleys and cuts creeks. Meanwhile rock slowly weathers into new soil and plants add more, so soil only runs out where it washes off faster than it forms. Ground cover slows the washing, the way roots hold soil.</p>
 </header>
 <main>
 <section>
@@ -62,7 +62,7 @@ const vb=document.getElementById('views');vb.innerHTML=VIEWS.map(([k,n])=>`<butt
 vb.onclick=e=>{const k=e.target.dataset.v;if(!k)return;view=k;for(const b of vb.children)b.classList.toggle('on',b.dataset.v===k);draw()};
 const rng=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
 // ---- land: bedrock + soil ----
-let B,S,yr,acc,F,R;
+let B,S,yr,acc,F,R,BASE,edge;
 function noise2(r){const g=[];const n=33;for(let i=0;i<n*n;i++)g.push(r()*2-1);return(x,y)=>{const xi=Math.floor(x),yi=Math.floor(y),fx=x-xi,fy=y-yi,u=fx*fx*(3-2*fx),v=fy*fy*(3-2*fy);
   const a=g[((yi%n+n)%n)*n+((xi%n+n)%n)],b=g[((yi%n+n)%n)*n+(((xi+1)%n+n)%n)],c=g[(((yi+1)%n+n)%n)*n+((xi%n+n)%n)],d=g[(((yi+1)%n+n)%n)*n+(((xi+1)%n+n)%n)];return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v}}
 function newLand(){
@@ -71,13 +71,18 @@ function newLand(){
   for(let y=0;y<GH;y++)for(let x=0;x<GW;x++){let h=0,f=1/40,a=1;for(let o=0;o<5;o++){h+=nz(x*f+o*7.3,y*f+o*3.1)*a;f*=2;a*=0.35+rough*0.3}
     const ridge=Math.exp(-Math.pow((y-GH*0.45+nz(x/30,9)*14)/(GH*0.22),2))*P.ridge/100*0.9;
     B[y*GW+x]=0.35+h*amp*0.16+ridge*amp*0.32;S[y*GW+x]=0.06}
+  // the river the land drains to sets the lowest the land can wear down to (base level), and the map's
+  // border is held there like a riverbank, so valleys can't dig away without limit
+  BASE=9;for(let i=0;i<N;i++)BASE=Math.min(BASE,B[i]);edge=new Uint8Array(N);
+  for(let y=0;y<GH;y++)for(let x=0;x<GW;x++)if(x<2||y<2||x>=GW-2||y>=GH-2)edge[y*GW+x]=1;
   analyse();
 }
 // ---- rain: droplets run downhill, picking up soil on the way and dropping it where they slow ----
 const H=i=>B[i]+S[i];
 function hAt(x,y){const xi=Math.max(0,Math.min(GW-2,Math.floor(x))),yi=Math.max(0,Math.min(GH-2,Math.floor(y))),fx=x-xi,fy=y-yi,i=yi*GW+xi;
   const a=H(i),b=H(i+1),c=H(i+GW),d=H(i+GW+1);return{h:a*(1-fx)*(1-fy)+b*fx*(1-fy)+c*(1-fx)*fy+d*fx*fy,gx:(b-a)*(1-fy)+(d-c)*fy,gy:(c-a)*(1-fx)+(d-b)*fx}}
-function erode(i,amt){ // soil first, then rock (rock is 4x harder)
+function erode(i,amt){ // soil first, then rock (much harder); never below base level, never the border
+  if(edge[i])return 0;amt=Math.min(amt,Math.max(0,H(i)-BASE));
   const fromS=Math.min(S[i],amt);S[i]-=fromS;const rest=amt-fromS;if(rest>0){B[i]-=rest*0.12;return fromS+rest*0.12}return fromS}
 function rainYear(){
   const drops=Math.round(P.rain*14),hold=1-P.cover/100*0.85;
@@ -90,7 +95,11 @@ function rainYear(){
         S[i]+=put*(1-fx)*(1-fy);S[i+1]+=put*fx*(1-fy);S[i+GW]+=put*(1-fx)*fy;S[i+GW+1]+=put*fx*fy}
       else{const want=Math.min((cap-sed)*0.12*hold,-dh);let got=0;
         for(let oy=-1;oy<=1;oy++)for(let ox=-1;ox<=1;ox++){const j=i+oy*GW+ox;if(j<0||j>=N)continue;got+=erode(j,want*(ox===0&&oy===0?0.36:0.08))}sed+=got}
-      sp=Math.sqrt(Math.max(0.01,sp*sp-dh*4));w*=0.97}}
+      sp=Math.min(1.6,Math.sqrt(Math.max(0.01,sp*sp-dh*4)));w*=0.97}}
+  // new soil forms all the time (Dec 17): rock weathers into soil, fastest under a thin layer and slowing as
+  // soil deepens (deep soil shields the rock); roots and rot speed the weathering, and plants add rotted leaves on top
+  const W0=0.0005*(0.6+P.rain/100*0.8)*(0.25+0.75*P.cover/100),plants=0.00004*P.cover/100;
+  for(let i=0;i<N;i++){const w=W0*Math.exp(-S[i]/0.025);S[i]+=w+plants*Math.min(1,S[i]/0.01);B[i]-=w*0.7}
   // loose soil slides off steep slopes
   for(let y=1;y<GH-1;y++)for(let x=1;x<GW-1;x++){const i=y*GW+x;for(const j of [i+1,i+GW]){const d=H(i)-H(j);if(Math.abs(d)>0.012){const m=Math.min((Math.abs(d)-0.012)*0.4,d>0?S[i]:S[j]);if(d>0){S[i]-=m;S[j]+=m}else{S[j]-=m;S[i]+=m}}}}
   yr++;
@@ -156,7 +165,7 @@ const loop=t=>{if(!playing)return;if(!last)last=t;acc2+=(t-last)/1000*P.speed;la
 const pb=document.getElementById('play');pb.onclick=()=>{playing=!playing;pb.textContent=playing?'■ Pause':'▶ Play';last=0;if(playing)requestAnimationFrame(loop)};
 document.getElementById('step').onclick=()=>{for(let i=0;i<10;i++)rainYear();analyse();draw()};
 document.getElementById('reset').onclick=()=>{newLand();draw()};
-window.__ground={newLand,rainYear,analyse,draw,setView:v=>{view=v},get yr(){return yr}};
+window.__ground={soil:()=>{let a=0,lo=9,thin=0;for(let i=0;i<N;i++){a+=S[i];lo=Math.min(lo,S[i]);if(S[i]<0.02)thin++}return (a/N).toFixed(3)+' min '+lo.toFixed(3)+' thin '+Math.round(thin/N*100)+'%'},newLand,rainYear,analyse,draw,setView:v=>{view=v},get yr(){return yr}};
 newLand();draw();
 }
 </script>
