@@ -10,8 +10,8 @@ import { ground } from "./ground.js";
 export const SPX = {
   // (Dec 17, spread out to the player's scale: trees stand about 3 times as far apart as before for their size;
   // oaks spread wide like open-grown oaks, about as wide as they're tall or wider; pines stay narrow, so pine woods are open)
-  oak:  { maxH: 200, hg: 5.5, rg: 5.5, maxR: 170, tol: 0.28, need: 0.18, life: 320, seedAge: 25, seeds: 0.6, throw: 80, ratioOpen: 0.75, roots: 0.4 },
-  pine: { maxH: 236, hg: 8.5, rg: 2.1, maxR: 64, tol: 0.5, need: 0.7, life: 170, seedAge: 16, seeds: 0.7, throw: 220, ratioOpen: 0.55, roots: 0.6 },
+  oak:  { maxH: 200, hg: 5.5, rg: 5.5, maxR: 170, tol: 0.28, need: 0.18, life: 320, seedAge: 25, seeds: 0.6, throw: 80, ratioOpen: 0.75, roots: 0.5 },
+  pine: { maxH: 236, hg: 8.5, rg: 2.1, maxR: 64, tol: 0.5, need: 0.7, life: 170, seedAge: 16, seeds: 0.7, throw: 220, ratioOpen: 0.55, roots: 0.8 },
 };
 const EV = { fire: 15, storm: 35, lightning: 9, ice: 22, beetles: 22 }; // about once in this many years
 const MAX_TREES = 6000;
@@ -137,7 +137,8 @@ export function year(f) {
         const a = gr() * Math.PI * 2, r = t.sp === "oak" && gr() < 0.2 ? 200 + gr() * 700 : s.throw * (0.3 + gr());
         const x = t.x + Math.cos(a) * r, y = t.y + Math.sin(a) * r;
         if (x < 70 || x > W - 70 || y < 70 || y > Hh - 70) continue;
-        // (a seedling can't take hold close to a grown tree: its roots have the water and soil; pines' more than oaks')
+        // (a seedling can't take hold close to a grown tree: its roots have the water and soil; pines' more than oaks'.
+        // Dec 17, still too dense: within 0.8 of a pine's height, 0.5 of an oak's; grown trees end up about 3.5 tiles apart)
         let close = false; for (const o of near(x, y, 145)) if (!o.dead && Math.hypot(o.x - x, o.y - y) < Math.max(30, o.H * SPX[o.sp].roots)) { close = true; break; }
         if (f.door && Math.hypot(x - (f.door.c + 0.5) * 32, y - (f.door.r + 1) * 32) < 72) continue; // (the doorway stays clear)
         if (close || ground.inFlood(x, y) || groundLight(x, y) < s.need || gr() > ground.fit(t.sp, x, y)) continue;
