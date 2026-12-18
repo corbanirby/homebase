@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "tool:land": "node tools/land-grower/build.mjs"
+    "tool:land": "node tools/land-grower/build.mjs",
+    "tool:decay": "node tools/tree-decay/build.mjs"
   },
   "dependencies": {
     "react": "18.3.1",

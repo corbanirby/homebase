@@ -324,13 +324,43 @@ export function treeArt(t, old = null) {
   if (old && old.k === k) return old;
   const cv = old?.cv || document.createElement("canvas"); cv.width = W; cv.height = H;
   const save = JSON.parse(JSON.stringify(P)); tree = old?.tree || null; key = old?.key2 || "";
+  setP(t, hh, rr, bb, ln, dead);
+  render(cv);
+  const out = { cv, k, tree, key2: key };
+  for (const q in P) delete P[q]; Object.assign(P, save);
+  return out;
+}
+function setP(t, hh, rr, bb, ln, dead) {
   const age = t.sp === "pine" ? Math.min(100, 8 + t.age * 2.2) : 100;
   Object.assign(P, { species: t.sp, seed: t.seed, bare: 1, hollow: 0, pods: 0, snag: dead, tscale: Math.max(0.18, Math.pow(t.H / MAXH[t.sp], 0.9)), dead: t.age > 120 ? 1 : 0, lean: ln, light: Math.sign(ln) * 20, gaps: t.sp === "oak" ? 18 : 10,
     width: Math.max(14, Math.min(W - 12, rr * 2)), gravity: 24, density: t.sp === "oak" ? 55 : 50, leaf: t.sp === "oak" ? 7 : 5, roots: t.sp === "oak" ? 4 : 0, stamps: 1, sun: 15, hue: 0, bark: 0 });
   if (t.sp === "pine") { const af = age / 100, f = 0.22 + 0.78 * af ** 0.8, Ht = Math.min(236, hh); P.height = Math.max(6, bb / f); P.crownH = Math.max(8, (Ht - bb) / f); P.age = age; }
   else { P.height = Math.max(4, bb, hh * 0.26); P.crownH = Math.max(8, Math.min(190, hh - bb)); P.age = age; P.density = Math.round(30 + 30 * Math.min(1, t.H / 120)); }
-  render(cv);
-  const out = { cv, k, tree, key2: key };
-  for (const q in P) delete P[q]; Object.assign(P, save);
-  return out;
+}
+
+// ---- the tree's skeleton, for the decay (Dec 17) ----
+// The same branches the grower draws for tree t, as a list of nodes: x (right of the trunk base) and up (above the
+// ground) in px, r (branch radius in px, the same pipe-model thickness the drawing uses), p (parent index, -1 for
+// the base), kids, and leafy (a thin living node that carries leaves). Pines also mark which nodes are needle tufts.
+const skelCache = new Map();
+export function treeSkeleton(t) {
+  const hh = Math.max(30, Math.round(t.H / 3) * 3), rr = Math.round(t.R / 3) * 3, bb = Math.round(t.base / 3) * 3, ln = Math.round(t.lean / 4) * 4;
+  const k = [t.sp, t.seed, hh, rr, bb, ln, t.sp === "pine" ? Math.min(40, t.age | 0) : 0].join(",");
+  if (skelCache.has(k)) return skelCache.get(k);
+  const save = JSON.parse(JSON.stringify(P)), saveTree = tree, saveKey = key;
+  setP({ ...t, H: hh }, hh, rr, bb, ln, 0);
+  const tr = grow(), S = sp(), RS = (S?.rs || 1.15) * (P.tscale || 1), nodes = tr.nodes;
+  const lim = tr.leader ? nodes.length : P.age <= 100 ? Math.max(tr.trunkTop + 2, Math.round(tr.A * P.age / 100)) : tr.A + Math.round((nodes.length - tr.A) * Math.min(1, (P.age - 100) / 130));
+  const show = n => n.o < lim;
+  const rad = new Float32Array(nodes.length);
+  for (let i = nodes.length - 1; i >= 0; i--) { const n = nodes[i]; if (!show(n)) { rad[i] = 0; continue; } let q = 0; for (const c of n.kids) q += rad[c] ** 2.3; rad[i] = q ? q ** (1 / 2.3) : 0.5; }
+  const g = tr.leader ? 1 + 0.35 * Math.max(0, P.age - 100) / 200 : P.age <= 100 ? 1 + 0.6 * (1 - P.age / 100) : 1 + 0.45 * (P.age - 100) / 200;
+  const idx = new Map(); const out = [];
+  for (const n of nodes) if (show(n)) { idx.set(n.o, out.length); out.push(n); }
+  const res = out.map(n => ({ x: n.x - W / 2, up: GY - n.y, r: Math.max(0.5, rad[n.o] * RS * g), p: n.p >= 0 && idx.has(n.p) ? idx.get(n.p) : -1, kids: [], leafy: (tr.leader ? !!n.tuft : rad[n.o] <= (S?.clumpRad ?? 2.4)) && n.o > tr.trunkTop }));
+  res.forEach((n, i) => { if (n.p >= 0) res[n.p].kids.push(i); });
+  for (const q in P) delete P[q]; Object.assign(P, save); tree = saveTree; key = saveKey;
+  const sk = { nodes: res, sp: t.sp, H: hh, trunkTop: idx.get(tr.trunkTop) ?? 0 };
+  if (skelCache.size > 300) skelCache.clear();
+  skelCache.set(k, sk); return sk;
 }
