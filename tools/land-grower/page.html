@@ -1,0 +1,54 @@
+<title>Land grower</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="A pixel-art forest and landscape simulator for a creature game, built from the game's own code: hills worn into valleys, creeks and granite outcrops by rain, then a few oak and pine seeds spread into a forest year by year. The ground shapes the trees and the trees shape the ground. Overview map plus a close-up at the game's own size.">
+<style>
+:root{--bg:#14200f;--panel:#1d2c16;--line:#34482a;--ink:#e8edd8;--dim:#a9b596;--acc:#f2a73b;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif;overflow-x:clip}
+.wrap{padding-block:18px 28px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));max-width:1240px;display:flex;flex-direction:column;gap:12px}
+h1{font:600 24px/1.1 Georgia,serif;margin:0;letter-spacing:.3px;text-wrap:balance}
+h2{font:600 13px/1.2 system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--acc);margin:6px 0 0}
+p{margin:0;color:var(--dim);max-width:72ch;font-size:14px}
+.stage{background:#2a3d22;border-radius:10px;overflow:hidden}
+canvas{display:block;width:100%;height:auto;image-rendering:pixelated}
+#map{cursor:crosshair}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.seg{display:flex;gap:0;flex-wrap:wrap}.seg button{border-radius:0}.seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0}
+button{font:600 14px system-ui,sans-serif;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:0 14px;cursor:pointer}
+button[aria-pressed=true]{background:var(--acc);color:#1b1206;border-color:var(--acc)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+label{display:flex;align-items:center;gap:8px;color:var(--dim);font-size:13px}
+input[type=number]{width:80px;min-height:40px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:0 8px;font:15px system-ui}
+input[type=range]{accent-color:var(--acc);width:140px}
+#stat{color:var(--ink);font-variant-numeric:tabular-nums}
+#log{color:var(--dim);font-size:13px;min-height:1.4em}
+</style>
+<div class="wrap">
+<h1>Land grower</h1>
+<p>Built from the game's own grown-land code, so it grows exactly what you'd walk around in: a 120 × 90 tile map whose rain wears hills into valleys, creeks and granite outcrops, then a few oaks and pines spreading into a forest, one year a step. The map shows the whole land at 8 px a tile; tap it to choose what the close-up below shows at the game's own size.</p>
+<div class="bar"><span id="stat">Growing the land…</span></div>
+<div id="log"></div>
+<div class="bar">
+ <div class="seg" id="speed" role="group" aria-label="Speed"><button data-v="0" aria-pressed="true">Pause</button><button data-v="1" aria-pressed="false">1 yr</button><button data-v="5" aria-pressed="false">5 yr</button><button data-v="20" aria-pressed="false">20 yr</button></div>
+ <button id="step">+1 year</button><button id="ten">+10 years</button>
+ <button id="few">Plant a few seeds</button>
+</div>
+<div class="bar"><span style="color:var(--dim);font-size:13px">Tap the map to</span>
+ <div class="seg" id="tap" role="group" aria-label="Tap the map to"><button data-v="look" aria-pressed="true">Look closer</button><button data-v="oak" aria-pressed="false">Plant an oak</button><button data-v="pine" aria-pressed="false">Plant a pine</button></div>
+</div>
+<div class="stage"><canvas id="map" aria-label="The whole land from above"></canvas></div>
+<div class="bar">
+ <div class="seg" id="views" role="group" aria-label="Ground view"><button data-v="both" aria-pressed="true">Land</button><button data-v="wet" aria-pressed="false">Wetness</button><button data-v="soil" aria-pressed="false">Soil depth</button><button data-v="top" aria-pressed="false">Topsoil</button><button data-v="sun" aria-pressed="false">Sun</button><button data-v="rock" aria-pressed="false">Rock</button></div>
+ <div class="seg" id="trees" role="group" aria-label="Trees"><button data-v="above" aria-pressed="true">Trees from above</button><button data-v="none" aria-pressed="false">No trees</button></div>
+</div>
+<div class="bar">
+ <label>Land seed <input type="number" id="seed" min="1" max="999" value="7"></label>
+ <label>Rain <input type="range" id="rain" min="20" max="100" value="60"><output id="rainv">60</output></label>
+ <button id="newland">New land</button>
+</div>
+<h2>Close-up, at the game's size</h2>
+<div class="stage"><canvas id="near" width="960" height="600" aria-label="A piece of the land at the game's own size"></canvas></div>
+<p>The close-up's box is outlined on the map. The ground colours are placeholders for real ground tiles; trees in the close-up are drawn with the tree grower, fitted to each tree's simulated size.</p>
+</div>
+<script>/*BUNDLE*/</script>
