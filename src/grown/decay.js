@@ -48,22 +48,45 @@ export function drawDecay(t, o) {
   for (let i = 0; i < N.length; i++) { const n = N[i]; if (trunk.has(i)) { limbK[i] = 0; continue; } const p = n.p >= 0 ? n.p : 0; limbK[i] = trunk.has(p) ? (R() * 2 - 1) : limbK[p]; depth[i] = limbK[i] * Math.abs(n.x - trunkX(n.up)) * 1.1; }
   // which pieces are still there
   const gone = new Uint8Array(N.length), crushed = new Uint8Array(N.length);
-  const ca = Math.cos(o.ang || 0), sa = Math.sin(o.ang || 0);
-  const place = i => { const n = N[i]; if (!lying) return { gx: n.x, gy: 0, h: n.up }; const E = n.x, S = depth[i];
-    // falling: up becomes the fall direction; the offset across it stays on the ground; the offset along it goes up or into the ground
-    const vx = -sa, vy = ca, hv = E * vx + S * vy, hu = E * ca + S * sa;
-    return { gx: ca * n.up + vx * hv, gy: sa * n.up + vy * hv, h: -hu }; };
+  const ca = Math.cos(o.ang || 0), sa = Math.sin(o.ang || 0), vx = -sa, vy = ca;
+  // what was already gone before it fell (by the wood's own clock, and a snapped top)
+  const gStand = new Uint8Array(N.length);
+  for (let i = 0; i < N.length; i++) { const n = N[i]; if ((n.p >= 0 && gStand[n.p]) || (!trunk.has(i) && standYrs > life[i]) || (snapped && n.up > snapH)) gStand[i] = 1; }
+  // ---- how far over it lies (Dec 18) ----
+  // alpha: 0 standing, 90° flat. Falling, it lands on the limbs on that side: thin ones snap, but a thick limb can
+  // hold it up, propped at an angle, until that limb rots and gives way; then it drops to the next one, and in the
+  // end lies flat. A limb that would hold it steeper than about 70° breaks in the fall, and thinner ones mostly do. A tree that catches in a
+  // neighbour's crown leans there (o.hang: {d, h, years}: the neighbour's distance and the height it catches at)
+  // until its branches rot enough to let go.
+  const hu0 = i => N[i].x * ca + depth[i] * sa, touch = i => Math.atan2(N[i].up, hu0(i));   // the lean at which node i reaches the ground
+  const rT = oak ? 2.6 : 3.2, brokeInFall = new Uint8Array(N.length);
+  let alpha = 0;
+  if (lying) {
+    alpha = Math.PI / 2;
+    for (let i = 0; i < N.length; i++) {
+      if (trunk.has(i) || gStand[i] || N[i].r < rT || hu0(i) <= 0) continue;
+      // the force of the fall breaks a limb that would hold it steeper than about 70°, and most others too:
+      // the thicker the limb, the better its chance of holding
+      if (touch(i) < 1.22 || hsh(i, t.seed) > (N[i].r - rT) / 3.5) { brokeInFall[i] = 1; continue; }
+      // a limb bearing the tree's weight gives way far sooner than it would rot on its own
+      if (down <= Math.max(2, (life[i] - standYrs) * 0.3)) alpha = Math.min(alpha, touch(i));
+    }
+    if (o.hang && down < o.hang.years) alpha = Math.min(alpha, Math.atan2(o.hang.d, o.hang.h));
+  }
+  const sA = Math.sin(alpha), cA = Math.cos(alpha);
+  const place = i => { const n = N[i], E = n.x, S = depth[i] * sA, hu = E * ca + S * sa, hv = E * vx + S * vy;
+    const along = n.up * sA + hu * cA, h = n.up * cA - hu * sA;
+    return { gx: ca * along + vx * hv, gy: sa * along + vy * hv, h }; };
   const pos = N.map((n, i) => place(i));
   for (let i = 0; i < N.length; i++) {
-    const n = N[i]; if (n.p >= 0 && gone[n.p]) { gone[i] = 1; continue; }
-    let age = standYrs;
-    if (lying) { if (pos[i].h < -1 && n.r < 4 && !trunk.has(i)) { crushed[i] = 1; gone[i] = 1; continue; } age += down * (pos[i].h < 2 ? 1.6 : 0.8); }
+    const n = N[i]; if (gStand[i] || (n.p >= 0 && gone[n.p])) { gone[i] = 1; continue; }
+    if (lying && !trunk.has(i) && (brokeInFall[i] || pos[i].h < -1.5)) { crushed[i] = 1; gone[i] = 1; continue; }
+    const age = standYrs + down * (lying ? (pos[i].h < 2 ? 1.6 : 0.8) : 0);
     if (!trunk.has(i) && age > life[i]) gone[i] = 1;
-    if (snapped && n.up > snapH) gone[i] = 1;
     if (lying && trunk.has(i) && rot > 0.75 && n.up > sk.H * (1.2 - rot)) gone[i] = 1;   // the last of the log crumbles from the top end
   }
   // ---- draw ----
-  const pts = N.map((n, i) => ({ x: pos[i].gx, y: pos[i].gy - Math.max(0, pos[i].h) * (lying ? 0.8 : 1), z: lying ? Math.max(0, pos[i].h) : (depth[i] || 0) }));
+  const pts = N.map((n, i) => ({ x: pos[i].gx, y: pos[i].gy - Math.max(0, pos[i].h) * (1 - 0.2 * sA), z: lying ? Math.max(0, pos[i].h) : (depth[i] || 0) }));
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
   for (let i = 0; i < N.length; i++) if (!gone[i]) { const m = N[i].r + 8; x0 = Math.min(x0, pts[i].x - m); x1 = Math.max(x1, pts[i].x + m); y0 = Math.min(y0, pts[i].y - m); y1 = Math.max(y1, pts[i].y + m); }
   const debrisR = Math.max(20, sk.H * 0.45); x0 = Math.min(x0, -debrisR - 10); x1 = Math.max(x1, debrisR + 10); y0 = Math.min(y0, -debrisR * 0.5 - 30); y1 = Math.max(y1, debrisR * 0.5 + 8);
@@ -132,5 +155,5 @@ export function drawDecay(t, o) {
     }
   }
   g.putImageData(im, 0, 0);
-  return { cv, ox: -x0, oy: -y0, gone: gone.reduce((a, b) => a + b, 0), total: N.length };
+  return { cv, ox: -x0, oy: -y0, lean: Math.round(alpha * 180 / Math.PI), gone: gone.reduce((a, b) => a + b, 0), total: N.length };
 }
