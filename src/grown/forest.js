@@ -193,7 +193,12 @@ function fall(f, t) {
   if (t.H < 25) return;                       // a sapling just rots where it stands
   const ang = t.blown != null ? t.blown : (t.lean >= 0 ? 0 : Math.PI) + (gr() - 0.5) * 2.2;
   const lg = { id: f.nid++, sp: t.sp, x: t.x, y: t.y, len: Math.round(t.H * 0.92), ang, w: Math.max(4, Math.round(3 + t.H / 16)), age: 0,
-    life: Math.round(t.sp === "pine" ? 20 + gr() * 20 : 40 + gr() * 25), roots: t.blown != null && t.dead <= 2, seed: t.seed };
+    life: Math.round(t.sp === "pine" ? 20 + gr() * 20 : 40 + gr() * 25), roots: t.blown != null && t.dead <= 2, seed: t.seed,
+    // its crown comes down with it (Dec 17): where the crown starts along it, how wide it was, and how much was left:
+    // a live tree blown over brings its whole crown, leaves and all; a snag that stood dead for years has lost its
+    // twigs and smaller branches, so only its big limbs come down
+    cb: Math.max(0.15, Math.min(0.9, t.base / Math.max(1, t.H))), cr: Math.round(Math.max(6, t.R)), leafy: t.blown != null && t.dead <= 2,
+    limbs: t.blown != null && t.dead <= 2 ? 1 : Math.max(0.35, 1 - t.dead / Math.max(1, t.snagYears) * 0.6) };
   f.logs.push(lg);
   if (lg.roots) ground.bareSoil(t.x, t.y);    // the tipped-up roots leave bare soil
 }
@@ -210,6 +215,8 @@ function logDist(lg, px, py) {
 }
 export const logStage = lg => lg.age / lg.life;   // 0 fresh, 1 gone
 export function logBlocks(f, px, py) { return (f.logs || []).some(lg => lg.len > 60 && logStage(lg) < 0.5 && logDist(lg, px, py) < lg.w * 0.6 + 2); }
-export function logSlows(f, px, py) { return (f.logs || []).some(lg => logDist(lg, px, py) < lg.w * 0.6 + 4); }
+// (its fallen crown is a tangle to push through while it's fresh)
+export function logSlows(f, px, py) { return (f.logs || []).some(lg => logDist(lg, px, py) < lg.w * 0.6 + 4 || (logStage(lg) < 0.25 && lg.cr && crownDist(lg, px, py) < lg.cr * 0.6)); }
+function crownDist(lg, px, py) { const t = (1 + (lg.cb || 0.5)) / 2, cx = lg.x + Math.cos(lg.ang) * lg.len * t, cy = lg.y + Math.sin(lg.ang) * lg.len * t; return Math.hypot(px - cx, py - cy); }
 export function logOn(f, x, y) { return (f.logs || []).some(lg => logStage(lg) < 0.3 && logDist(lg, x, y) < lg.w * 0.6 + 2); }
 export function burnLogs(f, x, y, r) { for (const lg of f.logs || []) if (Math.hypot(lg.x - x, lg.y - y) < r) lg.age += Math.round(lg.life * 0.35); }

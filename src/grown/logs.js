@@ -2,7 +2,11 @@
 // A log lies along the line its tree fell (forest.js): a cylinder on the ground, lit from above and the north,
 // thinner toward its broken tip, with bark lines running along it (pine's redder, plated; oak's grey-brown).
 // As it rots (stage 0 → 1) it goes grey, then mossy with mushrooms, then soft and flat, a low brown mound.
-// A tree blown over alive keeps its tipped-up root plate at the base. Cached per log and per tenth of its life.
+// A tree blown over alive keeps its tipped-up root plate at the base. Its crown lies at the top end: limbs spread
+// either side toward the tip (an oak's long and spreading, a pine's short, in whorls), with twigs and, on a tree blown
+// over alive, its leaves, green the first year and brown the next. Twigs and leaves go first (a few years), then
+// the smaller branches, while the big limbs last until about halfway through the log's life.
+// Cached per log and per tenth of its life (and per year while it's fresh).
 import { logStage } from "./forest.js";
 
 const cache = new Map();
@@ -16,7 +20,7 @@ const MOSS = hex("#5f7d36"), MOSS2 = hex("#7d9a44"), CAP = hex("#d9cbb0"), SOIL 
 function makeArt(lg, st) {
   const ca = Math.cos(lg.ang), sa = Math.sin(lg.ang), ex = ca * lg.len, ey = sa * lg.len;
   const flat = st > 0.65 ? 1 + (st - 0.65) * 1.6 : 1;                 // a rotten log spreads and sinks
-  const hw0 = lg.w / 2 * flat, pad = Math.ceil(lg.w * 2.2) + 4;
+  const hw0 = lg.w / 2 * flat, pad = Math.ceil(Math.max(lg.w * 2.2, (lg.cr || 0) * 1.05)) + 4;
   const x0 = Math.floor(Math.min(0, ex)) - pad, y0 = Math.floor(Math.min(0, ey)) - pad, x1 = Math.ceil(Math.max(0, ex)) + pad, y1 = Math.ceil(Math.max(0, ey)) + pad;
   const W = x1 - x0, H = y1 - y0, cv = document.createElement("canvas"); cv.width = W; cv.height = H;
   const g = cv.getContext("2d"), im = g.createImageData(W, H), d = im.data;
@@ -25,6 +29,33 @@ function makeArt(lg, st) {
   const bark = BARK[lg.sp], greyT = Math.min(1, Math.max(0, (st - 0.15) / 0.3)), rotT = Math.min(1, Math.max(0, (st - 0.6) / 0.3));
   const roots = lg.roots && st < 0.7, rr = lg.w * 1.5;
   const put = (o, c, a = 255) => { d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = a; };
+  // ---- the fallen crown ----
+  const age = lg.age, limbK = Math.max(0, 1 - st / 0.5) * (lg.limbs ?? 1), twigK = Math.max(0, 1 - age / 5) * (lg.limbs ?? 1) ** 2;
+  const leafC = lg.leafy && age < 2 ? (age < 1 ? (lg.sp === "oak" ? hex("#6f8f34") : hex("#2f5030")) : hex("#8a6a3a")) : null;
+  const plot = (x, y, c, a = 255) => { const px = Math.round(x - x0), py = Math.round(y - y0); if (px < 0 || py < 0 || px >= W || py >= H) return; put((py * W + px) * 4, c, a); };
+  const line = (ax, ay, bx, by, w0, w1, c) => { const n = Math.ceil(Math.hypot(bx - ax, by - ay)); for (let i = 0; i <= n; i++) { const t = i / Math.max(1, n), x = ax + (bx - ax) * t, y = ay + (by - ay) * t, ww = w0 + (w1 - w0) * t; for (let oy = -Math.floor(ww / 2); oy <= Math.floor((ww - 1) / 2); oy++) for (let ox = -Math.floor(ww / 2); ox <= Math.floor((ww - 1) / 2); ox++) plot(x + ox, y + oy, c); } };
+  if (lg.cr && limbK > 0.02) {
+    const rnd = (n => () => (n = (n * 16807) % 2147483647) / 2147483647)((lg.seed * 7 + 13) | 0);
+    const oak = lg.sp === "oak", nLimb = oak ? 10 : 12, wood = mix(mix(bark[1], GREY[1], greyT), ROT[1], rotT), woodL = mix(mix(bark[2], GREY[2], greyT), ROT[2], rotT);
+    const cb = lg.cb ?? 0.5, tips = [];
+    for (let k = 0; k < nLimb; k++) {
+      const tt = cb + (1 - cb) * (k + rnd() * 0.8) / nLimb, side = k % 2 ? 1 : -1;
+      const a = lg.ang + side * (oak ? 0.55 + rnd() * 0.6 : 0.9 + rnd() * 0.5), L0 = lg.cr * (oak ? 0.55 + rnd() * 0.45 : 0.55 + rnd() * 0.4) * (oak ? 1 - (tt - cb) * 0.35 : 1.15 - (tt - cb) / (1 - cb + 0.01) * 0.75);
+      const L = L0 * (0.4 + 0.6 * limbK); if (L < 3) continue;
+      const bx = ex * tt, by = ey * tt, mx = bx + Math.cos(a) * L * 0.55, my = by + Math.sin(a) * L * 0.55 + (rnd() - 0.5) * 3, tx = bx + Math.cos(a + side * 0.15) * L, ty = by + Math.sin(a + side * 0.15) * L;
+      const w0 = Math.max(1, Math.min(lg.w * 0.5, oak ? 4 : 2));
+      line(bx, by, mx, my, w0, Math.max(1, w0 - 1), wood); line(mx, my, tx, ty, Math.max(1, w0 - 1), 1, woodL);
+      // twigs off each limb, while they last
+      if (twigK > 0.05) for (let j = 0; j < (oak ? 6 : 3); j++) { const q = 0.35 + rnd() * 0.6, sx = bx + (tx - bx) * q, sy = by + (ty - by) * q, a2 = a + (rnd() < 0.5 ? -1 : 1) * (0.5 + rnd() * 0.6), l2 = L * (0.25 + rnd() * 0.2) * twigK;
+        const ux = sx + Math.cos(a2) * l2, uy = sy + Math.sin(a2) * l2; line(sx, sy, ux, uy, 1, 1, woodL); tips.push([ux, uy]); if (oak) tips.push([(sx + ux) / 2, (sy + uy) / 2]); }
+      tips.push([tx, ty]);
+    }
+    // leaves still on a tree blown over alive: clusters at the tips, green, then brown, then gone
+    if (leafC) { const dark = leafC.map(v => v * 0.55), lite = mix(leafC, [255, 250, 200], 0.22), r = oak ? 6 : 4;
+      for (const [x, y] of tips) { const cx = x + (rnd() - 0.5) * 2, cy = y + (rnd() - 0.5) * 2;
+        for (let oy = -r; oy <= r; oy++) for (let ox = -r; ox <= r; ox++) { const q = Math.hypot(ox, oy * 1.25) / r; if (q > 1 || (q > 0.7 && hsh(Math.round(cx + ox), Math.round(cy + oy)) > 0.55)) continue;
+          plot(cx + ox, cy + oy, q > 0.75 || oy > r * 0.4 ? dark : oy < -r * 0.3 && hsh(ox + 9, oy) > 0.5 ? lite : leafC); } } }
+  }
   for (let py = 0; py < H; py++) for (let px = 0; px < W; px++) {
     const wx = px + x0 + 0.5, wy = py + y0 + 0.5, o = (py * W + px) * 4;
     const t = (wx * ex + wy * ey) / (lg.len * lg.len), s = (wx * nx + wy * ny);
@@ -60,7 +91,7 @@ function makeArt(lg, st) {
 }
 // draw a log (its base at lg.x, lg.y)
 export function drawLog(ctx, lg, camX, camY) {
-  const st = logStage(lg), k = lg.id + ":" + Math.floor(st * 10);
+  const st = logStage(lg), k = lg.id + ":" + Math.floor(st * 10) + ":" + Math.min(lg.age, 6);
   let a = cache.get(lg.id);
   if (!a || a.k !== k) { a = { ...makeArt(lg, st), k }; cache.set(lg.id, a); }
   ctx.drawImage(a.cv, Math.round(lg.x + a.ox - camX), Math.round(lg.y + a.oy - camY));
