@@ -121,8 +121,9 @@ let ver=0;              // bumps whenever the ground's look changes
 let look=null;          // per cell: colour after shading, level, water, steep
 // Each cell's colour (soft shading from a sun in the south) and its ledge level; the renderer blends
 // neighbouring cells' colours across each tile and draws cliff faces where a level steps down
-function cellLook(){
-  if(look&&look.ver===ver)return look;
+// view (for the Land grower tool): 'both' is the game's look; 'wet', 'soil', 'top', 'sun' and 'rock' colour one thing
+function cellLook(view='both'){
+  if(look&&look.ver===ver&&look.view===view)return look;
   const R3=new Float32Array(N*3),lv=new Uint8Array(N),wat=new Uint8Array(N),steep=new Uint8Array(N),gran=new Uint8Array(N);
   let mn=9,mx=-9;for(let i=0;i<N;i++){const h=H(i);if(h<mn)mn=h;if(h>mx)mx=h}
   const step=(mx-mn)/9,cT=creekT();
@@ -138,10 +139,14 @@ function cellLook(){
       if(burnT[i]<6)base=mix(base,C.ash,(1-burnT[i]/6)*0.85);
       if(flooded[i])base=mix(C.water,base,0.35);else if(floodT[i]<3)base=mix(base,C.silt,(1-floodT[i]/3)*0.6)}
     if(GR[i]>0&&soil<0.006&&!lake&&!creek)gran[i]=1;
+    if(view!=='both'){const vk=view==='wet'?wet:view==='soil'?Math.min(1,soil/0.09):view==='top'?Math.min(1,U[i]/0.006):view==='sun'?lit:0;
+      base=view==='rock'?(GR[i]>0?C.gran:mix(hex('#e3d3b0'),hex('#5a4632'),Math.min(1,Math.max(0,(1.3-K[i])/0.6)))):
+        view==='wet'?mix(hex('#c9b27a'),hex('#1f5f8a'),vk):view==='sun'?mix(hex('#2a3550'),hex('#f2c55a'),vk):
+        (view==='soil'&&soil<0.006)?C.rock:mix(hex('#d8c79a'),hex(view==='top'?'#2a1a0c':'#4b2f17'),vk)}
     const k=1+(lit-0.83)*1.6*0.55;
     R3[i*3]=base[0]*k;R3[i*3+1]=base[1]*k;R3[i*3+2]=base[2]*k;
     lv[i]=Math.min(8,Math.floor((H(i)-mn)/step));steep[i]=Math.hypot(hx,hy)>0.3?1:0}
-  look={ver,R3,lv,wat,steep,gran,C};return look}
+  look={ver,view,R3,lv,wat,steep,gran,C};return look}
 // ---- saving: the land as numbers (bedrock, soil, topsoil, fire and flood marks), base64 ----
 const f2b=a=>{const u=new Uint8Array(a.buffer);let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)};
 const b2f=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return new Float32Array(u.buffer)};
