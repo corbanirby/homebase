@@ -9,7 +9,7 @@ export const ground=(()=>{
 const GW=120,GH=90,CS=32,N=GW*GH; // one cell = one 32 px tile
 const GP={seed:7,hills:55,ridge:40,rough:45,rain:60};
 const rng=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
-let BO=[],boGrid=new Map(),Gc,Sb,Uf,PT,B,S,U,K,GR,EB,ES,burnT,floodT,flooded,canopy,cover,F,acc,W2,LIT,R,BASE,edge,yr=0,yearR=1,yearKind='';
+let LC=null,BO=[],boGrid=new Map(),Gc,Sb,Uf,PT,B,S,U,K,GR,EB,ES,burnT,floodT,flooded,canopy,cover,F,acc,W2,LIT,R,BASE,edge,yr=0,yearR=1,yearKind='';
 // ---- the rock underneath (Dec 17): the Piedmont's old rock comes in bands (gneiss and schist, some harder, some softer,
 // running northeast) with a few bodies of granite pushed up into it. Granite weathers and wears down far more slowly, so over
 // the land's long past it's left standing as domes and flat outcrops with thin soil (like Stone Mountain, Arabia and Panola),
@@ -79,7 +79,7 @@ function coverYear(){const dry=yearR<0.7;
     Gc[i]+=(tg-Gc[i])*0.35;Sb[i]+=(ts-Sb[i])*(ts>Sb[i]?0.07:0.05);Uf[i]+=(tu-Uf[i])*0.04;
     if(burnT[i]===0){Gc[i]=Math.min(Gc[i],0.15);Sb[i]*=0.3;Uf[i]*=0.4}
     if(flooded[i]){Gc[i]*=0.7;Sb[i]*=0.75;Uf[i]*=0.8}}}
-function grass(i){return Math.max(0.7*Gc[i],0.9*Sb[i],0.8*Uf[i],S[i]+U[i]<0.006?0.1:0.15)}
+function grass(i){return Math.max(0.7*Gc[i],0.9*Sb[i],0.8*Uf[i],LC?0.6*LC[i]:0,S[i]+U[i]<0.006?0.1:0.15)}
 // ---- this year's rain (Dec 17): most years near normal (about ±18%, like Atlanta's), a drought about one year
 // in 12 (half the usual rain or less), a very wet year about one in 10 ----
 function newYear(){const r=Math.random,g=Math.sqrt(-2*Math.log(r()+1e-9))*Math.cos(6.2832*r()),q=r();
@@ -95,7 +95,7 @@ function flood(){flooded.fill(0);if(yearR<1.3)return 0;const depth=(yearR-1.25)*
 function liveYear(){
   for(let i=0;i<N;i++){const g=grass(i);cover[i]=Math.max(canopy[i],g);
     // topsoil: fallen leaves and needles rot into dark topsoil; it builds under trees, much less under grass
-    U[i]+=0.00012*canopy[i]+0.00003*Gc[i]+0.00006*(Sb[i]+Uf[i]);U[i]-=U[i]*0.02;burnT[i]=Math.min(99,burnT[i]+1);floodT[i]=Math.min(99,floodT[i]+1)}
+    U[i]+=0.00012*canopy[i]+0.00003*Gc[i]+0.00006*(Sb[i]+Uf[i])+(LC?0.00008*LC[i]:0); /* (rotting logs too) */U[i]-=U[i]*0.02;burnT[i]=Math.min(99,burnT[i]+1);floodT[i]=Math.min(99,floodT[i]+1)}
   rain(Math.round(GP.rain*3*yearR),i=>Math.pow(1-cover[i],2)*0.9+0.004); // under forest almost nothing moves; burnt slopes wash
   weather(0.0005/150);                                              // rock turns to soil, at its real (slow) pace
   slide();holdEdges();coverYear();boulderYear();yr++;if(yr%3===0)analyse();if(yr%20===0)emerge();}
@@ -246,5 +246,9 @@ function doorSpot(){let best=null,bs=-1;for(let y=8;y<GH-8;y++)for(let x=8;x<GW-
   const d=Math.hypot(x-GW/2,y-GH/2),sc=1/(1+d)*(1-wetAt(i)*0.5);if(sc>bs){bs=sc;best={c:x,r:y}}}return best||{c:GW>>1,r:GH>>1}}
 return {GW,GH,CS,N,newLand(o){newLand(o);ver++},liveYear(){liveYear();ver++},newYear,flood,thirst,setCanopy,fit,burn:(x,y,r)=>{burn(x,y,r);ver++},
   get yearKind(){return yearKind},get yearR(){return yearR},inFlood:(wx,wy)=>!!flooded[cell(wx,wy)],okSpot:(wx,wy)=>{const i=cell(wx,wy);return !boulderAt(wx,wy)&&!isWater(i)&&S[i]+U[i]>=0.006},
-  cellLook,get ver(){return ver},get boulders(){return BO},get boulderEvents(){return boEvents},plantCell:(c,r)=>{const i=r*GW+c;if(S[i]+U[i]<0.006||isWater(i)||Sb[i]+Uf[i]<0.12)return null;return{s:Sb[i],u:Uf[i],wet:wetAt(i)}},coverAt:(wx,wy)=>{const i=cell(wx,wy);return{g:Gc[i],s:Sb[i],u:Uf[i]}},briarAt:(col,row)=>{const x=Math.floor(col),y=Math.floor(row);if(x<0||y<0||x>=GW||y>=GH)return false;return Sb[y*GW+x]>0.55},boNear,boulderHit,boulderAt,clearBoulders,rockSpot:()=>{for(let i=0;i<N;i++)if(GR[i]>0.6&&S[i]+U[i]<0.006)return{c:i%GW,r:(i/GW)|0};return null},save,load,lakeAt,creekAt,doorSpot,get yr(){return yr},get ready(){return !!B}};
+  cellLook,get ver(){return ver},get boulders(){return BO},
+  // logs on each tile (Dec 17): they hold soil and rot into topsoil
+  setLogs(logs){LC=new Float32Array(N);for(const lg of logs){const n=Math.ceil(lg.len/16);for(let k=0;k<=n;k++){const x=lg.x+Math.cos(lg.ang)*lg.len*k/n,y=lg.y+Math.sin(lg.ang)*lg.len*k/n;const i=cell(x,y);LC[i]=Math.min(1,LC[i]+0.5)}}},
+  // roots tipped up by a falling tree: bare soil, where pine seed can take hold
+  bareSoil(wx,wy){const c=Math.floor(wx/CS),r=Math.floor(wy/CS);for(let y=r-1;y<=r+1;y++)for(let x=c-1;x<=c+1;x++){if(x<0||y<0||x>=GW||y>=GH)continue;const i=y*GW+x;Gc[i]*=0.2;Sb[i]*=0.2;Uf[i]*=0.3}ver++},get boulderEvents(){return boEvents},plantCell:(c,r)=>{const i=r*GW+c;if(S[i]+U[i]<0.006||isWater(i)||Sb[i]+Uf[i]<0.12)return null;return{s:Sb[i],u:Uf[i],wet:wetAt(i)}},coverAt:(wx,wy)=>{const i=cell(wx,wy);return{g:Gc[i],s:Sb[i],u:Uf[i]}},briarAt:(col,row)=>{const x=Math.floor(col),y=Math.floor(row);if(x<0||y<0||x>=GW||y>=GH)return false;return Sb[y*GW+x]>0.55},boNear,boulderHit,boulderAt,clearBoulders,rockSpot:()=>{for(let i=0;i<N;i++)if(GR[i]>0.6&&S[i]+U[i]<0.006)return{c:i%GW,r:(i/GW)|0};return null},save,load,lakeAt,creekAt,doorSpot,get yr(){return yr},get ready(){return !!B}};
 })();

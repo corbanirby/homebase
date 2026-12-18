@@ -9,7 +9,7 @@ import { isPassable, isCover } from "./world/tiles.js";
 import { makeLand, deriveMap, growLand, trample, timeSpeed, SOILS, ensureLandDoor } from "./world/land.js";
 import { openGrown, newGrown, saveGrown, catchUpGrown, growYears, plantFew, grownForest } from "./grown/grown.js";
 import { ground as grownGround } from "./grown/ground.js";
-import { trunkHit, plant as plantGrown } from "./grown/forest.js";
+import { trunkHit, plant as plantGrown, logBlocks, logSlows } from "./grown/forest.js";
 import { drawGrown, resetGrownArt } from "./grown/render.js";
 import { treeArt } from "./grown/treeArt.js";
 import { movePlayer } from "./sim/movement.js";
@@ -546,7 +546,7 @@ export default function Homebase(){
     if(away>=60000&&report?.lines?.length) setAwayReport({awayMs:away,lines:report.lines,title:"Back home"});
     refreshUi(); saveNow();
   };
-  const grownWalk={walk:(c,r)=>!grownGround.lakeAt(c,r)&&!trunkHit(grownForest(),c*32,r*32)&&!grownGround.boulderHit(c*32,r*32),slow:(c,r)=>grownGround.creekAt(c,r)||grownGround.briarAt(c,r),cols:120,rows:90};
+  const grownWalk={walk:(c,r)=>!grownGround.lakeAt(c,r)&&!trunkHit(grownForest(),c*32,r*32)&&!grownGround.boulderHit(c*32,r*32)&&!logBlocks(grownForest(),c*32,r*32),slow:(c,r)=>grownGround.creekAt(c,r)||grownGround.briarAt(c,r)||logSlows(grownForest(),c*32,r*32),cols:120,rows:90};
   const grownPanel=(what)=>{
     const s=stateRef.current, f=grownForest(); if(!s||s.where!=="grown"||!f) return;
     const p=s.grownTrip.player;

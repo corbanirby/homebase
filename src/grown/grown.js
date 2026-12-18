@@ -23,7 +23,7 @@ export function openGrown() {
       // (Dec 17: trees were spread out to the player's scale; a forest grown the old, crowded way is cleared, the land kept)
       if ((forest.v || 1) < 2) { forest = { ...newForest(forest.seed), door: forest.door, lastAt: Date.now() }; }
       if (forest.door) ground.clearBoulders(forest.door.c, forest.door.r, 110);
-      refreshGrid(forest); ground.setCanopy(forest.trees); return forest;
+      refreshGrid(forest); ground.setCanopy(forest.trees); ground.setLogs(forest.logs); return forest;
     }
   } catch (e) { /* start over */ }
   return newGrown();

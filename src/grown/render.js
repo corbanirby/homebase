@@ -8,6 +8,7 @@ import { treeArt, ART_W, ART_GY } from "./treeArt.js";
 import { paintChunk, chunkAt, resetChunks, CH } from "./paint.js";
 import { drawBoulder, boulderShadow, resetBoulderArt } from "./boulders.js";
 import { plantsIn, plantArt } from "./understory.js";
+import { drawLog, resetLogArt } from "./logs.js";
 import { drawPlayer, drawDoorAt, drawFloats } from "../world/render.js";
 
 const HOLE_R = 100;
@@ -48,6 +49,8 @@ export function drawGrown(ctx, W, H, forest, player, tick, floats = []) {
   ctx.globalAlpha = 0.32;
   for (const it of items) if (it.a.cv._sh) ctx.drawImage(it.a.cv._sh, Math.round(it.t.x - ART_W / 2 - ART_W - cam.x), Math.round(it.t.y - ART_GY - cam.y));
   ctx.globalAlpha = 1;
+  // fallen logs lie flat on the ground, under everything standing
+  for (const lg of forest.logs || []) { const r = lg.len + 40; if (lg.x > cam.x - r && lg.x < cam.x + W + r && lg.y > cam.y - r && lg.y < cam.y + H + r) drawLog(ctx, lg, cam.x, cam.y); }
   // boulders: a soft shadow on the ground, then drawn in with the trees and you, by how far down they sit
   const bos = ground.boulders.filter(b => b.x > cam.x - 80 && b.x < cam.x + W + 80 && b.y > cam.y - 20 && b.y < cam.y + H + 80);
   ctx.fillStyle = "rgba(0,0,0,0.28)"; for (const b of bos) boulderShadow(ctx, b, cam.x, cam.y);
@@ -81,4 +84,4 @@ export function drawGrown(ctx, W, H, forest, player, tick, floats = []) {
   // forget art for trees far away or gone
   if (arts.size > 120) { const keep = new Set(vis.map(t => t.id)); for (const id of arts.keys()) if (!keep.has(id)) arts.delete(id); }
 }
-export function resetGrownArt() { arts.clear(); resetChunks(); resetBoulderArt(); }
+export function resetGrownArt() { arts.clear(); resetChunks(); resetBoulderArt(); resetLogArt(); }

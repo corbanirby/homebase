@@ -8,6 +8,8 @@ import { treeArt, ART_W, ART_GY } from "../../src/grown/treeArt.js";
 import { paintChunk, chunkAt, resetChunks, CH } from "../../src/grown/paint.js";
 import { drawBoulder, boulderShadow, resetBoulderArt } from "../../src/grown/boulders.js";
 import { plantsIn, plantArt } from "../../src/grown/understory.js";
+import { drawLog, resetLogArt } from "../../src/grown/logs.js";
+import { logStage } from "../../src/grown/forest.js";
 
 const $ = id => document.getElementById(id);
 const GW = ground.GW, GH = ground.GH, CS = ground.CS, WW = GW * CS, WH = GH * CS;
@@ -23,7 +25,7 @@ function newLand(seed) {
   $("stat").textContent = "Growing the land…";
   setTimeout(() => {
     ground.newLand({ seed, rain: +$("rain").value });
-    forest = newForest(seed); arts.clear(); resetChunks(); resetBoulderArt();
+    forest = newForest(seed); arts.clear(); resetChunks(); resetBoulderArt(); resetLogArt();
     ground.setCanopy([]); draw();
   }, 20);
 }
@@ -39,6 +41,8 @@ function drawMap() {
     g.putImageData(im, 0, 0); ovKey = key;
   }
   mctx.imageSmoothingEnabled = false; mctx.drawImage(ovImg, 0, 0, map.width, map.height);
+  // logs: brown lines, greying as they rot
+  for (const lg of forest.logs) { const s = logStage(lg); mctx.strokeStyle = s < 0.4 ? "#7a5a3c" : s < 0.7 ? "#6f7a4a" : "#5a4632"; mctx.lineWidth = Math.max(1.5, lg.w * OV * 1.5); mctx.beginPath(); mctx.moveTo(lg.x * OV, lg.y * OV); mctx.lineTo((lg.x + Math.cos(lg.ang) * lg.len) * OV, (lg.y + Math.sin(lg.ang) * lg.len) * OV); mctx.stroke(); }
   // boulders: small grey dots
   for (const b of ground.boulders) { mctx.fillStyle = b.kind === "granite" ? "#cfc7ba" : "#8a7f70"; mctx.fillRect(Math.round(b.x * OV - 1), Math.round(b.y * OV - 1), Math.max(2, Math.round(b.r * OV * 1.6)), Math.max(2, Math.round(b.r * OV * 1.2))); }
   if (trees === "above") {
@@ -69,6 +73,7 @@ function drawNear() {
       nctx.drawImage(e.cv, Math.round(cx * CH - cam.x), Math.round(cy * CH - cam.y));
     }
   const bos = ground.boulders.filter(b => b.x > cam.x - 80 && b.x < cam.x + W + 80 && b.y > cam.y - 20 && b.y < cam.y + H + 80);
+  for (const lg of forest.logs) { const r = lg.len + 40; if (lg.x > cam.x - r && lg.x < cam.x + W + r && lg.y > cam.y - r && lg.y < cam.y + H + r) drawLog(nctx, lg, cam.x, cam.y); }
   nctx.fillStyle = "rgba(0,0,0,0.28)"; for (const b of bos) boulderShadow(nctx, b, cam.x, cam.y);
   if (trees === "none") { for (const b of bos.sort((a, c) => a.y - c.y)) drawBoulder(nctx, b, cam.x, cam.y); return; }
   const vis = forest.trees.filter(t => t.x > cam.x - ART_W / 2 && t.x < cam.x + W + ART_W / 2 && t.y > cam.y - 10 && t.y < cam.y + H + 260).sort((a, b) => a.y - b.y);

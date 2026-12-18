@@ -1062,6 +1062,13 @@ First answers from Corban (Dec 12); each part still to be discussed in depth bef
   - A creek in flood shifts small stones in its bed 1 to 3 tiles downstream.
   - A big tree's roots growing over one split it in two.
   - Each shows in the land's log. In a 1,500-year test run (about 95 boulders): about 30 split by roots, about 40 buried, 4 rolled, and small creek stones shifted in most big floods; the count stayed about the same, since new ones also come out as soil wears thin.
+- **Fallen trees and logs (Corban, Dec 17; built in the game and the Land grower).**
+  - A dead tree stands as a snag (a pine about 5 to 15 years, an oak 10 to 30) until its base rots through and it falls. One blown over in a storm goes down at once, downwind, tipping up its roots: a mound of bare soil where pine seed can take hold.
+  - It lies as a log as long as the tree was tall (up to about 7 tiles), pointing the way it fell (toward its more open side when it rots and falls). Fresh logs keep snapped branch stubs; then they go grey, mossy with mushrooms, and soft and flat into a low brown mound. A pine log rots away in about 20 to 40 years, an oak log 40 to 60.
+  - Logs hold soil and add to the topsoil as they rot; fire burns them faster; seed can't take hold on a fresh log.
+  - Walking (Corban chose option B): a big log (over about 60 px long) that's still firm blocks you; small or well-rotted logs you can step over, slowly.
+  - Test (400 years from 3 oaks + 3 pines): about 80 logs on the land at various stages and about 60 snags.
+  - Ideas for later (Corban's to decide): snags and logs as homes and hiding places for creatures; bugs in rotting wood (firefly larvae live in damp rotting logs); nurse logs (seedlings on old logs).
 - **Later (Corban, Dec 17): two new creatures, a blue jay (air) and a squirrel (normal).** They're the acorn carriers: real jays and squirrels bury thousands of acorns and forget many, which is most of how oaks spread.
   - Windstorms tear through a strip of the land (300 to 800 px wide) instead of the whole map at once.
   - Test run, 500 years from 3 oaks + 3 pines: about 600 trees (before: over 3,000), mostly pines; oaks stay few (15 to 25), each with a huge crown. Forests grown before this change are cleared when you next go in (the land is kept).

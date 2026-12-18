@@ -18,7 +18,7 @@ const MAX_TREES = 6000;
 const gr = Math.random;
 const gd = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
-export function newForest(seed = 7) { return { v: 2, seed, year: 0, trees: [], nid: 1, log: [], lastAt: Date.now() }; }
+export function newForest(seed = 7) { return { v: 2, seed, year: 0, trees: [], logs: [], nid: 1, log: [], lastAt: Date.now() }; }
 export const worldW = () => ground.GW * ground.CS, worldH = () => ground.GH * ground.CS;
 
 // ---- a grid of trees, so each tree only looks at its neighbours ----
@@ -74,14 +74,14 @@ function disturb(f, say) {
         if (t.dead || gd(t, c) > r) continue; const small = t.H < (t.sp === "pine" ? 40 : 38);   // (Dec 17: young loblollies die in fires easily; young oaks burn back and sprout again)
         if (small && gr() < (t.sp === "oak" ? 0.45 : 0.6)) { if (t.sp === "oak" && gr() < 0.7) { t.H = 6; t.R = 3; t.base = 0; } else t.dead = 1; k++; }
       }
-      ground.burn(c.x, c.y, r); say(`a ground fire burned through${k ? `, killing ${k} young tree${k > 1 ? "s" : ""}` : ""}`);
+      ground.burn(c.x, c.y, r); burnLogs(f, c.x, c.y, r); say(`a ground fire burned through${k ? `, killing ${k} young tree${k > 1 ? "s" : ""}` : ""}`);
     }
   }
   // a windstorm: tall trees blow over, leaving gaps
   // (Dec 17: a storm tears through a strip of the land, not the whole map at once)
   if (gr() < 1 / EV.storm) {
     const a = gr() * Math.PI, cx = gr() * worldW(), cy = gr() * worldH(), w = 300 + gr() * 500, sa = Math.sin(a), ca = Math.cos(a); let k = 0;
-    for (const t of live) if (!t.dead && Math.abs((t.x - cx) * sa - (t.y - cy) * ca) < w / 2 && gr() < Math.max(0, (t.H - 120) / 400) * 2.5) { t.dead = 6; k++; }
+    for (const t of live) if (!t.dead && Math.abs((t.x - cx) * sa - (t.y - cy) * ca) < w / 2 && gr() < Math.max(0, (t.H - 120) / 400) * 2.5) { t.dead = 1; t.blown = a + Math.PI / 2 + (gr() - 0.5) * 0.6; k++; }   // (blown over, roots and all, downwind)
     if (k) say(`a windstorm tore through, blowing down ${k} tall tree${k > 1 ? "s" : ""}`);
   }
   // lightning: as often as there are grown trees to draw it, a tall one a little more likely
@@ -121,7 +121,13 @@ export function year(f) {
   disturb(f, say);
   const W = worldW(), Hh = worldH();
   for (const t of [...f.trees]) {
-    if (t.dead) { t.dead++; continue; }
+    if (t.dead) {
+      // (Dec 17) a dead tree stands as a snag (a pine about 5 to 15 years, an oak 10 to 30) until its base rots
+      // through and it falls; a tree blown over in a storm goes down at once, roots and all
+      t.dead++; if (!t.snagYears) t.snagYears = t.sp === "pine" ? 5 + gr() * 10 : 10 + gr() * 20;
+      if (t.blown != null || t.dead > t.snagYears) fall(f, t);
+      continue;
+    }
     const s = SPX[t.sp]; t.age++; const L = lightAt(t); t.vig = L;
     // height: pines race for full sun, oaks get by in shade; the ground and this year's water set how fast
     const want = Math.pow(L, t.sp === "pine" ? 1.4 : 0.6) * ground.fit(t.sp, t.x, t.y) * (1 - 0.6 * ground.thirst(t.x, t.y));
@@ -155,20 +161,55 @@ export function year(f) {
         if (f.door && Math.hypot(x - (f.door.c + 0.5) * 32, y - (f.door.r + 1) * 32) < 72) continue; // (the doorway stays clear)
         // (Dec 17) ground cover: pine seed needs bare ground, so grass and above all briar thickets keep it out; acorns get through better
         const cv = ground.coverAt(x, y); if (gr() > (t.sp === "pine" ? 1 - 0.15 * cv.g - 0.6 * cv.s - 0.4 * cv.u : 1 - 0.3 * cv.s - 0.2 * cv.u)) continue;
-        if (close || ground.boulderAt(x, y) || ground.inFlood(x, y) || groundLight(x, y) < s.need || gr() > ground.fit(t.sp, x, y)) continue;
+        if (close || logOn(f, x, y) || ground.boulderAt(x, y) || ground.inFlood(x, y) || groundLight(x, y) < s.need || gr() > ground.fit(t.sp, x, y)) continue;
         plant(f, t.sp, x, y);
       }
     }
   }
-  f.trees = f.trees.filter(t => t.dead < 8);
-  ground.setCanopy(f.trees); ground.liveYear();
+  f.trees = f.trees.filter(t => !t.fallen);
+  logsYear(f);
+  ground.setCanopy(f.trees); ground.setLogs(f.logs); ground.liveYear();
   for (const m of ground.boulderEvents) say(m);
 }
 
 // Trees you bump into: only the trunk, thicker on a bigger tree (radius in px)
 export function trunkHit(f, px, py) {
   if (!grid) buildGrid(f);
-  for (const t of near(px, py, 24)) { if (t.dead > 5) continue; const r = 2 + t.H / 22; if (Math.hypot(px - t.x, (py - t.y) * 1.6) < r) return true; }
+  for (const t of near(px, py, 24)) { const r = 2 + t.H / 22; if (Math.hypot(px - t.x, (py - t.y) * 1.6) < r) return true; }
   return false;
 }
-export function refreshGrid(f) { buildGrid(f); }
+export function refreshGrid(f) { buildGrid(f); if (!f.logs) f.logs = []; }
+
+// ---- fallen trees and logs (Corban, Dec 17) ----
+// A fallen tree lies as a log as long as the tree was tall, pointing the way it fell: downwind in a storm, otherwise
+// toward its more open side. It rots over years (a pine about 20 to 40, an oak about 40 to 60), going grey, then
+// mossy and soft, then a low rotten mound, and then it's topsoil. One blown over alive tips up its roots, leaving
+// a mound of bare soil where pine seed can take hold. Logs hold soil and add to the topsoil as they rot; fire burns
+// them faster. Walking (option B): a big log (over about 60 px long) that's still firm blocks you; small or
+// well-rotted logs you can step over, slowly.
+// Each: {id, sp, x, y (the base), len, ang (radians; 0 = east, down the screen is +), w (width), age, life, roots, seed}
+function fall(f, t) {
+  t.fallen = true;
+  if (t.H < 25) return;                       // a sapling just rots where it stands
+  const ang = t.blown != null ? t.blown : (t.lean >= 0 ? 0 : Math.PI) + (gr() - 0.5) * 2.2;
+  const lg = { id: f.nid++, sp: t.sp, x: t.x, y: t.y, len: Math.round(t.H * 0.92), ang, w: Math.max(4, Math.round(3 + t.H / 16)), age: 0,
+    life: Math.round(t.sp === "pine" ? 20 + gr() * 20 : 40 + gr() * 25), roots: t.blown != null && t.dead <= 2, seed: t.seed };
+  f.logs.push(lg);
+  if (lg.roots) ground.bareSoil(t.x, t.y);    // the tipped-up roots leave bare soil
+}
+function logsYear(f) {
+  for (const lg of f.logs) lg.age++;
+  f.logs = f.logs.filter(lg => lg.age < lg.life);
+}
+// the log's line on the ground, and how far a point is from it (world px)
+const logEnd = lg => ({ x: lg.x + Math.cos(lg.ang) * lg.len, y: lg.y + Math.sin(lg.ang) * lg.len });
+function logDist(lg, px, py) {
+  const e = logEnd(lg), dx = e.x - lg.x, dy = e.y - lg.y, L2 = dx * dx + dy * dy || 1;
+  const t = Math.max(0, Math.min(1, ((px - lg.x) * dx + (py - lg.y) * dy) / L2));
+  return Math.hypot(px - (lg.x + dx * t), py - (lg.y + dy * t));
+}
+export const logStage = lg => lg.age / lg.life;   // 0 fresh, 1 gone
+export function logBlocks(f, px, py) { return (f.logs || []).some(lg => lg.len > 60 && logStage(lg) < 0.5 && logDist(lg, px, py) < lg.w * 0.6 + 2); }
+export function logSlows(f, px, py) { return (f.logs || []).some(lg => logDist(lg, px, py) < lg.w * 0.6 + 4); }
+export function logOn(f, x, y) { return (f.logs || []).some(lg => logStage(lg) < 0.3 && logDist(lg, x, y) < lg.w * 0.6 + 2); }
+export function burnLogs(f, x, y, r) { for (const lg of f.logs || []) if (Math.hypot(lg.x - x, lg.y - y) < r) lg.age += Math.round(lg.life * 0.35); }
