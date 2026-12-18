@@ -1068,6 +1068,7 @@ First answers from Corban (Dec 12); each part still to be discussed in depth bef
   - Logs hold soil and add to the topsoil as they rot; fire burns them faster; seed can't take hold on a fresh log.
   - Walking (Corban chose option B): a big log (over about 60 px long) that's still firm blocks you; small or well-rotted logs you can step over, slowly.
   - Test (400 years from 3 oaks + 3 pines): about 80 logs on the land at various stages and about 60 snags.
+  - **Water and logs and boulders (Corban, Dec 17):** water now meets logs and boulders as small raised bumps (a big fresh log about as high as a boulder; a rotting log lower each year). Rain runs around them and drops its soil behind them, building little steps of soil uphill of logs on slopes; in a creek they back water into a pool, and a logjam can turn the creek. A log's pool drains away as it rots. Ground height, soil and erosion are otherwise unchanged. Test: water on the land about 2 to 4% (as before), with small pools beside logs in creeks.
   - Ideas for later (Corban's to decide): snags and logs as homes and hiding places for creatures; bugs in rotting wood (firefly larvae live in damp rotting logs); nurse logs (seedlings on old logs).
 - **Later (Corban, Dec 17): two new creatures, a blue jay (air) and a squirrel (normal).** They're the acorn carriers: real jays and squirrels bury thousands of acorns and forget many, which is most of how oaks spread.
   - Windstorms tear through a strip of the land (300 to 800 px wide) instead of the whole map at once.

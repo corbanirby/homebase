@@ -9,7 +9,7 @@ export const ground=(()=>{
 const GW=120,GH=90,CS=32,N=GW*GH; // one cell = one 32 px tile
 const GP={seed:7,hills:55,ridge:40,rough:45,rain:60};
 const rng=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
-let LC=null,BO=[],boGrid=new Map(),Gc,Sb,Uf,PT,B,S,U,K,GR,EB,ES,burnT,floodT,flooded,canopy,cover,F,acc,W2,LIT,R,BASE,edge,yr=0,yearR=1,yearKind='';
+let LOGS=[],LC=null,BO=[],boGrid=new Map(),Gc,Sb,Uf,PT,B,S,U,K,GR,EB,ES,burnT,floodT,flooded,canopy,cover,F,acc,W2,LIT,R,BASE,edge,yr=0,yearR=1,yearKind='';
 // ---- the rock underneath (Dec 17): the Piedmont's old rock comes in bands (gneiss and schist, some harder, some softer,
 // running northeast) with a few bodies of granite pushed up into it. Granite weathers and wears down far more slowly, so over
 // the land's long past it's left standing as domes and flat outcrops with thin soil (like Stone Mountain, Arabia and Panola),
@@ -23,8 +23,12 @@ function hardRock(seed){const r=rng(seed*131+7),nz=noise2(r);K=new Float32Array(
 function noise2(r){const g=[];const n=33;for(let i=0;i<n*n;i++)g.push(r()*2-1);return(x,y)=>{const xi=Math.floor(x),yi=Math.floor(y),fx=x-xi,fy=y-yi,u=fx*fx*(3-2*fx),v=fy*fy*(3-2*fy);
   const a=g[((yi%n+n)%n)*n+((xi%n+n)%n)],b=g[((yi%n+n)%n)*n+(((xi+1)%n+n)%n)],c=g[(((yi+1)%n+n)%n)*n+((xi%n+n)%n)],d=g[(((yi+1)%n+n)%n)*n+(((xi+1)%n+n)%n)];return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v}}
 const H=i=>B[i]+S[i]+U[i];
+// what water meets (Dec 17): the ground plus logs and boulders lying on it. Rain runs around them and drops its soil
+// behind them (a log across a slope builds a little step of soil uphill); in a creek they back water up into a pool,
+// and a logjam can turn the creek. A log rots lower, so its pool drains away in time.
+let OB=null;const Hw=i=>B[i]+S[i]+U[i]+(OB?OB[i]:0);
 function hAt(x,y){const xi=Math.max(0,Math.min(GW-2,Math.floor(x))),yi=Math.max(0,Math.min(GH-2,Math.floor(y))),fx=x-xi,fy=y-yi,i=yi*GW+xi;
-  const a=H(i),b=H(i+1),c=H(i+GW),d=H(i+GW+1);return{h:a*(1-fx)*(1-fy)+b*fx*(1-fy)+c*(1-fx)*fy+d*fx*fy,gx:(b-a)*(1-fy)+(d-c)*fy,gy:(c-a)*(1-fx)+(d-b)*fx}}
+  const a=Hw(i),b=Hw(i+1),c=Hw(i+GW),d=Hw(i+GW+1);return{h:a*(1-fx)*(1-fy)+b*fx*(1-fy)+c*(1-fx)*fy+d*fx*fy,gx:(b-a)*(1-fy)+(d-c)*fy,gy:(c-a)*(1-fx)+(d-b)*fx}}
 function erode(i,amt){ // topsoil first, then soil, then rock (much harder); never below base level, never the border
   if(edge[i])return 0;amt=Math.min(amt,Math.max(0,H(i)-BASE));
   const fromU=Math.min(U[i],amt);U[i]-=fromU;amt-=fromU;
@@ -72,7 +76,7 @@ function initCover(){Gc=new Float32Array(N);Sb=new Float32Array(N);Uf=new Float3
   for(let i=0;i<N;i++){const soil=S[i]+U[i];if(soil<0.006||isWater(i))continue;Gc[i]=0.8*Math.min(1,soil/0.03);Sb[i]=Math.max(0,PT[i]-0.55)*0.8}}
 function coverYear(){const dry=yearR<0.7;
   for(let i=0;i<N;i++){const soil=S[i]+U[i];
-    if(soil<0.006||F[i]-H(i)>0.0015||acc[i]>creekT()){Gc[i]*=0.6;Sb[i]*=0.6;Uf[i]*=0.6;continue}
+    if(soil<0.006||F[i]-Hw(i)>0.0015||acc[i]>creekT()){Gc[i]*=0.6;Sb[i]*=0.6;Uf[i]*=0.6;continue}
     const light=1-0.85*canopy[i],moist=wetAt(i),thin=Math.min(1,soil/0.03);
     let tg=Math.max(0,Math.min(1,light*1.25-0.2))*(1-0.45*Sb[i])*thin,ts=Math.max(0,1-Math.abs(light-0.62)*2.2)*PT[i]*(0.5+0.5*moist)*thin,  /* briars: in patches, thickest at forest edges (part shade) */tu=Math.max(0,Math.min(1,(0.65-light)*1.8))*(0.45+0.55*moist)*thin;
     if(dry){tg*=0.7;tu*=0.85}
@@ -88,11 +92,15 @@ function newYear(){const r=Math.random,g=Math.sqrt(-2*Math.log(r()+1e-9))*Math.c
 // a flood: in a very wet year creeks spill over the low ground beside them (their floodplain), the higher the
 // water the wider; the water leaves fresh silt (new soil) behind
 function flood(){flooded.fill(0);if(yearR<1.3)return 0;const depth=(yearR-1.25)*0.012,lvl=new Float32Array(N).fill(-9),dist=new Uint8Array(N),reach=3+Math.round((yearR-1.3)*35),q=[],cT=creekT(); // (spreads at most a few metres to about 20 m from the creek)
-  for(let i=0;i<N;i++)if(acc[i]>cT*1.5){lvl[i]=H(i)+depth;q.push(i)}
+  for(let i=0;i<N;i++)if(acc[i]>cT*1.5){lvl[i]=Hw(i)+depth;q.push(i)}
   let n=0;for(let k=0;k<q.length;k++){const i=q[k],x=i%GW,y=(i/GW)|0;for(const [ox,oy] of [[1,0],[-1,0],[0,1],[0,-1]]){const X=x+ox,Y=y+oy;if(X<1||Y<1||X>=GW-1||Y>=GH-1)continue;const j=Y*GW+X;
-    if(lvl[j]>-9||H(j)>=lvl[i]||dist[i]>=reach)continue;lvl[j]=lvl[i]-0.0004;dist[j]=dist[i]+1;q.push(j);flooded[j]=1;floodT[j]=0;n++;S[j]+=0.0008*Math.min(1,(lvl[i]-H(j))/depth)}}
+    if(lvl[j]>-9||Hw(j)>=lvl[i]||dist[i]>=reach)continue;lvl[j]=lvl[i]-0.0004;dist[j]=dist[i]+1;q.push(j);flooded[j]=1;floodT[j]=0;n++;S[j]+=0.0008*Math.min(1,(lvl[i]-H(j))/depth)}}
   return n/N}
-function liveYear(){
+function obstacles(){OB=new Float32Array(N);
+  for(const lg of LOGS){const st=lg.age/lg.life,h=lg.w*0.0003*(1-st*0.8),n=Math.ceil(lg.len/16);
+    for(let k=0;k<=n;k++){const i=cell(lg.x+Math.cos(lg.ang)*lg.len*k/n,lg.y+Math.sin(lg.ang)*lg.len*k/n);OB[i]=Math.max(OB[i],h)}}
+  for(const b of BO){const i=cell(b.x,b.y);OB[i]=Math.max(OB[i],b.r*0.00015*(1-(b.sink||0)))}}
+function liveYear(){obstacles();
   for(let i=0;i<N;i++){const g=grass(i);cover[i]=Math.max(canopy[i],g);
     // topsoil: fallen leaves and needles rot into dark topsoil; it builds under trees, much less under grass
     U[i]+=0.00012*canopy[i]+0.00003*Gc[i]+0.00006*(Sb[i]+Uf[i])+(LC?0.00008*LC[i]:0); /* (rotting logs too) */U[i]-=U[i]*0.02;burnT[i]=Math.min(99,burnT[i]+1);floodT[i]=Math.min(99,floodT[i]+1)}
@@ -110,9 +118,9 @@ function analyse(){
   F=new Float32Array(N);const done=new Uint8Array(N);const heap=[];
   const push=(i,h)=>{heap.push([h,i]);let c=heap.length-1;while(c>0){const p=(c-1)>>1;if(heap[p][0]<=heap[c][0])break;[heap[p],heap[c]]=[heap[c],heap[p]];c=p}};
   const pop=()=>{const t=heap[0],l=heap.pop();if(heap.length){heap[0]=l;let c=0;for(;;){const a=2*c+1,b=a+1;let m=c;if(a<heap.length&&heap[a][0]<heap[m][0])m=a;if(b<heap.length&&heap[b][0]<heap[m][0])m=b;if(m===c)break;[heap[m],heap[c]]=[heap[c],heap[m]];c=m}}return t};
-  for(let x=0;x<GW;x++)for(const y of [0,GH-1]){const i=y*GW+x;F[i]=H(i);done[i]=1;push(i,F[i])}
-  for(let y=1;y<GH-1;y++)for(const x of [0,GW-1]){const i=y*GW+x;F[i]=H(i);done[i]=1;push(i,F[i])}
-  while(heap.length){const [h,i]=pop();const x=i%GW,y=(i/GW)|0;for(const [ox,oy] of [[1,0],[-1,0],[0,1],[0,-1]]){const X=x+ox,Y=y+oy;if(X<0||Y<0||X>=GW||Y>=GH)continue;const j=Y*GW+X;if(done[j])continue;done[j]=1;F[j]=Math.max(H(j),h+1e-6);push(j,F[j])}}
+  for(let x=0;x<GW;x++)for(const y of [0,GH-1]){const i=y*GW+x;F[i]=Hw(i);done[i]=1;push(i,F[i])}
+  for(let y=1;y<GH-1;y++)for(const x of [0,GW-1]){const i=y*GW+x;F[i]=Hw(i);done[i]=1;push(i,F[i])}
+  while(heap.length){const [h,i]=pop();const x=i%GW,y=(i/GW)|0;for(const [ox,oy] of [[1,0],[-1,0],[0,1],[0,-1]]){const X=x+ox,Y=y+oy;if(X<0||Y<0||X>=GW||Y>=GH)continue;const j=Y*GW+X;if(done[j])continue;done[j]=1;F[j]=Math.max(Hw(j),h+1e-6);push(j,F[j])}}
   acc=new Float32Array(N);for(let i=0;i<N;i++)acc[i]=1-0.35*canopy[i];const order=[...Array(N).keys()].sort((a,b)=>F[b]-F[a]);
   for(const i of order){const x=i%GW,y=(i/GW)|0;let best=-1,bh=F[i];for(let oy=-1;oy<=1;oy++)for(let ox=-1;ox<=1;ox++){if(!ox&&!oy)continue;const X=x+ox,Y=y+oy;if(X<0||Y<0||X>=GW||Y>=GH)continue;const j=Y*GW+X;if(F[j]<bh){bh=F[j];best=j}}if(best>=0)acc[best]+=acc[i]}
   W2=new Float32Array(N);for(let y=0;y<GH;y++)for(let x=0;x<GW;x++){let s2=0,n=0;for(let oy=-2;oy<=2;oy++)for(let ox=-2;ox<=2;ox++){const X=x+ox,Y=y+oy;if(X<0||Y<0||X>=GW||Y>=GH)continue;s2+=Math.log(Math.max(1,acc[Y*GW+X]));n++}W2[y*GW+x]=s2/n}
@@ -121,7 +129,7 @@ function analyse(){
     const nl=Math.hypot(hx,hy,1);LIT[i]=Math.max(0,(-hx/nl)*sun[0]+(-hy/nl)*sun[1]+(1/nl)*sun[2])}}
 const creekT=()=>260+(100-GP.rain)*4;
 const cell=(wx,wy)=>Math.max(0,Math.min(GH-1,Math.floor(wy/CS)))*GW+Math.max(0,Math.min(GW-1,Math.floor(wx/CS)));
-const isWater=i=>F[i]-H(i)>0.0015||acc[i]>creekT();
+const isWater=i=>F[i]-Hw(i)>0.0015||acc[i]>creekT();
 const wetAt=i=>Math.min(1,W2[i]/Math.log(60)*0.9+(isWater(i)?1:0));
 // ---- what a spot offers a tree (Dec 17): pines take dry, thin, sunny ground; oaks want deeper, moister soil ----
 function fit(sp,wx,wy){const i=cell(wx,wy);if(isWater(i))return 0;
@@ -151,9 +159,9 @@ function cellLook(view='both'){
   const cb=(x,y)=>{let s=0,n=0;for(let oy=-1;oy<=1;oy++)for(let ox=-1;ox<=1;ox++){const X=x+ox,Y=y+oy;if(X<0||Y<0||X>=GW||Y>=GH)continue;s+=canopy[Y*GW+X];n++}return s/n};
   for(let y=0;y<GH;y++)for(let x=0;x<GW;x++){const i=y*GW+x;
     const hx=(H(Math.min(i+1,y*GW+GW-1))-H(Math.max(i-1,y*GW)))*22,hy=(H(Math.min(i+GW,N-1))-H(Math.max(i-GW,0)))*22,lit=LIT[i];
-    const lake=F[i]-H(i)>0.0015,creek=acc[i]>cT,wet=wetAt(i),soil=S[i]+U[i];
+    const lake=F[i]-Hw(i)>0.0015,creek=acc[i]>cT,wet=wetAt(i),soil=S[i]+U[i];
     let base;
-    if(lake||creek){const dep=lake?Math.min(1,(F[i]-H(i))*60):Math.min(1,Math.log(acc[i]/cT)/3);base=mix(C.water,C.deep,dep);wat[i]=lake?2:1;if(!lake&&GR[i]>0&&S[i]<0.03)base=mix(base,C.gran,0.45)}
+    if(lake||creek){const dep=lake?Math.min(1,(F[i]-Hw(i))*60):Math.min(1,Math.log(acc[i]/cT)/3);base=mix(C.water,C.deep,dep);wat[i]=lake?2:1;if(!lake&&GR[i]>0&&S[i]<0.03)base=mix(base,C.gran,0.45)}
     else if(soil<0.006)base=GR[i]>0?mix(C.gran,C.granD,Math.min(1,(0.006-soil)/0.006*0.5)):mix(C.rock,C.rockD,Math.min(1,(0.006-soil)/0.006*0.6));
     else{base=wet>0.62?mix(C.lush,C.mud,(wet-0.62)/0.38*0.6):wet>0.3?mix(C.grass,C.lush,(wet-0.3)/0.32):mix(C.dry,C.grass,wet/0.3);
       base=mix(base,C.bare,Math.max(0,0.55-Gc[i]-Uf[i]*0.5)*(1-cb(x,y)));             // little grass: bare dirt
@@ -182,7 +190,7 @@ const b2f=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;
 // beds over harder rock. Every 20 years a few more come out where the soil has worn thin.
 // Each: x, y (world px, where it sits), r (half its width, px), kind ('granite' light and round, 'gneiss' darker, banded)
 function slopeAt(i){const x=i%GW,y=(i/GW)|0;const hx=(H(Math.min(i+1,y*GW+GW-1))-H(Math.max(i-1,y*GW)))*22,hy=(H(Math.min(i+GW,N-1))-H(Math.max(i-GW,0)))*22;return Math.hypot(hx,hy)}
-function boChance(i){if(edge[i]||F[i]-H(i)>0.0015)return 0;const soil=S[i]+U[i],creek=acc[i]>creekT(),st=slopeAt(i);
+function boChance(i){if(edge[i]||F[i]-Hw(i)>0.0015)return 0;const soil=S[i]+U[i],creek=acc[i]>creekT(),st=slopeAt(i);
   if(GR[i]>0&&soil>=0.006&&soil<0.03)return 0.2;            // the rim of an outcrop
   if(GR[i]>0&&soil<0.006)return 0.025;                      // loose on bare granite
   if(creek&&soil<0.03&&K[i]<0.95)return 0.08;               // a creek bed over harder rock
@@ -239,7 +247,7 @@ function load(o){if(!o||o.v!==1)return false;Object.assign(GP,o.GP);hardRock(GP.
   B=b2f(o.B);S=b2f(o.S);U=b2f(o.U);burnT=b2f(o.burnT);floodT=b2f(o.floodT);flooded=new Uint8Array(N);canopy=new Float32Array(N);cover=new Float32Array(N);
   edge=new Uint8Array(N);for(let y=0;y<GH;y++)for(let x=0;x<GW;x++)if(x<2||y<2||x>=GW-2||y>=GH-2)edge[y*GW+x]=1;EB=new Float32Array(N);ES=new Float32Array(N);for(let i=0;i<N;i++){EB[i]=B[i];ES[i]=S[i]};
   analyse();if(o.Gc){Gc=b2f(o.Gc);Sb=b2f(o.Sb);Uf=b2f(o.Uf);patches()}else initCover();if(o.BO){BO=[];boGrid=new Map();for(const b of o.BO){if(b.s0==null){const j=cell(b.x,b.y);b.s0=S[j]+U[j];b.sink=0}BO.push(b);const k=Math.floor(b.x/128)+','+Math.floor(b.y/128);let a=boGrid.get(k);if(!a)boGrid.set(k,a=[]);a.push(b)}}else placeBoulders();ver++;return true}
-const lakeAt=(col,row)=>{const x=Math.floor(col),y=Math.floor(row);if(x<0||y<0||x>=GW||y>=GH)return true;const i=y*GW+x;return F[i]-H(i)>0.0015};
+const lakeAt=(col,row)=>{const x=Math.floor(col),y=Math.floor(row);if(x<0||y<0||x>=GW||y>=GH)return true;const i=y*GW+x;return F[i]-Hw(i)>0.0015};
 const creekAt=(col,row)=>{const x=Math.floor(col),y=Math.floor(row);if(x<0||y<0||x>=GW||y>=GH)return false;const i=y*GW+x;return acc[i]>creekT()||!!flooded[i]};
 // a dry, open spot near the middle for the door
 function doorSpot(){let best=null,bs=-1;for(let y=8;y<GH-8;y++)for(let x=8;x<GW-8;x++){const i=y*GW+x;if(isWater(i)||S[i]+U[i]<0.006)continue;
@@ -248,7 +256,7 @@ return {GW,GH,CS,N,newLand(o){newLand(o);ver++},liveYear(){liveYear();ver++},new
   get yearKind(){return yearKind},get yearR(){return yearR},inFlood:(wx,wy)=>!!flooded[cell(wx,wy)],okSpot:(wx,wy)=>{const i=cell(wx,wy);return !boulderAt(wx,wy)&&!isWater(i)&&S[i]+U[i]>=0.006},
   cellLook,get ver(){return ver},get boulders(){return BO},
   // logs on each tile (Dec 17): they hold soil and rot into topsoil
-  setLogs(logs){LC=new Float32Array(N);for(const lg of logs){const n=Math.ceil(lg.len/16);for(let k=0;k<=n;k++){const x=lg.x+Math.cos(lg.ang)*lg.len*k/n,y=lg.y+Math.sin(lg.ang)*lg.len*k/n;const i=cell(x,y);LC[i]=Math.min(1,LC[i]+0.5)}}},
+  setLogs(logs){LOGS=logs;LC=new Float32Array(N);for(const lg of logs){const n=Math.ceil(lg.len/16);for(let k=0;k<=n;k++){const x=lg.x+Math.cos(lg.ang)*lg.len*k/n,y=lg.y+Math.sin(lg.ang)*lg.len*k/n;const i=cell(x,y);LC[i]=Math.min(1,LC[i]+0.5)}}},
   // roots tipped up by a falling tree: bare soil, where pine seed can take hold
   bareSoil(wx,wy){const c=Math.floor(wx/CS),r=Math.floor(wy/CS);for(let y=r-1;y<=r+1;y++)for(let x=c-1;x<=c+1;x++){if(x<0||y<0||x>=GW||y>=GH)continue;const i=y*GW+x;Gc[i]*=0.2;Sb[i]*=0.2;Uf[i]*=0.3}ver++},get boulderEvents(){return boEvents},plantCell:(c,r)=>{const i=r*GW+c;if(S[i]+U[i]<0.006||isWater(i)||Sb[i]+Uf[i]<0.12)return null;return{s:Sb[i],u:Uf[i],wet:wetAt(i)}},coverAt:(wx,wy)=>{const i=cell(wx,wy);return{g:Gc[i],s:Sb[i],u:Uf[i]}},briarAt:(col,row)=>{const x=Math.floor(col),y=Math.floor(row);if(x<0||y<0||x>=GW||y>=GH)return false;return Sb[y*GW+x]>0.55},boNear,boulderHit,boulderAt,clearBoulders,rockSpot:()=>{for(let i=0;i<N;i++)if(GR[i]>0.6&&S[i]+U[i]<0.006)return{c:i%GW,r:(i/GW)|0};return null},save,load,lakeAt,creekAt,doorSpot,get yr(){return yr},get ready(){return !!B}};
 })();
