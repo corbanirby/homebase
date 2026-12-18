@@ -9,7 +9,7 @@ export const ground=(()=>{
 const GW=120,GH=90,CS=32,N=GW*GH; // one cell = one 32 px tile
 const GP={seed:7,hills:55,ridge:40,rough:45,rain:60};
 const rng=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
-let B,S,U,K,GR,EB,ES,burnT,floodT,flooded,canopy,cover,F,acc,W2,LIT,R,BASE,edge,yr=0,yearR=1,yearKind='';
+let BO=[],boGrid=new Map(),B,S,U,K,GR,EB,ES,burnT,floodT,flooded,canopy,cover,F,acc,W2,LIT,R,BASE,edge,yr=0,yearR=1,yearKind='';
 // ---- the rock underneath (Dec 17): the Piedmont's old rock comes in bands (gneiss and schist, some harder, some softer,
 // running northeast) with a few bodies of granite pushed up into it. Granite weathers and wears down far more slowly, so over
 // the land's long past it's left standing as domes and flat outcrops with thin soil (like Stone Mountain, Arabia and Panola),
@@ -55,7 +55,7 @@ function newLand(o={}){Object.assign(GP,o);
     B[y*GW+x]=0.35+h*amp*0.16+ridge*amp*0.32+GR[y*GW+x]*0.14*(0.5+amp);S[y*GW+x]=GR[y*GW+x]>0?0.002:0.06}
   BASE=9;for(let i=0;i<N;i++)BASE=Math.min(BASE,B[i]);edge=new Uint8Array(N);
   for(let y=0;y<GH;y++)for(let x=0;x<GW;x++)if(x<2||y<2||x>=GW-2||y>=GH-2)edge[y*GW+x]=1;EB=new Float32Array(N);ES=new Float32Array(N);for(let i=0;i<N;i++){EB[i]=B[i];ES[i]=S[i]};
-  past(600);for(let i=0;i<N;i++)U[i]=0.0015;analyse();}
+  past(600);for(let i=0;i<N;i++)U[i]=0.0015;analyse();placeBoulders();}
 // ---- one real year, next to the trees ----
 // cover: trees' crowns (and their roots, under them) or grass; grass is gone for a few years after a fire
 function grass(i){return (S[i]+U[i]<0.006?0.15:0.7)*Math.min(1,burnT[i]/4)}
@@ -77,7 +77,7 @@ function liveYear(){
     U[i]+=0.00012*canopy[i]+0.00003*g;U[i]-=U[i]*0.02;burnT[i]=Math.min(99,burnT[i]+1);floodT[i]=Math.min(99,floodT[i]+1)}
   rain(Math.round(GP.rain*3*yearR),i=>Math.pow(1-cover[i],2)*0.9+0.004); // under forest almost nothing moves; burnt slopes wash
   weather(0.0005/150);                                              // rock turns to soil, at its real (slow) pace
-  slide();holdEdges();yr++;if(yr%3===0)analyse();}
+  slide();holdEdges();yr++;if(yr%3===0)analyse();if(yr%20===0)emerge();}
 // the map's border is where creeks leave the land for the river: it's held at its height, and whatever soil the water
 // carries there is gone downstream. (Dec 17: before, soil piled up along the border year after year until it
 // dammed the land and, after a few thousand wet years, flooded it into one lake)
@@ -150,17 +150,43 @@ function cellLook(view='both'){
 // ---- saving: the land as numbers (bedrock, soil, topsoil, fire and flood marks), base64 ----
 const f2b=a=>{const u=new Uint8Array(a.buffer);let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)};
 const b2f=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return new Float32Array(u.buffer)};
-function save(){return{v:1,GP:{...GP},yr,BASE,B:f2b(B),S:f2b(S),U:f2b(U),burnT:f2b(burnT),floodT:f2b(floodT)}}
+
+// ---- boulders (Dec 17) ----
+// Granite weathers underground into rounded cores; where the soil around them washes away they're left on the surface:
+// in clusters round the rim of an outcrop, loose on bare rock, on steep slopes where the soil is thin, and in creek
+// beds over harder rock. Every 20 years a few more come out where the soil has worn thin.
+// Each: x, y (world px, where it sits), r (half its width, px), kind ('granite' light and round, 'gneiss' darker, banded)
+function slopeAt(i){const x=i%GW,y=(i/GW)|0;const hx=(H(Math.min(i+1,y*GW+GW-1))-H(Math.max(i-1,y*GW)))*22,hy=(H(Math.min(i+GW,N-1))-H(Math.max(i-GW,0)))*22;return Math.hypot(hx,hy)}
+function boChance(i){if(edge[i]||F[i]-H(i)>0.0015)return 0;const soil=S[i]+U[i],creek=acc[i]>creekT(),st=slopeAt(i);
+  if(GR[i]>0&&soil>=0.006&&soil<0.03)return 0.2;            // the rim of an outcrop
+  if(GR[i]>0&&soil<0.006)return 0.025;                      // loose on bare granite
+  if(creek&&soil<0.03&&K[i]<0.95)return 0.08;               // a creek bed over harder rock
+  if(st>0.3&&soil<0.03)return 0.05;                         // a steep slope with thin soil
+  return soil<0.02?0.01:0.0015}                             // the odd field stone
+function addBoulder(r2,x,y,big){const i=cell(x,y),near=GR[i]>0||(x/CS>1&&GR[Math.max(0,i-1)]>0)||(GR[Math.min(N-1,i+1)]>0);
+  const r=big?9+r2()*19:5+r2()*9;for(const b of boNear(x,y,60))if(Math.hypot(b.x-x,b.y-y)<(b.r+r)*0.85)return null;
+  const b={id:BO.length?BO[BO.length-1].id+1:1,x:Math.round(x),y:Math.round(y),r:Math.round(r),kind:near||K[i]<0.95?'granite':'gneiss',seed:1+Math.floor(r2()*9998)};
+  BO.push(b);const k=Math.floor(b.x/128)+','+Math.floor(b.y/128);let a=boGrid.get(k);if(!a)boGrid.set(k,a=[]);a.push(b);return b}
+function boNear(x,y,rad){const out=[];for(let gy=Math.floor((y-rad)/128);gy<=Math.floor((y+rad)/128);gy++)for(let gx=Math.floor((x-rad)/128);gx<=Math.floor((x+rad)/128);gx++){const a=boGrid.get(gx+','+gy);if(a)out.push(...a)}return out}
+function cluster(r2,i){const x=(i%GW+r2())*CS,y=(((i/GW)|0)+r2())*CS,n=GR[i]>0?1+Math.floor(r2()*3):1;
+  const first=addBoulder(r2,x,y,true);if(!first)return;for(let k=1;k<n;k++){const a=r2()*6.28,d=first.r+10+r2()*14;addBoulder(r2,x+Math.cos(a)*d,y+Math.sin(a)*d*0.8,r2()<0.4)}}
+function placeBoulders(){BO=[];boGrid=new Map();const r2=rng(GP.seed*977+5);for(let i=0;i<N;i++){const p=boChance(i);if(p&&r2()<p)cluster(r2,i)}ver++}
+function emerge(){const r2=rng(GP.seed*31+yr);for(let k=0;k<40;k++){const i=Math.floor(r2()*N);if(S[i]+U[i]<0.02&&r2()<boChance(i)*0.5&&!boNear((i%GW+.5)*CS,(((i/GW)|0)+.5)*CS,40).length)cluster(r2,i)}}
+function clearBoulders(c,r,rad){const x0=(c+0.5)*CS,y0=(r+1)*CS;BO=BO.filter(b=>Math.hypot(b.x-x0,b.y-y0)>rad);boGrid=new Map();for(const b of BO){const k=Math.floor(b.x/128)+','+Math.floor(b.y/128);let a=boGrid.get(k);if(!a)boGrid.set(k,a=[]);a.push(b)}ver++}
+// you bump into a boulder's base (an oval a little flatter than it is wide)
+const boulderHit=(px,py)=>boNear(px,py,40).some(b=>((px-b.x)/(b.r*0.9))**2+((py-b.y+b.r*0.15)/(b.r*0.5))**2<1);
+const boulderAt=(x,y,pad=4)=>boNear(x,y,40+pad).some(b=>Math.hypot(b.x-x,(b.y-y)*1.4)<b.r+pad);
+function save(){return{v:1,BO,GP:{...GP},yr,BASE,B:f2b(B),S:f2b(S),U:f2b(U),burnT:f2b(burnT),floodT:f2b(floodT)}}
 function load(o){if(!o||o.v!==1)return false;Object.assign(GP,o.GP);hardRock(GP.seed);R=rng(GP.seed*7919+3+(o.yr||0));yr=o.yr||0;BASE=o.BASE;
   B=b2f(o.B);S=b2f(o.S);U=b2f(o.U);burnT=b2f(o.burnT);floodT=b2f(o.floodT);flooded=new Uint8Array(N);canopy=new Float32Array(N);cover=new Float32Array(N);
   edge=new Uint8Array(N);for(let y=0;y<GH;y++)for(let x=0;x<GW;x++)if(x<2||y<2||x>=GW-2||y>=GH-2)edge[y*GW+x]=1;EB=new Float32Array(N);ES=new Float32Array(N);for(let i=0;i<N;i++){EB[i]=B[i];ES[i]=S[i]};
-  analyse();ver++;return true}
+  analyse();if(o.BO){BO=[];boGrid=new Map();for(const b of o.BO){BO.push(b);const k=Math.floor(b.x/128)+','+Math.floor(b.y/128);let a=boGrid.get(k);if(!a)boGrid.set(k,a=[]);a.push(b)}}else placeBoulders();ver++;return true}
 const lakeAt=(col,row)=>{const x=Math.floor(col),y=Math.floor(row);if(x<0||y<0||x>=GW||y>=GH)return true;const i=y*GW+x;return F[i]-H(i)>0.0015};
 const creekAt=(col,row)=>{const x=Math.floor(col),y=Math.floor(row);if(x<0||y<0||x>=GW||y>=GH)return false;const i=y*GW+x;return acc[i]>creekT()||!!flooded[i]};
 // a dry, open spot near the middle for the door
 function doorSpot(){let best=null,bs=-1;for(let y=8;y<GH-8;y++)for(let x=8;x<GW-8;x++){const i=y*GW+x;if(isWater(i)||S[i]+U[i]<0.006)continue;
   const d=Math.hypot(x-GW/2,y-GH/2),sc=1/(1+d)*(1-wetAt(i)*0.5);if(sc>bs){bs=sc;best={c:x,r:y}}}return best||{c:GW>>1,r:GH>>1}}
 return {GW,GH,CS,N,newLand(o){newLand(o);ver++},liveYear(){liveYear();ver++},newYear,flood,thirst,setCanopy,fit,burn:(x,y,r)=>{burn(x,y,r);ver++},
-  get yearKind(){return yearKind},get yearR(){return yearR},inFlood:(wx,wy)=>!!flooded[cell(wx,wy)],okSpot:(wx,wy)=>{const i=cell(wx,wy);return !isWater(i)&&S[i]+U[i]>=0.006},
-  cellLook,get ver(){return ver},rockSpot:()=>{for(let i=0;i<N;i++)if(GR[i]>0.6&&S[i]+U[i]<0.006)return{c:i%GW,r:(i/GW)|0};return null},save,load,lakeAt,creekAt,doorSpot,get yr(){return yr},get ready(){return !!B}};
+  get yearKind(){return yearKind},get yearR(){return yearR},inFlood:(wx,wy)=>!!flooded[cell(wx,wy)],okSpot:(wx,wy)=>{const i=cell(wx,wy);return !boulderAt(wx,wy)&&!isWater(i)&&S[i]+U[i]>=0.006},
+  cellLook,get ver(){return ver},get boulders(){return BO},boNear,boulderHit,boulderAt,clearBoulders,rockSpot:()=>{for(let i=0;i<N;i++)if(GR[i]>0.6&&S[i]+U[i]<0.006)return{c:i%GW,r:(i/GW)|0};return null},save,load,lakeAt,creekAt,doorSpot,get yr(){return yr},get ready(){return !!B}};
 })();

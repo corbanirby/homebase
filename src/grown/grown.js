@@ -22,6 +22,7 @@ export function openGrown() {
       forest = o.forest;
       // (Dec 17: trees were spread out to the player's scale; a forest grown the old, crowded way is cleared, the land kept)
       if ((forest.v || 1) < 2) { forest = { ...newForest(forest.seed), door: forest.door, lastAt: Date.now() }; }
+      if (forest.door) ground.clearBoulders(forest.door.c, forest.door.r, 110);
       refreshGrid(forest); ground.setCanopy(forest.trees); return forest;
     }
   } catch (e) { /* start over */ }
@@ -31,6 +32,7 @@ export function newGrown(seed = 1 + Math.floor(Math.random() * 998)) {
   ground.newLand({ seed });
   forest = newForest(seed);
   forest.door = ground.doorSpot();
+  ground.clearBoulders(forest.door.c, forest.door.r, 110);   // (the doorway stays clear)
   saveGrown();
   return forest;
 }

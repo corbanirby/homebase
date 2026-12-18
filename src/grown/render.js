@@ -6,6 +6,7 @@ import { TS } from "../config.js";
 import { ground } from "./ground.js";
 import { treeArt, ART_W, ART_GY } from "./treeArt.js";
 import { paintChunk, chunkAt, resetChunks, CH } from "./paint.js";
+import { boulderArt, boulderShadow, resetBoulderArt } from "./boulders.js";
 import { drawPlayer, drawDoorAt, drawFloats } from "../world/render.js";
 
 const HOLE_R = 100;
@@ -46,6 +47,10 @@ export function drawGrown(ctx, W, H, forest, player, tick, floats = []) {
   ctx.globalAlpha = 0.32;
   for (const it of items) if (it.a.cv._sh) ctx.drawImage(it.a.cv._sh, Math.round(it.t.x - ART_W / 2 - ART_W - cam.x), Math.round(it.t.y - ART_GY - cam.y));
   ctx.globalAlpha = 1;
+  // boulders: a soft shadow on the ground, then drawn in with the trees and you, by how far down they sit
+  const bos = ground.boulders.filter(b => b.x > cam.x - 80 && b.x < cam.x + W + 80 && b.y > cam.y - 20 && b.y < cam.y + H + 80);
+  ctx.fillStyle = "rgba(0,0,0,0.28)"; for (const b of bos) boulderShadow(ctx, b, cam.x, cam.y);
+  for (const b of bos) items.push({ y: b.y, bo: b });
   const door = forest.door;
   if (door) items.push({ y: (door.r + 0.95) * TS, door: true });
   items.push({ y: py + 6, player: true });
@@ -54,6 +59,7 @@ export function drawGrown(ctx, W, H, forest, player, tick, floats = []) {
   for (const it of items) {
     if (it.player) { drawPlayer(ctx, player, cam, false); continue; }
     if (it.door) { drawDoorAt(ctx, door.c, door.r, cam, tick); continue; }
+    if (it.bo) { const a = boulderArt(it.bo); ctx.drawImage(a.cv, Math.round(it.bo.x - a.ox - cam.x), Math.round(it.bo.y - a.oy - cam.y)); continue; }
     const left = Math.round(it.t.x - ART_W / 2 - cam.x), top = Math.round(it.t.y - ART_GY - cam.y), cv = it.a.cv;
     // you behind it: a round window through it around you, fading out toward its edge
     const nx = Math.max(left, Math.min(hx, left + ART_W)), ny = Math.max(top, Math.min(hy, top + cv.height));
@@ -72,4 +78,4 @@ export function drawGrown(ctx, W, H, forest, player, tick, floats = []) {
   // forget art for trees far away or gone
   if (arts.size > 120) { const keep = new Set(vis.map(t => t.id)); for (const id of arts.keys()) if (!keep.has(id)) arts.delete(id); }
 }
-export function resetGrownArt() { arts.clear(); resetChunks(); }
+export function resetGrownArt() { arts.clear(); resetChunks(); resetBoulderArt(); }

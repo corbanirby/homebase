@@ -153,7 +153,7 @@ export function year(f) {
         // (Dec 17: acorns sprout in the forest floor's litter and shade; it's pine seedlings that need bare, open ground, so a big pine's root zone holds back an oak seedling much less)
         let close = false; for (const o of near(x, y, 145)) if (!o.dead && Math.hypot(o.x - x, o.y - y) < Math.max(30, o.H * SPX[o.sp].roots * (t.sp === "oak" && o.sp === "pine" ? 0.3 : 1))) { close = true; break; }
         if (f.door && Math.hypot(x - (f.door.c + 0.5) * 32, y - (f.door.r + 1) * 32) < 72) continue; // (the doorway stays clear)
-        if (close || ground.inFlood(x, y) || groundLight(x, y) < s.need || gr() > ground.fit(t.sp, x, y)) continue;
+        if (close || ground.boulderAt(x, y) || ground.inFlood(x, y) || groundLight(x, y) < s.need || gr() > ground.fit(t.sp, x, y)) continue;
         plant(f, t.sp, x, y);
       }
     }

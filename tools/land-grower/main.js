@@ -6,6 +6,7 @@ import { ground } from "../../src/grown/ground.js";
 import { newForest, year, plant, plantFew } from "../../src/grown/forest.js";
 import { treeArt, ART_W, ART_GY } from "../../src/grown/treeArt.js";
 import { paintChunk, chunkAt, resetChunks, CH } from "../../src/grown/paint.js";
+import { boulderArt, boulderShadow, resetBoulderArt } from "../../src/grown/boulders.js";
 
 const $ = id => document.getElementById(id);
 const GW = ground.GW, GH = ground.GH, CS = ground.CS, WW = GW * CS, WH = GH * CS;
@@ -21,7 +22,7 @@ function newLand(seed) {
   $("stat").textContent = "Growing the land…";
   setTimeout(() => {
     ground.newLand({ seed, rain: +$("rain").value });
-    forest = newForest(seed); arts.clear(); resetChunks();
+    forest = newForest(seed); arts.clear(); resetChunks(); resetBoulderArt();
     ground.setCanopy([]); draw();
   }, 20);
 }
@@ -37,6 +38,8 @@ function drawMap() {
     g.putImageData(im, 0, 0); ovKey = key;
   }
   mctx.imageSmoothingEnabled = false; mctx.drawImage(ovImg, 0, 0, map.width, map.height);
+  // boulders: small grey dots
+  for (const b of ground.boulders) { mctx.fillStyle = b.kind === "granite" ? "#cfc7ba" : "#8a7f70"; mctx.fillRect(Math.round(b.x * OV - 1), Math.round(b.y * OV - 1), Math.max(2, Math.round(b.r * OV * 1.6)), Math.max(2, Math.round(b.r * OV * 1.2))); }
   if (trees === "above") {
     for (const t of [...forest.trees].sort((a, b) => a.H - b.H)) {
       const x = t.x * OV, y = t.y * OV, r = Math.max(1.2, t.R * OV);
@@ -64,13 +67,16 @@ function drawNear() {
       let e = chunkAt(cx, cy); if (!e || e.ver !== ground.ver || e.view !== view) e = paintChunk(cx, cy, view);
       nctx.drawImage(e.cv, Math.round(cx * CH - cam.x), Math.round(cy * CH - cam.y));
     }
-  if (trees === "none") return;
+  const bos = ground.boulders.filter(b => b.x > cam.x - 80 && b.x < cam.x + W + 80 && b.y > cam.y - 20 && b.y < cam.y + H + 80);
+  nctx.fillStyle = "rgba(0,0,0,0.28)"; for (const b of bos) boulderShadow(nctx, b, cam.x, cam.y);
+  if (trees === "none") { for (const b of bos.sort((a, c) => a.y - c.y)) { const a = boulderArt(b); nctx.drawImage(a.cv, Math.round(b.x - a.ox - cam.x), Math.round(b.y - a.oy - cam.y)); } return; }
   const vis = forest.trees.filter(t => t.x > cam.x - ART_W / 2 && t.x < cam.x + W + ART_W / 2 && t.y > cam.y - 10 && t.y < cam.y + H + 260).sort((a, b) => a.y - b.y);
   const list = vis.map(t => { const a = treeArt(t, arts.get(t.id)); arts.set(t.id, a); return [t, a]; });
   nctx.globalAlpha = 0.32;
   for (const [t, a] of list) if (a.cv._sh) nctx.drawImage(a.cv._sh, Math.round(t.x - ART_W / 2 - ART_W - cam.x), Math.round(t.y - ART_GY - cam.y));
   nctx.globalAlpha = 1;
-  for (const [t, a] of list) nctx.drawImage(a.cv, Math.round(t.x - ART_W / 2 - cam.x), Math.round(t.y - ART_GY - cam.y));
+  const items = [...list.map(([t, a]) => ({ y: t.y, t, a })), ...bos.map(b => ({ y: b.y, b }))].sort((p, q) => p.y - q.y);
+  for (const it of items) { if (it.b) { const a = boulderArt(it.b); nctx.drawImage(a.cv, Math.round(it.b.x - a.ox - cam.x), Math.round(it.b.y - a.oy - cam.y)); } else nctx.drawImage(it.a.cv, Math.round(it.t.x - ART_W / 2 - cam.x), Math.round(it.t.y - ART_GY - cam.y)); }
   if (arts.size > 200) { const keep = new Set(vis.map(t => t.id)); for (const id of arts.keys()) if (!keep.has(id)) arts.delete(id); }
 }
 
