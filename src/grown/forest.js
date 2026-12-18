@@ -69,7 +69,7 @@ function disturb(f, say) {
   if (gr() < 1 / EV.fire) {
     const big = live.filter(t => t.H > 70), c = big[Math.floor(gr() * big.length)];
     if (c && [...near(c.x, c.y, 520)].filter(t => !t.dead && t.H > 70).length >= 4) {
-      const r = 340 + gr() * 340; let k = 0;
+      const cv = ground.coverAt(c.x, c.y), r = (340 + gr() * 340) * (0.7 + 0.6 * Math.max(cv.g, cv.s)); let k = 0;   // (grass and briars carry it further)
       for (const t of near(c.x, c.y, r)) {
         if (t.dead || gd(t, c) > r) continue; const small = t.H < (t.sp === "pine" ? 40 : 38);   // (Dec 17: young loblollies die in fires easily; young oaks burn back and sprout again)
         if (small && gr() < (t.sp === "oak" ? 0.45 : 0.6)) { if (t.sp === "oak" && gr() < 0.7) { t.H = 6; t.R = 3; t.base = 0; } else t.dead = 1; k++; }
@@ -153,6 +153,8 @@ export function year(f) {
         // (Dec 17: acorns sprout in the forest floor's litter and shade; it's pine seedlings that need bare, open ground, so a big pine's root zone holds back an oak seedling much less)
         let close = false; for (const o of near(x, y, 145)) if (!o.dead && Math.hypot(o.x - x, o.y - y) < Math.max(30, o.H * SPX[o.sp].roots * (t.sp === "oak" && o.sp === "pine" ? 0.3 : 1))) { close = true; break; }
         if (f.door && Math.hypot(x - (f.door.c + 0.5) * 32, y - (f.door.r + 1) * 32) < 72) continue; // (the doorway stays clear)
+        // (Dec 17) ground cover: pine seed needs bare ground, so grass and above all briar thickets keep it out; acorns get through better
+        const cv = ground.coverAt(x, y); if (gr() > (t.sp === "pine" ? 1 - 0.15 * cv.g - 0.6 * cv.s - 0.4 * cv.u : 1 - 0.3 * cv.s - 0.2 * cv.u)) continue;
         if (close || ground.boulderAt(x, y) || ground.inFlood(x, y) || groundLight(x, y) < s.need || gr() > ground.fit(t.sp, x, y)) continue;
         plant(f, t.sp, x, y);
       }

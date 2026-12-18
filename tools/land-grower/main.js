@@ -7,6 +7,7 @@ import { newForest, year, plant, plantFew } from "../../src/grown/forest.js";
 import { treeArt, ART_W, ART_GY } from "../../src/grown/treeArt.js";
 import { paintChunk, chunkAt, resetChunks, CH } from "../../src/grown/paint.js";
 import { boulderArt, boulderShadow, resetBoulderArt } from "../../src/grown/boulders.js";
+import { plantsIn, plantArt } from "../../src/grown/understory.js";
 
 const $ = id => document.getElementById(id);
 const GW = ground.GW, GH = ground.GH, CS = ground.CS, WW = GW * CS, WH = GH * CS;
@@ -75,8 +76,8 @@ function drawNear() {
   nctx.globalAlpha = 0.32;
   for (const [t, a] of list) if (a.cv._sh) nctx.drawImage(a.cv._sh, Math.round(t.x - ART_W / 2 - ART_W - cam.x), Math.round(t.y - ART_GY - cam.y));
   nctx.globalAlpha = 1;
-  const items = [...list.map(([t, a]) => ({ y: t.y, t, a })), ...bos.map(b => ({ y: b.y, b }))].sort((p, q) => p.y - q.y);
-  for (const it of items) { if (it.b) { const a = boulderArt(it.b); nctx.drawImage(a.cv, Math.round(it.b.x - a.ox - cam.x), Math.round(it.b.y - a.oy - cam.y)); } else nctx.drawImage(it.a.cv, Math.round(it.t.x - ART_W / 2 - cam.x), Math.round(it.t.y - ART_GY - cam.y)); }
+  const items = [...list.map(([t, a]) => ({ y: t.y, t, a })), ...bos.map(b => ({ y: b.y, b })), ...plantsIn(cam.x - 20, cam.y - 10, cam.x + W + 20, cam.y + H + 40).map(pl => ({ y: pl.y, pl }))].sort((p, q) => p.y - q.y);
+  for (const it of items) { if (it.pl) { const a = plantArt(it.pl.kind, it.pl.v); nctx.drawImage(a.cv, Math.round(it.pl.x - a.ox - cam.x), Math.round(it.pl.y - a.oy - cam.y)); continue; } if (it.b) { const a = boulderArt(it.b); nctx.drawImage(a.cv, Math.round(it.b.x - a.ox - cam.x), Math.round(it.b.y - a.oy - cam.y)); } else nctx.drawImage(it.a.cv, Math.round(it.t.x - ART_W / 2 - cam.x), Math.round(it.t.y - ART_GY - cam.y)); }
   if (arts.size > 200) { const keep = new Set(vis.map(t => t.id)); for (const id of arts.keys()) if (!keep.has(id)) arts.delete(id); }
 }
 

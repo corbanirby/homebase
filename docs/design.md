@@ -1049,6 +1049,14 @@ First answers from Corban (Dec 12); each part still to be discussed in depth bef
   - Ice storms snap pines (about 1 in 8 tall pines broken, some killed) and trim their crowns hard; oaks only lose some limbs.
   - Fires kill young pines more easily (up to about 40 px tall, 60% of them); young oaks still burn back and sprout again from their roots.
   - Test run in the game (from 3 oaks + 3 pines): pines first; oaks pass them by about year 500 to 800 (year 800: about 460 oaks, 260 pines), with the woods about as dense as before.
+- **Ground cover (Corban, Dec 17; built in the game and the Land grower):** three layers on each tile.
+  - Grass and herbs (broomsedge): the first thing on open ground, golden on dry ground and green on moist, drawn with little tufts; shaded out under a closed canopy; back within a couple of years after a fire.
+  - Briars and shrubs (blackberry, sumac): in patches, thickest at forest edges in part shade, scattered in full sun; come in over about 10 to 15 years; burned back by fire, shaded out as the canopy closes. Briar thickets slow you down, like wading a creek.
+  - The forest floor's own plants (ferns where it's moist, dogwood and holly where it isn't): grow slowly in shade.
+  - What they do: hold soil (bare ground washes, covered ground doesn't), add to the topsoil, carry fire further (grass and briars), and keep pine seedlings out (pine seed needs bare ground: grass a little, briars and the forest floor a lot; acorns get through better). Floods and droughts set them back.
+  - A new land starts as an open field: grass wherever it can grow and a few briar patches. The Land grower has a Cover view (grass gold, briars green, forest floor blue-green).
+  - Measured: tree numbers about the same as before (pines first, oaks gaining); drawing stays at about 60 frames a second on a phone-sized screen.
+- **Boulders over time (Corban, Dec 17: did they change in 5,000 years? they hardly did, 96 to 108, none lost or moved).** Size holding steady is right (granite wears a few millimetres a thousand years); what's missing is to discuss: burial (soil piling up at the foot of slopes covers small ones), rolling (undercut on steep slopes, they roll down), creek floods shifting small creek boulders, and tree roots splitting them.
 - **Later (Corban, Dec 17): two new creatures, a blue jay (air) and a squirrel (normal).** They're the acorn carriers: real jays and squirrels bury thousands of acorns and forget many, which is most of how oaks spread.
   - Windstorms tear through a strip of the land (300 to 800 px wide) instead of the whole map at once.
   - Test run, 500 years from 3 oaks + 3 pines: about 600 trees (before: over 3,000), mostly pines; oaks stay few (15 to 25), each with a huge crown. Forests grown before this change are cleared when you next go in (the land is kept).

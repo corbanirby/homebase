@@ -7,6 +7,7 @@ import { ground } from "./ground.js";
 import { treeArt, ART_W, ART_GY } from "./treeArt.js";
 import { paintChunk, chunkAt, resetChunks, CH } from "./paint.js";
 import { boulderArt, boulderShadow, resetBoulderArt } from "./boulders.js";
+import { plantsIn, plantArt } from "./understory.js";
 import { drawPlayer, drawDoorAt, drawFloats } from "../world/render.js";
 
 const HOLE_R = 100;
@@ -51,6 +52,7 @@ export function drawGrown(ctx, W, H, forest, player, tick, floats = []) {
   const bos = ground.boulders.filter(b => b.x > cam.x - 80 && b.x < cam.x + W + 80 && b.y > cam.y - 20 && b.y < cam.y + H + 80);
   ctx.fillStyle = "rgba(0,0,0,0.28)"; for (const b of bos) boulderShadow(ctx, b, cam.x, cam.y);
   for (const b of bos) items.push({ y: b.y, bo: b });
+  for (const pl of plantsIn(cam.x - 20, cam.y - 10, cam.x + W + 20, cam.y + H + 40)) items.push({ y: pl.y, pl });
   const door = forest.door;
   if (door) items.push({ y: (door.r + 0.95) * TS, door: true });
   items.push({ y: py + 6, player: true });
@@ -59,6 +61,7 @@ export function drawGrown(ctx, W, H, forest, player, tick, floats = []) {
   for (const it of items) {
     if (it.player) { drawPlayer(ctx, player, cam, false); continue; }
     if (it.door) { drawDoorAt(ctx, door.c, door.r, cam, tick); continue; }
+    if (it.pl) { const a = plantArt(it.pl.kind, it.pl.v); ctx.drawImage(a.cv, Math.round(it.pl.x - a.ox - cam.x), Math.round(it.pl.y - a.oy - cam.y)); continue; }
     if (it.bo) { const a = boulderArt(it.bo); ctx.drawImage(a.cv, Math.round(it.bo.x - a.ox - cam.x), Math.round(it.bo.y - a.oy - cam.y)); continue; }
     const left = Math.round(it.t.x - ART_W / 2 - cam.x), top = Math.round(it.t.y - ART_GY - cam.y), cv = it.a.cv;
     // you behind it: a round window through it around you, fading out toward its edge

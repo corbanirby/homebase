@@ -27,14 +27,17 @@ export function paintChunk(cx, cy, view = "both") {
     for (let k = 0; k < 4; k++) { if (!!L.wat[ids[k]] !== isW) continue; const i = ids[k]; r += R3[i * 3] * w[k]; gg += R3[i * 3 + 1] * w[k]; b += R3[i * 3 + 2] * w[k]; tw += w[k]; }
     if (tw > 0) { r /= tw; gg /= tw; b /= tw; } else { const i = ci(Math.floor(wx / CS), Math.floor(wy / CS)); r = R3[i * 3]; gg = R3[i * 3 + 1]; b = R3[i * 3 + 2]; }
     let kk = 1 + ((BAY[(wy & 3) * 4 + (wx & 3)] / 16) - 0.5) * 0.06 + (hsh(wx >> 1, wy >> 1) - 0.5) * 0.06;
+    // grass tufts: little dark blades with a lit tip, thicker where the grass is
+    { const gcv = L.gc[ci(Math.floor(wx / CS), Math.floor(wy / CS))]; if (gcv > 0.3) { const th = 1 - gcv * 0.13; if (hsh(wx, wy * 3) > th) kk *= 0.84; else if (hsh(wx, (wy + 1) * 3) > th) kk *= 1.12; } }
     // ledges where the ground is steep: a cliff face below higher ground to the north, dark sides, a lit rim on top
     const cxl = Math.floor(wx / CS), cyl = Math.floor(wy / CS), i = ci(cxl, cyl), lx = wx - cxl * CS, ly = wy - cyl * CS;
     // bare granite: speckled grey with dark lichen spots, and smooth (no little ledge lines) apart from real cliffs
     if (L.gran[i]) { kk += (hsh(wx >> 1, wy >> 1) - 0.5) * 0.05 + (hsh(wx >> 3, wy >> 3) - 0.5) * 0.06 + (hsh(wx >> 2, wy >> 2) > 0.985 ? -0.18 : 0); }
     if (L.steep[i] && !L.wat[i] && !L.gran[i]) {
       const lv = L.lv[i], n = cyl > 0 ? L.lv[ci(cxl, cyl - 1)] : lv, wv = cxl > 0 ? L.lv[ci(cxl - 1, cyl)] : lv, ev = cxl < GW - 1 ? L.lv[ci(cxl + 1, cyl)] : lv, sv = cyl < GH - 1 ? L.lv[ci(cxl, cyl + 1)] : lv;
-      if (n > lv && ly < 24) { const t = ly / 24; r = C.face[0] + (C.faceD[0] - C.face[0]) * t * 0.7; gg = C.face[1] + (C.faceD[1] - C.face[1]) * t * 0.7; b = C.face[2] + (C.faceD[2] - C.face[2]) * t * 0.7; kk = 0.95 + (ly % 6 === 0 ? -0.06 : 0) + (hsh(wx, wy >> 2) - 0.5) * 0.08; }
-      else if (n > lv && ly < 26) kk *= 0.7;                       // the foot of the cliff
+      const nGran = cyl > 0 && L.gran[ci(cxl, cyl - 1)];   // (below a granite dome: a smooth rock slope, not a cliff)
+      if (n > lv && ly < 24 && !nGran) { const t = ly / 24; r = C.face[0] + (C.faceD[0] - C.face[0]) * t * 0.7; gg = C.face[1] + (C.faceD[1] - C.face[1]) * t * 0.7; b = C.face[2] + (C.faceD[2] - C.face[2]) * t * 0.7; kk = 0.95 + (ly % 6 === 0 ? -0.06 : 0) + (hsh(wx, wy >> 2) - 0.5) * 0.08; }
+      else if (n > lv && ly < 26 && !nGran) kk *= 0.7;                       // the foot of the cliff
       else if (wv > lv && lx < 2) kk *= 0.72; else if (ev > lv && lx >= CS - 2) kk *= 0.72;
       else if (sv > lv && ly >= CS - 2) kk *= 0.78;
       else if (n < lv && ly < 2) kk *= 1.16;
