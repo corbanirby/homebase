@@ -1056,7 +1056,12 @@ First answers from Corban (Dec 12); each part still to be discussed in depth bef
   - What they do: hold soil (bare ground washes, covered ground doesn't), add to the topsoil, carry fire further (grass and briars), and keep pine seedlings out (pine seed needs bare ground: grass a little, briars and the forest floor a lot; acorns get through better). Floods and droughts set them back.
   - A new land starts as an open field: grass wherever it can grow and a few briar patches. The Land grower has a Cover view (grass gold, briars green, forest floor blue-green).
   - Measured: tree numbers about the same as before (pines first, oaks gaining); drawing stays at about 60 frames a second on a phone-sized screen.
-- **Boulders over time (Corban, Dec 17: did they change in 5,000 years? they hardly did, 96 to 108, none lost or moved).** Size holding steady is right (granite wears a few millimetres a thousand years); what's missing is to discuss: burial (soil piling up at the foot of slopes covers small ones), rolling (undercut on steep slopes, they roll down), creek floods shifting small creek boulders, and tree roots splitting them.
+- **Boulders over time (Corban, Dec 17: "have all the boulder changes"; built in the game and the Land grower).** Their size stays (granite wears a few millimetres a thousand years), but:
+  - Soil piling up round one (at the foot of a slope) sinks it, drawn lower in the ground, and in the end buries it; soil washing away brings it back out. A sunk boulder is easier to step over.
+  - On a steep slope, once the soil under it washes out, it can roll down until the ground flattens, more often in a wet year.
+  - A creek in flood shifts small stones in its bed 1 to 3 tiles downstream.
+  - A big tree's roots growing over one split it in two.
+  - Each shows in the land's log. In a 1,500-year test run (about 95 boulders): about 30 split by roots, about 40 buried, 4 rolled, and small creek stones shifted in most big floods; the count stayed about the same, since new ones also come out as soil wears thin.
 - **Later (Corban, Dec 17): two new creatures, a blue jay (air) and a squirrel (normal).** They're the acorn carriers: real jays and squirrels bury thousands of acorns and forget many, which is most of how oaks spread.
   - Windstorms tear through a strip of the land (300 to 800 px wide) instead of the whole map at once.
   - Test run, 500 years from 3 oaks + 3 pines: about 600 trees (before: over 3,000), mostly pines; oaks stay few (15 to 25), each with a huge crown. Forests grown before this change are cleared when you next go in (the land is kept).

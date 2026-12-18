@@ -6,7 +6,7 @@ import { ground } from "../../src/grown/ground.js";
 import { newForest, year, plant, plantFew } from "../../src/grown/forest.js";
 import { treeArt, ART_W, ART_GY } from "../../src/grown/treeArt.js";
 import { paintChunk, chunkAt, resetChunks, CH } from "../../src/grown/paint.js";
-import { boulderArt, boulderShadow, resetBoulderArt } from "../../src/grown/boulders.js";
+import { drawBoulder, boulderShadow, resetBoulderArt } from "../../src/grown/boulders.js";
 import { plantsIn, plantArt } from "../../src/grown/understory.js";
 
 const $ = id => document.getElementById(id);
@@ -70,14 +70,14 @@ function drawNear() {
     }
   const bos = ground.boulders.filter(b => b.x > cam.x - 80 && b.x < cam.x + W + 80 && b.y > cam.y - 20 && b.y < cam.y + H + 80);
   nctx.fillStyle = "rgba(0,0,0,0.28)"; for (const b of bos) boulderShadow(nctx, b, cam.x, cam.y);
-  if (trees === "none") { for (const b of bos.sort((a, c) => a.y - c.y)) { const a = boulderArt(b); nctx.drawImage(a.cv, Math.round(b.x - a.ox - cam.x), Math.round(b.y - a.oy - cam.y)); } return; }
+  if (trees === "none") { for (const b of bos.sort((a, c) => a.y - c.y)) drawBoulder(nctx, b, cam.x, cam.y); return; }
   const vis = forest.trees.filter(t => t.x > cam.x - ART_W / 2 && t.x < cam.x + W + ART_W / 2 && t.y > cam.y - 10 && t.y < cam.y + H + 260).sort((a, b) => a.y - b.y);
   const list = vis.map(t => { const a = treeArt(t, arts.get(t.id)); arts.set(t.id, a); return [t, a]; });
   nctx.globalAlpha = 0.32;
   for (const [t, a] of list) if (a.cv._sh) nctx.drawImage(a.cv._sh, Math.round(t.x - ART_W / 2 - ART_W - cam.x), Math.round(t.y - ART_GY - cam.y));
   nctx.globalAlpha = 1;
   const items = [...list.map(([t, a]) => ({ y: t.y, t, a })), ...bos.map(b => ({ y: b.y, b })), ...plantsIn(cam.x - 20, cam.y - 10, cam.x + W + 20, cam.y + H + 40).map(pl => ({ y: pl.y, pl }))].sort((p, q) => p.y - q.y);
-  for (const it of items) { if (it.pl) { const a = plantArt(it.pl.kind, it.pl.v); nctx.drawImage(a.cv, Math.round(it.pl.x - a.ox - cam.x), Math.round(it.pl.y - a.oy - cam.y)); continue; } if (it.b) { const a = boulderArt(it.b); nctx.drawImage(a.cv, Math.round(it.b.x - a.ox - cam.x), Math.round(it.b.y - a.oy - cam.y)); } else nctx.drawImage(it.a.cv, Math.round(it.t.x - ART_W / 2 - cam.x), Math.round(it.t.y - ART_GY - cam.y)); }
+  for (const it of items) { if (it.pl) { const a = plantArt(it.pl.kind, it.pl.v); nctx.drawImage(a.cv, Math.round(it.pl.x - a.ox - cam.x), Math.round(it.pl.y - a.oy - cam.y)); continue; } if (it.b) drawBoulder(nctx, it.b, cam.x, cam.y); else nctx.drawImage(it.a.cv, Math.round(it.t.x - ART_W / 2 - cam.x), Math.round(it.t.y - ART_GY - cam.y)); }
   if (arts.size > 200) { const keep = new Set(vis.map(t => t.id)); for (const id of arts.keys()) if (!keep.has(id)) arts.delete(id); }
 }
 
@@ -116,5 +116,5 @@ map.addEventListener("click", e => {
   if (!ground.okSpot(x, y)) return;
   plant(forest, tap, x, y); draw();
 });
-window.__land = { get forest() { return forest; }, ground, grow, draw, setLook: (x, y) => { look = { x, y }; draw(); } };
+window.__land = { get forest() { return forest; }, ground, grow, draw, years: n => { for (let i = 0; i < n; i++) year(forest); }, setLook: (x, y) => { look = { x, y }; draw(); } };
 newLand(7);

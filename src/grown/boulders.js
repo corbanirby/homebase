@@ -46,6 +46,11 @@ export function boulderArt(b) {
   cache.set(b.id, out); return out;
 }
 export function boulderShadow(ctx, b, camX, camY) {
-  ctx.beginPath(); ctx.ellipse(b.x - camX + b.r * 0.2, b.y - camY - 1, b.r * 1.05, b.r * 0.38, 0, 0, 7); ctx.fill();
+  const k = 1 - (b.sink || 0) * 0.7; ctx.beginPath(); ctx.ellipse(b.x - camX + b.r * 0.2 * k, b.y - camY - 1, b.r * 1.05 * k, b.r * 0.38 * k, 0, 0, 7); ctx.fill();
+}
+// draw a boulder, sunk into the ground as far as soil has piled up round it (sink 0 to 1)
+export function drawBoulder(ctx, b, camX, camY) {
+  const a = boulderArt(b), k = 1 - (b.sink || 0) * 0.85, hv = Math.max(2, Math.round(a.oy * k));
+  ctx.drawImage(a.cv, 0, 0, a.cv.width, hv, Math.round(b.x - a.ox - camX), Math.round(b.y - hv - camY), a.cv.width, hv);
 }
 export function resetBoulderArt() { cache.clear(); }

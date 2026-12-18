@@ -6,7 +6,7 @@ import { TS } from "../config.js";
 import { ground } from "./ground.js";
 import { treeArt, ART_W, ART_GY } from "./treeArt.js";
 import { paintChunk, chunkAt, resetChunks, CH } from "./paint.js";
-import { boulderArt, boulderShadow, resetBoulderArt } from "./boulders.js";
+import { drawBoulder, boulderShadow, resetBoulderArt } from "./boulders.js";
 import { plantsIn, plantArt } from "./understory.js";
 import { drawPlayer, drawDoorAt, drawFloats } from "../world/render.js";
 
@@ -62,7 +62,7 @@ export function drawGrown(ctx, W, H, forest, player, tick, floats = []) {
     if (it.player) { drawPlayer(ctx, player, cam, false); continue; }
     if (it.door) { drawDoorAt(ctx, door.c, door.r, cam, tick); continue; }
     if (it.pl) { const a = plantArt(it.pl.kind, it.pl.v); ctx.drawImage(a.cv, Math.round(it.pl.x - a.ox - cam.x), Math.round(it.pl.y - a.oy - cam.y)); continue; }
-    if (it.bo) { const a = boulderArt(it.bo); ctx.drawImage(a.cv, Math.round(it.bo.x - a.ox - cam.x), Math.round(it.bo.y - a.oy - cam.y)); continue; }
+    if (it.bo) { drawBoulder(ctx, it.bo, cam.x, cam.y); continue; }
     const left = Math.round(it.t.x - ART_W / 2 - cam.x), top = Math.round(it.t.y - ART_GY - cam.y), cv = it.a.cv;
     // you behind it: a round window through it around you, fading out toward its edge
     const nx = Math.max(left, Math.min(hx, left + ART_W)), ny = Math.max(top, Math.min(hy, top + cv.height));

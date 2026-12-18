@@ -98,7 +98,7 @@ function liveYear(){
     U[i]+=0.00012*canopy[i]+0.00003*Gc[i]+0.00006*(Sb[i]+Uf[i]);U[i]-=U[i]*0.02;burnT[i]=Math.min(99,burnT[i]+1);floodT[i]=Math.min(99,floodT[i]+1)}
   rain(Math.round(GP.rain*3*yearR),i=>Math.pow(1-cover[i],2)*0.9+0.004); // under forest almost nothing moves; burnt slopes wash
   weather(0.0005/150);                                              // rock turns to soil, at its real (slow) pace
-  slide();holdEdges();coverYear();yr++;if(yr%3===0)analyse();if(yr%20===0)emerge();}
+  slide();holdEdges();coverYear();boulderYear();yr++;if(yr%3===0)analyse();if(yr%20===0)emerge();}
 // the map's border is where creeks leave the land for the river: it's held at its height, and whatever soil the water
 // carries there is gone downstream. (Dec 17: before, soil piled up along the border year after year until it
 // dammed the land and, after a few thousand wet years, flooded it into one lake)
@@ -190,22 +190,55 @@ function boChance(i){if(edge[i]||F[i]-H(i)>0.0015)return 0;const soil=S[i]+U[i],
   return soil<0.02?0.01:0.0015}                             // the odd field stone
 function addBoulder(r2,x,y,big){const i=cell(x,y),near=GR[i]>0||(x/CS>1&&GR[Math.max(0,i-1)]>0)||(GR[Math.min(N-1,i+1)]>0);
   const r=big?9+r2()*19:5+r2()*9;for(const b of boNear(x,y,60))if(Math.hypot(b.x-x,b.y-y)<(b.r+r)*0.85)return null;
-  const b={id:BO.length?BO[BO.length-1].id+1:1,x:Math.round(x),y:Math.round(y),r:Math.round(r),kind:near||K[i]<0.95?'granite':'gneiss',seed:1+Math.floor(r2()*9998)};
+  const b={id:BO.length?BO[BO.length-1].id+1:1,x:Math.round(x),y:Math.round(y),r:Math.round(r),kind:near||K[i]<0.95?'granite':'gneiss',seed:1+Math.floor(r2()*9998),s0:S[i]+U[i],sink:0};
   BO.push(b);const k=Math.floor(b.x/128)+','+Math.floor(b.y/128);let a=boGrid.get(k);if(!a)boGrid.set(k,a=[]);a.push(b);return b}
 function boNear(x,y,rad){const out=[];for(let gy=Math.floor((y-rad)/128);gy<=Math.floor((y+rad)/128);gy++)for(let gx=Math.floor((x-rad)/128);gx<=Math.floor((x+rad)/128);gx++){const a=boGrid.get(gx+','+gy);if(a)out.push(...a)}return out}
 function cluster(r2,i){const x=(i%GW+r2())*CS,y=(((i/GW)|0)+r2())*CS,n=GR[i]>0?1+Math.floor(r2()*3):1;
   const first=addBoulder(r2,x,y,true);if(!first)return;for(let k=1;k<n;k++){const a=r2()*6.28,d=first.r+10+r2()*14;addBoulder(r2,x+Math.cos(a)*d,y+Math.sin(a)*d*0.8,r2()<0.4)}}
 function placeBoulders(){BO=[];boGrid=new Map();const r2=rng(GP.seed*977+5);for(let i=0;i<N;i++){const p=boChance(i);if(p&&r2()<p)cluster(r2,i)}ver++}
 function emerge(){const r2=rng(GP.seed*31+yr);for(let k=0;k<40;k++){const i=Math.floor(r2()*N);if(S[i]+U[i]<0.02&&r2()<boChance(i)*0.5&&!boNear((i%GW+.5)*CS,(((i/GW)|0)+.5)*CS,40).length)cluster(r2,i)}}
+function regrid(){boGrid=new Map();for(const b of BO){const k=Math.floor(b.x/128)+','+Math.floor(b.y/128);let a=boGrid.get(k);if(!a)boGrid.set(k,a=[]);a.push(b)}}
+// ---- boulders over time (Corban, Dec 17: "have all the boulder changes") ----
+// A boulder barely wears (granite loses a few millimetres in a thousand years), but over centuries:
+// soil piling up round it (at the foot of a slope) sinks it and in the end buries it, and soil washing away
+// uncovers it again; on a steep slope, once the soil under it washes out, it can roll down until the ground
+// flattens (more often in a wet year); a creek in flood shifts small stones in its bed downstream; and the roots
+// of a big tree growing over one work into its cracks until it splits in two.
+let boEvents=[];
+function boulderYear(){const r2=rng(GP.seed*7+yr*131),ev={rolled:0,shifted:0,split:0,buried:0};let moved=false;
+  for(const b of [...BO]){const i=cell(b.x,b.y),soil=S[i]+U[i];
+    // sinking and coming back out as soil piles up or washes away
+    b.sink=Math.max(0,Math.min(1,(soil-b.s0)/(b.r*0.0025)));
+    if(b.sink>0.9){BO.splice(BO.indexOf(b),1);ev.buried++;moved=true;continue}
+    // rolling down a steep slope once it's undercut
+    const st=slopeAt(i);
+    if(st>0.45&&soil<b.s0+0.004&&r2()<0.0015*(st-0.45)*10*(yearR>1.2?3:1)){
+      let x=b.x,y=b.y;for(let k=0;k<8;k++){const j=cell(x,y),cx=j%GW,cy=(j/GW)|0;let best=-1,bh=H(j);
+        for(let oy=-1;oy<=1;oy++)for(let ox=-1;ox<=1;ox++){const X=cx+ox,Y=cy+oy;if(X<2||Y<2||X>=GW-2||Y>=GH-2)continue;const q=Y*GW+X;if(H(q)<bh){bh=H(q);best=q}}
+        if(best<0||isWater(best))break;x=(best%GW+0.2+0.6*r2())*CS;y=(((best/GW)|0)+0.2+0.6*r2())*CS;if(slopeAt(best)<0.2)break}
+      if(x!==b.x||y!==b.y){b.x=Math.round(x);b.y=Math.round(y);const j=cell(x,y);b.s0=S[j]+U[j];ev.rolled++;moved=true}}
+    // a flood shifting small stones down the creek bed
+    if(b.r<13&&(flooded[i]||acc[i]>creekT())&&yearR>1.3&&r2()<0.3){let j=i;for(let k=0;k<1+Math.floor(r2()*3);k++){const cx=j%GW,cy=(j/GW)|0;let best=-1,bf=F[j];
+        for(let oy=-1;oy<=1;oy++)for(let ox=-1;ox<=1;ox++){const X=cx+ox,Y=cy+oy;if(X<2||Y<2||X>=GW-2||Y>=GH-2)continue;const q=Y*GW+X;if(F[q]<bf){bf=F[q];best=q}}if(best<0)break;j=best}
+      if(j!==i){b.x=Math.round((j%GW+0.2+0.6*r2())*CS);b.y=Math.round((((j/GW)|0)+0.2+0.6*r2())*CS);b.s0=S[j]+U[j];ev.shifted++;moved=true}}
+    // a big tree's roots splitting it
+    if(b.r>=10&&canopy[i]>0.8&&r2()<0.0012){const a=r2()*3.14,nr=Math.max(5,Math.round(b.r*0.72)),dx=Math.cos(a)*nr*0.75,dy=Math.sin(a)*nr*0.5;
+      b.r=nr;b.x=Math.round(b.x-dx);b.y=Math.round(b.y-dy);
+      BO.push({id:BO.reduce((m,o)=>Math.max(m,o.id),0)+1,x:Math.round(b.x+dx*2),y:Math.round(b.y+dy*2),r:nr,kind:b.kind,seed:(b.seed*31+7)%9999+1,s0:b.s0,sink:b.sink});ev.split++;moved=true}}
+  if(moved){regrid();ver++}
+  boEvents=[];if(ev.rolled)boEvents.push(ev.rolled>1?`${ev.rolled} boulders rolled down a slope`:'a boulder rolled down a slope');
+  if(ev.shifted)boEvents.push(`the flood shifted ${ev.shifted} stone${ev.shifted>1?'s':''} down the creek`);
+  if(ev.split)boEvents.push(ev.split>1?`tree roots split ${ev.split} boulders`:'tree roots split a boulder');
+  if(ev.buried)boEvents.push(ev.buried>1?`${ev.buried} boulders were buried by soil`:'a boulder was buried by soil')}
 function clearBoulders(c,r,rad){const x0=(c+0.5)*CS,y0=(r+1)*CS;BO=BO.filter(b=>Math.hypot(b.x-x0,b.y-y0)>rad);boGrid=new Map();for(const b of BO){const k=Math.floor(b.x/128)+','+Math.floor(b.y/128);let a=boGrid.get(k);if(!a)boGrid.set(k,a=[]);a.push(b)}ver++}
 // you bump into a boulder's base (an oval a little flatter than it is wide)
-const boulderHit=(px,py)=>boNear(px,py,40).some(b=>((px-b.x)/(b.r*0.9))**2+((py-b.y+b.r*0.15)/(b.r*0.5))**2<1);
+const boulderHit=(px,py)=>boNear(px,py,40).some(b=>b.sink<0.6&&((px-b.x)/(b.r*0.9*(1-b.sink*0.5)))**2+((py-b.y+b.r*0.15)/(b.r*0.5*(1-b.sink*0.5)))**2<1);
 const boulderAt=(x,y,pad=4)=>boNear(x,y,40+pad).some(b=>Math.hypot(b.x-x,(b.y-y)*1.4)<b.r+pad);
 function save(){return{v:1,BO,Gc:f2b(Gc),Sb:f2b(Sb),Uf:f2b(Uf),GP:{...GP},yr,BASE,B:f2b(B),S:f2b(S),U:f2b(U),burnT:f2b(burnT),floodT:f2b(floodT)}}
 function load(o){if(!o||o.v!==1)return false;Object.assign(GP,o.GP);hardRock(GP.seed);R=rng(GP.seed*7919+3+(o.yr||0));yr=o.yr||0;BASE=o.BASE;
   B=b2f(o.B);S=b2f(o.S);U=b2f(o.U);burnT=b2f(o.burnT);floodT=b2f(o.floodT);flooded=new Uint8Array(N);canopy=new Float32Array(N);cover=new Float32Array(N);
   edge=new Uint8Array(N);for(let y=0;y<GH;y++)for(let x=0;x<GW;x++)if(x<2||y<2||x>=GW-2||y>=GH-2)edge[y*GW+x]=1;EB=new Float32Array(N);ES=new Float32Array(N);for(let i=0;i<N;i++){EB[i]=B[i];ES[i]=S[i]};
-  analyse();if(o.Gc){Gc=b2f(o.Gc);Sb=b2f(o.Sb);Uf=b2f(o.Uf);patches()}else initCover();if(o.BO){BO=[];boGrid=new Map();for(const b of o.BO){BO.push(b);const k=Math.floor(b.x/128)+','+Math.floor(b.y/128);let a=boGrid.get(k);if(!a)boGrid.set(k,a=[]);a.push(b)}}else placeBoulders();ver++;return true}
+  analyse();if(o.Gc){Gc=b2f(o.Gc);Sb=b2f(o.Sb);Uf=b2f(o.Uf);patches()}else initCover();if(o.BO){BO=[];boGrid=new Map();for(const b of o.BO){if(b.s0==null){const j=cell(b.x,b.y);b.s0=S[j]+U[j];b.sink=0}BO.push(b);const k=Math.floor(b.x/128)+','+Math.floor(b.y/128);let a=boGrid.get(k);if(!a)boGrid.set(k,a=[]);a.push(b)}}else placeBoulders();ver++;return true}
 const lakeAt=(col,row)=>{const x=Math.floor(col),y=Math.floor(row);if(x<0||y<0||x>=GW||y>=GH)return true;const i=y*GW+x;return F[i]-H(i)>0.0015};
 const creekAt=(col,row)=>{const x=Math.floor(col),y=Math.floor(row);if(x<0||y<0||x>=GW||y>=GH)return false;const i=y*GW+x;return acc[i]>creekT()||!!flooded[i]};
 // a dry, open spot near the middle for the door
@@ -213,5 +246,5 @@ function doorSpot(){let best=null,bs=-1;for(let y=8;y<GH-8;y++)for(let x=8;x<GW-
   const d=Math.hypot(x-GW/2,y-GH/2),sc=1/(1+d)*(1-wetAt(i)*0.5);if(sc>bs){bs=sc;best={c:x,r:y}}}return best||{c:GW>>1,r:GH>>1}}
 return {GW,GH,CS,N,newLand(o){newLand(o);ver++},liveYear(){liveYear();ver++},newYear,flood,thirst,setCanopy,fit,burn:(x,y,r)=>{burn(x,y,r);ver++},
   get yearKind(){return yearKind},get yearR(){return yearR},inFlood:(wx,wy)=>!!flooded[cell(wx,wy)],okSpot:(wx,wy)=>{const i=cell(wx,wy);return !boulderAt(wx,wy)&&!isWater(i)&&S[i]+U[i]>=0.006},
-  cellLook,get ver(){return ver},get boulders(){return BO},plantCell:(c,r)=>{const i=r*GW+c;if(S[i]+U[i]<0.006||isWater(i)||Sb[i]+Uf[i]<0.12)return null;return{s:Sb[i],u:Uf[i],wet:wetAt(i)}},coverAt:(wx,wy)=>{const i=cell(wx,wy);return{g:Gc[i],s:Sb[i],u:Uf[i]}},briarAt:(col,row)=>{const x=Math.floor(col),y=Math.floor(row);if(x<0||y<0||x>=GW||y>=GH)return false;return Sb[y*GW+x]>0.55},boNear,boulderHit,boulderAt,clearBoulders,rockSpot:()=>{for(let i=0;i<N;i++)if(GR[i]>0.6&&S[i]+U[i]<0.006)return{c:i%GW,r:(i/GW)|0};return null},save,load,lakeAt,creekAt,doorSpot,get yr(){return yr},get ready(){return !!B}};
+  cellLook,get ver(){return ver},get boulders(){return BO},get boulderEvents(){return boEvents},plantCell:(c,r)=>{const i=r*GW+c;if(S[i]+U[i]<0.006||isWater(i)||Sb[i]+Uf[i]<0.12)return null;return{s:Sb[i],u:Uf[i],wet:wetAt(i)}},coverAt:(wx,wy)=>{const i=cell(wx,wy);return{g:Gc[i],s:Sb[i],u:Uf[i]}},briarAt:(col,row)=>{const x=Math.floor(col),y=Math.floor(row);if(x<0||y<0||x>=GW||y>=GH)return false;return Sb[y*GW+x]>0.55},boNear,boulderHit,boulderAt,clearBoulders,rockSpot:()=>{for(let i=0;i<N;i++)if(GR[i]>0.6&&S[i]+U[i]<0.006)return{c:i%GW,r:(i/GW)|0};return null},save,load,lakeAt,creekAt,doorSpot,get yr(){return yr},get ready(){return !!B}};
 })();

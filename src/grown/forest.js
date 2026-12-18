@@ -162,6 +162,7 @@ export function year(f) {
   }
   f.trees = f.trees.filter(t => t.dead < 8);
   ground.setCanopy(f.trees); ground.liveYear();
+  for (const m of ground.boulderEvents) say(m);
 }
 
 // Trees you bump into: only the trunk, thicker on a bigger tree (radius in px)
