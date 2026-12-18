@@ -9,7 +9,17 @@ export const ground=(()=>{
 const GW=120,GH=90,CS=32,N=GW*GH; // one cell = one 32 px tile
 const GP={seed:7,hills:55,ridge:40,rough:45,rain:60};
 const rng=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
-let B,S,U,burnT,floodT,flooded,canopy,cover,F,acc,W2,LIT,R,BASE,edge,yr=0,yearR=1,yearKind='';
+let B,S,U,K,GR,burnT,floodT,flooded,canopy,cover,F,acc,W2,LIT,R,BASE,edge,yr=0,yearR=1,yearKind='';
+// ---- the rock underneath (Dec 17): the Piedmont's old rock comes in bands (gneiss and schist, some harder, some softer,
+// running northeast) with a few bodies of granite pushed up into it. Granite weathers and wears down far more slowly, so over
+// the land's long past it's left standing as domes and flat outcrops with thin soil (like Stone Mountain, Arabia and Panola),
+// and where a creek crosses it, it can't cut down: it runs shallow over rock (a shoal). Soft bands wear into valleys.
+// K: how easily the rock here wears away (granite 0.2, bands 0.7 to 1.3); granite also weathers into soil far more slowly (0.04); GR: granite dome shape, 0 outside granite
+function hardRock(seed){const r=rng(seed*131+7),nz=noise2(r);K=new Float32Array(N);GR=new Float32Array(N);
+  const pl=[],n=1+Math.floor(r()*3);for(let k=0;k<n;k++)pl.push({x:GW*(0.15+0.7*r()),y:GH*(0.15+0.7*r()),rx:GW*(0.08+0.12*r()),ry:GH*(0.1+0.12*r()),a:r()*Math.PI,o:r()*20});
+  for(let y=0;y<GH;y++)for(let x=0;x<GW;x++){const i=y*GW+x;const band=Math.sin((x+y)*0.7/(GW/20)+nz(x/(GW/8),y/(GW/8))*2.2);K[i]=1+0.3*band;
+    for(const p of pl){const dx=x-p.x,dy=y-p.y,u=dx*Math.cos(p.a)+dy*Math.sin(p.a),v=-dx*Math.sin(p.a)+dy*Math.cos(p.a);
+      const d=Math.hypot(u/p.rx,v/p.ry),edge=1+0.35*nz(x/(GW/14)+p.o,y/(GW/14)+p.o);if(d<edge){GR[i]=Math.max(GR[i],1-(d/edge)**2);K[i]=0.2}}}}
 function noise2(r){const g=[];const n=33;for(let i=0;i<n*n;i++)g.push(r()*2-1);return(x,y)=>{const xi=Math.floor(x),yi=Math.floor(y),fx=x-xi,fy=y-yi,u=fx*fx*(3-2*fx),v=fy*fy*(3-2*fy);
   const a=g[((yi%n+n)%n)*n+((xi%n+n)%n)],b=g[((yi%n+n)%n)*n+(((xi+1)%n+n)%n)],c=g[(((yi+1)%n+n)%n)*n+((xi%n+n)%n)],d=g[(((yi+1)%n+n)%n)*n+(((xi+1)%n+n)%n)];return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v}}
 const H=i=>B[i]+S[i]+U[i];
@@ -18,7 +28,7 @@ function hAt(x,y){const xi=Math.max(0,Math.min(GW-2,Math.floor(x))),yi=Math.max(
 function erode(i,amt){ // topsoil first, then soil, then rock (much harder); never below base level, never the border
   if(edge[i])return 0;amt=Math.min(amt,Math.max(0,H(i)-BASE));
   const fromU=Math.min(U[i],amt);U[i]-=fromU;amt-=fromU;
-  const fromS=Math.min(S[i],amt);S[i]-=fromS;const rest=amt-fromS;if(rest>0){B[i]-=rest*0.12;return fromU+fromS+rest*0.12}return fromU+fromS}
+  const fromS=Math.min(S[i],amt);S[i]-=fromS;const rest=amt-fromS;if(rest>0){B[i]-=rest*0.12*K[i];return fromU+fromS+rest*0.12}return fromU+fromS}
 // rain drops run downhill, picking up soil where they speed up and dropping it where they slow;
 // hold(i) says how well the ground there holds its soil (1 bare, near 0 under forest)
 function rain(drops,hold){
@@ -27,22 +37,22 @@ function rain(drops,hold){
       dx=dx*0.3-p.gx*0.7;dy=dy*0.3-p.gy*0.7;const l=Math.hypot(dx,dy);if(l<1e-6){dx=R()-.5;dy=R()-.5}else{dx/=l;dy/=l}
       x+=dx;y+=dy;if(x<0||y<0||x>=GW-1||y>=GH-1)break;
       const dh=hAt(x,y).h-p.h,cap=Math.max(-dh,0.0004)*sp*w*2.5;
-      if(sed>cap||dh>0){const put=dh>0?Math.min(dh,sed):(sed-cap)*0.3;sed-=put;
+      if(sed>cap||dh>0){const put=(dh>0?Math.min(dh,sed):(sed-cap)*0.3)*(GR[i]>0?0.25:1);sed-=put; /* (bare granite: most of the soil washes on over the smooth rock) */
         S[i]+=put*(1-fx)*(1-fy);S[i+1]+=put*fx*(1-fy);S[i+GW]+=put*(1-fx)*fy;S[i+GW+1]+=put*fx*fy}
       else{const want=Math.min((cap-sed)*0.12*hold(i),-dh);let got=0;
         for(let oy=-1;oy<=1;oy++)for(let ox=-1;ox<=1;ox++){const j=i+oy*GW+ox;if(j<0||j>=N)continue;got+=erode(j,want*(ox===0&&oy===0?0.36:0.08))}sed+=got}
       sp=Math.min(1.6,Math.sqrt(Math.max(0.01,sp*sp-dh*4)));w*=0.97}}}
-function weather(W0){for(let i=0;i<N;i++){const w=W0*Math.exp(-S[i]/0.025);S[i]+=w;B[i]-=w*0.7}}
+function weather(W0){for(let i=0;i<N;i++){const w=W0*(GR[i]>0?0.04:K[i])*Math.exp(-S[i]/0.025);S[i]+=w;B[i]-=w*0.7}}
 function slide(){for(let y=1;y<GH-1;y++)for(let x=1;x<GW-1;x++){const i=y*GW+x;for(const j of [i+1,i+GW]){const d=H(i)-H(j);if(Math.abs(d)>0.012){const m=Math.min((Math.abs(d)-0.012)*0.4,d>0?S[i]:S[j]);if(d>0){S[i]-=m;S[j]+=m}else{S[j]-=m;S[i]+=m}}}}}
 // the long past: thousands of years squeezed into a few hundred rain steps, under a grassy, half-wooded cover
 function past(steps){const hold=()=>1-0.55*0.85,W0=0.0005*(0.6+GP.rain/100*0.8)*(0.25+0.75*0.55);
   for(let s=0;s<steps;s++){rain(Math.round(GP.rain*14),hold);weather(W0);slide()}}
 function newLand(o={}){Object.assign(GP,o);
-  R=rng(GP.seed*7919+3);const nz=noise2(R);B=new Float32Array(N);S=new Float32Array(N);U=new Float32Array(N);burnT=new Float32Array(N).fill(99);floodT=new Float32Array(N).fill(99);flooded=new Uint8Array(N);canopy=new Float32Array(N);cover=new Float32Array(N);yr=0;
+  R=rng(GP.seed*7919+3);const nz=noise2(R);hardRock(GP.seed);B=new Float32Array(N);S=new Float32Array(N);U=new Float32Array(N);burnT=new Float32Array(N).fill(99);floodT=new Float32Array(N).fill(99);flooded=new Uint8Array(N);canopy=new Float32Array(N);cover=new Float32Array(N);yr=0;
   const amp=GP.hills/100,rough=GP.rough/100;
   for(let y=0;y<GH;y++)for(let x=0;x<GW;x++){let h=0,f=1/40,a=1;for(let o=0;o<5;o++){h+=nz(x*f+o*7.3,y*f+o*3.1)*a;f*=2;a*=0.35+rough*0.3}
     const ridge=Math.exp(-Math.pow((y-GH*0.45+nz(x/30,9)*14)/(GH*0.22),2))*GP.ridge/100*0.9;
-    B[y*GW+x]=0.35+h*amp*0.16+ridge*amp*0.32;S[y*GW+x]=0.06}
+    B[y*GW+x]=0.35+h*amp*0.16+ridge*amp*0.32+GR[y*GW+x]*0.14*(0.5+amp);S[y*GW+x]=GR[y*GW+x]>0?0.002:0.06}
   BASE=9;for(let i=0;i<N;i++)BASE=Math.min(BASE,B[i]);edge=new Uint8Array(N);
   for(let y=0;y<GH;y++)for(let x=0;x<GW;x++)if(x<2||y<2||x>=GW-2||y>=GH-2)edge[y*GW+x]=1;
   past(600);for(let i=0;i<N;i++)U[i]=0.0015;analyse();}
@@ -101,7 +111,7 @@ function burn(wx,wy,r){const cx=wx/CS,cy=wy/CS,rr=r/CS;for(let y=0;y<GH;y++)for(
 // ---- drawing (view: both = soft shading, ledges where steep) ----
 const hex=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
 const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
-const C={dry:hex('#a9a356'),grass:hex('#5f8f3c'),lush:hex('#3c6e2f'),mud:hex('#4f5a2c'),rock:hex('#8c8a84'),rockD:hex('#5f5d59'),water:hex('#3b74a8'),deep:hex('#24507e'),face:hex('#6b5638'),faceD:hex('#4a3a26'),litter:hex('#4d5426'),silt:hex('#9a8f6a'),ash:hex('#2e2a24')};
+const C={gran:hex('#b9b1a3'),granD:hex('#8e877b'),dry:hex('#a9a356'),grass:hex('#5f8f3c'),lush:hex('#3c6e2f'),mud:hex('#4f5a2c'),rock:hex('#8c8a84'),rockD:hex('#5f5d59'),water:hex('#3b74a8'),deep:hex('#24507e'),face:hex('#6b5638'),faceD:hex('#4a3a26'),litter:hex('#4d5426'),silt:hex('#9a8f6a'),ash:hex('#2e2a24')};
 let ver=0;              // bumps whenever the ground's look changes
 let look=null;          // per cell: colour after shading, level, water, steep
 // Each cell's colour (soft shading from a sun in the south) and its ledge level; the renderer blends
@@ -116,8 +126,8 @@ function cellLook(){
     const hx=(H(Math.min(i+1,y*GW+GW-1))-H(Math.max(i-1,y*GW)))*22,hy=(H(Math.min(i+GW,N-1))-H(Math.max(i-GW,0)))*22,lit=LIT[i];
     const lake=F[i]-H(i)>0.0015,creek=acc[i]>cT,wet=wetAt(i),soil=S[i]+U[i];
     let base;
-    if(lake||creek){const dep=lake?Math.min(1,(F[i]-H(i))*60):Math.min(1,Math.log(acc[i]/cT)/3);base=mix(C.water,C.deep,dep);wat[i]=lake?2:1}
-    else if(soil<0.006)base=mix(C.rock,C.rockD,Math.min(1,(0.006-soil)/0.006*0.6));
+    if(lake||creek){const dep=lake?Math.min(1,(F[i]-H(i))*60):Math.min(1,Math.log(acc[i]/cT)/3);base=mix(C.water,C.deep,dep);wat[i]=lake?2:1;if(!lake&&GR[i]>0&&S[i]<0.03)base=mix(base,C.gran,0.45)}
+    else if(soil<0.006)base=GR[i]>0?mix(C.gran,C.granD,Math.min(1,(0.006-soil)/0.006*0.5)):mix(C.rock,C.rockD,Math.min(1,(0.006-soil)/0.006*0.6));
     else{base=wet>0.62?mix(C.lush,C.mud,(wet-0.62)/0.38*0.6):wet>0.3?mix(C.grass,C.lush,(wet-0.3)/0.32):mix(C.dry,C.grass,wet/0.3);
       base=mix(base,C.litter,Math.min(0.55,cb(x,y)*0.6));
       if(burnT[i]<6)base=mix(base,C.ash,(1-burnT[i]/6)*0.85);
@@ -130,7 +140,7 @@ function cellLook(){
 const f2b=a=>{const u=new Uint8Array(a.buffer);let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)};
 const b2f=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return new Float32Array(u.buffer)};
 function save(){return{v:1,GP:{...GP},yr,BASE,B:f2b(B),S:f2b(S),U:f2b(U),burnT:f2b(burnT),floodT:f2b(floodT)}}
-function load(o){if(!o||o.v!==1)return false;Object.assign(GP,o.GP);R=rng(GP.seed*7919+3+(o.yr||0));yr=o.yr||0;BASE=o.BASE;
+function load(o){if(!o||o.v!==1)return false;Object.assign(GP,o.GP);hardRock(GP.seed);R=rng(GP.seed*7919+3+(o.yr||0));yr=o.yr||0;BASE=o.BASE;
   B=b2f(o.B);S=b2f(o.S);U=b2f(o.U);burnT=b2f(o.burnT);floodT=b2f(o.floodT);flooded=new Uint8Array(N);canopy=new Float32Array(N);cover=new Float32Array(N);
   edge=new Uint8Array(N);for(let y=0;y<GH;y++)for(let x=0;x<GW;x++)if(x<2||y<2||x>=GW-2||y>=GH-2)edge[y*GW+x]=1;
   analyse();ver++;return true}
