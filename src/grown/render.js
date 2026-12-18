@@ -33,7 +33,9 @@ function paintChunk(cx, cy) {
     let kk = 1 + ((BAY[(wy & 3) * 4 + (wx & 3)] / 16) - 0.5) * 0.06 + (hsh(wx >> 1, wy >> 1) - 0.5) * 0.06;
     // ledges where the ground is steep: a cliff face below higher ground to the north, dark sides, a lit rim on top
     const cxl = Math.floor(wx / CS), cyl = Math.floor(wy / CS), i = ci(cxl, cyl), lx = wx - cxl * CS, ly = wy - cyl * CS;
-    if (L.steep[i] && !L.wat[i]) {
+    // bare granite: speckled grey with dark lichen spots, and smooth (no little ledge lines) apart from real cliffs
+    if (L.gran[i]) { kk += (hsh(wx >> 1, wy >> 1) - 0.5) * 0.05 + (hsh(wx >> 3, wy >> 3) - 0.5) * 0.06 + (hsh(wx >> 2, wy >> 2) > 0.985 ? -0.18 : 0); }
+    if (L.steep[i] && !L.wat[i] && !L.gran[i]) {
       const lv = L.lv[i], n = cyl > 0 ? L.lv[ci(cxl, cyl - 1)] : lv, wv = cxl > 0 ? L.lv[ci(cxl - 1, cyl)] : lv, ev = cxl < GW - 1 ? L.lv[ci(cxl + 1, cyl)] : lv, sv = cyl < GH - 1 ? L.lv[ci(cxl, cyl + 1)] : lv;
       if (n > lv && ly < 24) { const t = ly / 24; r = C.face[0] + (C.faceD[0] - C.face[0]) * t * 0.7; gg = C.face[1] + (C.faceD[1] - C.face[1]) * t * 0.7; b = C.face[2] + (C.faceD[2] - C.face[2]) * t * 0.7; kk = 0.95 + (ly % 6 === 0 ? -0.06 : 0) + (hsh(wx, wy >> 2) - 0.5) * 0.08; }
       else if (n > lv && ly < 26) kk *= 0.7;                       // the foot of the cliff

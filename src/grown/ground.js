@@ -118,7 +118,7 @@ let look=null;          // per cell: colour after shading, level, water, steep
 // neighbouring cells' colours across each tile and draws cliff faces where a level steps down
 function cellLook(){
   if(look&&look.ver===ver)return look;
-  const R3=new Float32Array(N*3),lv=new Uint8Array(N),wat=new Uint8Array(N),steep=new Uint8Array(N);
+  const R3=new Float32Array(N*3),lv=new Uint8Array(N),wat=new Uint8Array(N),steep=new Uint8Array(N),gran=new Uint8Array(N);
   let mn=9,mx=-9;for(let i=0;i<N;i++){const h=H(i);if(h<mn)mn=h;if(h>mx)mx=h}
   const step=(mx-mn)/9,cT=creekT();
   const cb=(x,y)=>{let s=0,n=0;for(let oy=-1;oy<=1;oy++)for(let ox=-1;ox<=1;ox++){const X=x+ox,Y=y+oy;if(X<0||Y<0||X>=GW||Y>=GH)continue;s+=canopy[Y*GW+X];n++}return s/n};
@@ -132,10 +132,11 @@ function cellLook(){
       base=mix(base,C.litter,Math.min(0.55,cb(x,y)*0.6));
       if(burnT[i]<6)base=mix(base,C.ash,(1-burnT[i]/6)*0.85);
       if(flooded[i])base=mix(C.water,base,0.35);else if(floodT[i]<3)base=mix(base,C.silt,(1-floodT[i]/3)*0.6)}
+    if(GR[i]>0&&soil<0.006&&!lake&&!creek)gran[i]=1;
     const k=1+(lit-0.83)*1.6*0.55;
     R3[i*3]=base[0]*k;R3[i*3+1]=base[1]*k;R3[i*3+2]=base[2]*k;
     lv[i]=Math.min(8,Math.floor((H(i)-mn)/step));steep[i]=Math.hypot(hx,hy)>0.3?1:0}
-  look={ver,R3,lv,wat,steep,C};return look}
+  look={ver,R3,lv,wat,steep,gran,C};return look}
 // ---- saving: the land as numbers (bedrock, soil, topsoil, fire and flood marks), base64 ----
 const f2b=a=>{const u=new Uint8Array(a.buffer);let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)};
 const b2f=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return new Float32Array(u.buffer)};
@@ -151,5 +152,5 @@ function doorSpot(){let best=null,bs=-1;for(let y=8;y<GH-8;y++)for(let x=8;x<GW-
   const d=Math.hypot(x-GW/2,y-GH/2),sc=1/(1+d)*(1-wetAt(i)*0.5);if(sc>bs){bs=sc;best={c:x,r:y}}}return best||{c:GW>>1,r:GH>>1}}
 return {GW,GH,CS,N,newLand(o){newLand(o);ver++},liveYear(){liveYear();ver++},newYear,flood,thirst,setCanopy,fit,burn:(x,y,r)=>{burn(x,y,r);ver++},
   get yearKind(){return yearKind},get yearR(){return yearR},inFlood:(wx,wy)=>!!flooded[cell(wx,wy)],okSpot:(wx,wy)=>{const i=cell(wx,wy);return !isWater(i)&&S[i]+U[i]>=0.006},
-  cellLook,get ver(){return ver},save,load,lakeAt,creekAt,doorSpot,get yr(){return yr},get ready(){return !!B}};
+  cellLook,get ver(){return ver},rockSpot:()=>{for(let i=0;i<N;i++)if(GR[i]>0.6&&S[i]+U[i]<0.006)return{c:i%GW,r:(i/GW)|0};return null},save,load,lakeAt,creekAt,doorSpot,get yr(){return yr},get ready(){return !!B}};
 })();
