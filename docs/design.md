@@ -1035,6 +1035,7 @@ First answers from Corban (Dec 12); each part still to be discussed in depth bef
   - Where a creek crosses granite it runs shallow over the rock (a shoal), drawn paler.
   - The Ground grower has a Rock view showing the hard and soft rock.
   - A grown land made before this keeps its shape (no domes); New land shows the rock.
+  - Fixed (Corban: after 4,000 to 5,000 years everything turned to water): the map's border is where creeks leave for the river, so it's now held at its height and soil carried there is gone downstream. Before, soil piled up along the border until it dammed the land into one lake (94% water by year 5,000 with heavy rain). Now water stays at about 2 to 3% through year 5,000 in wet and dry settings.
   - Next: boulders as objects (where soil has thinned over hard rock: slopes, below outcrops, along creeks), then gravel, scree and pebbles for looks.
 - **Trees spread out to the player's scale (Corban, Dec 17, after 500 years left the land too dense to walk):** trees stand about 3 times as far apart for their size as before, and oak crowns grow out to fill the gaps instead.
   - Oaks spread like open-grown oaks: crowns up to about 340 px wide on a 200 px tall tree (about 1.7 times as wide as tall), on a tree canvas twice as wide as the painted trees' (384 × 256). Pines stay narrow, so pine woods are open, with sun on the ground between them.
