@@ -72,6 +72,7 @@ export function drawDecay(t, o) {
       if (down <= Math.max(2, (life[i] - standYrs) * 0.3)) alpha = Math.min(alpha, touch(i));
     }
     if (o.hang && down < o.hang.years) alpha = Math.min(alpha, Math.atan2(o.hang.d, o.hang.h));
+    if (o.rest && o.rest.a > o.rest.h) alpha = Math.min(alpha, Math.acos(o.rest.h / o.rest.a));   // lying across a boulder or an older log
   }
   const sA = Math.sin(alpha), cA = Math.cos(alpha);
   const place = i => { const n = N[i], E = n.x, S = depth[i] * sA, hu = E * ca + S * sa, hv = E * vx + S * vy;

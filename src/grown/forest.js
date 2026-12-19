@@ -198,13 +198,39 @@ function fall(f, t) {
     // a live tree blown over brings its whole crown, leaves and all; a snag that stood dead for years has lost its
     // twigs and smaller branches, so only its big limbs come down
     cb: Math.max(0.15, Math.min(0.9, t.base / Math.max(1, t.H))), cr: Math.round(Math.max(6, t.R)), leafy: t.blown != null && t.dead <= 2,
-    limbs: t.blown != null && t.dead <= 2 ? 1 : Math.max(0.35, 1 - t.dead / Math.max(1, t.snagYears) * 0.6) };
+    limbs: t.blown != null && t.dead <= 2 ? 1 : Math.max(0.35, 1 - t.dead / Math.max(1, t.snagYears) * 0.6),
+    // (Dec 19) the tree itself, so its decay is drawn from its own grown skeleton (decay.js), and how long it stood dead
+    H: Math.round(t.H), R: Math.round(t.R), base: Math.round(t.base), lean: Math.round(t.lean), tage: t.age, fellAt: 0 };
+  lg.fellAt = t.blown != null && t.dead <= 2 ? 0 : t.dead;
+  // caught in a neighbour: a tall live tree standing in the way it falls can catch it, and it leans there for some
+  // years, until its branches let go or the neighbour dies
+  const ca = Math.cos(ang), sa = Math.sin(ang);
+  let best = null;
+  for (const o of near(t.x + ca * t.H * 0.5, t.y + sa * t.H * 0.5, t.H * 0.6)) {
+    if (o === t || o.dead || o.H < t.H * 0.55) continue; const dx = o.x - t.x, dy = o.y - t.y, a = dx * ca + dy * sa, side = Math.abs(-dx * sa + dy * ca);
+    if (a < t.H * 0.2 || a > t.H * 0.85 || side > Math.max(12, o.R * 0.8)) continue; if (!best || a < best.a) best = { a, o };
+  }
+  if (best && gr() < 0.5) lg.hang = { d: Math.round(best.a), h: Math.round(Math.min(best.o.H * 0.75, t.H * 0.9)), years: Math.round(3 + gr() * 10), by: best.o.id };
+  // lying across a boulder or an older log: raised off the ground there (the highest thing under it holds it up)
+  let rest = null;
+  for (let k = 0.25; k <= 0.9; k += 0.05) {
+    const a = t.H * 0.92 * k, x = t.x + ca * a, y = t.y + sa * a;
+    for (const b of ground.boNear(x, y, 40)) { if (Math.hypot(b.x - x, b.y - y) > b.r) continue; const h = b.r * 1.2 * (1 - (b.sink || 0)); if (!rest || Math.acos(Math.min(1, h / a)) < Math.acos(Math.min(1, rest.h / rest.a))) rest = { a: Math.round(a), h: Math.round(h), bo: b.id }; }
+    for (const o of f.logs) { if (logDist(o, x, y) > o.w * 0.6) continue; const h = o.w * (1 - logStage(o) * 0.7); if (!rest || Math.acos(Math.min(1, h / a)) < Math.acos(Math.min(1, rest.h / rest.a))) rest = { a: Math.round(a), h: Math.round(h), lg: o.id }; }
+  }
+  if (rest) lg.rest = rest;
   f.logs.push(lg);
   if (lg.roots) ground.bareSoil(t.x, t.y);    // the tipped-up roots leave bare soil
 }
 function logsYear(f) {
   for (const lg of f.logs) lg.age++;
   f.logs = f.logs.filter(lg => lg.age < lg.life);
+  // a hung tree drops when the tree holding it dies; one resting on a log drops when that log rots away
+  const live = new Set(f.trees.filter(t => !t.dead).map(t => t.id)), logIds = new Set(f.logs.map(l => l.id)), boIds = new Set(ground.boulders.map(b => b.id));
+  for (const lg of f.logs) {
+    if (lg.hang && !live.has(lg.hang.by)) lg.hang.years = Math.min(lg.hang.years, lg.age);
+    if (lg.rest && ((lg.rest.lg && !logIds.has(lg.rest.lg)) || (lg.rest.bo && !boIds.has(lg.rest.bo)))) delete lg.rest;
+  }
 }
 // the log's line on the ground, and how far a point is from it (world px)
 const logEnd = lg => ({ x: lg.x + Math.cos(lg.ang) * lg.len, y: lg.y + Math.sin(lg.ang) * lg.len });
@@ -214,7 +240,8 @@ function logDist(lg, px, py) {
   return Math.hypot(px - (lg.x + dx * t), py - (lg.y + dy * t));
 }
 export const logStage = lg => lg.age / lg.life;   // 0 fresh, 1 gone
-export function logBlocks(f, px, py) { return (f.logs || []).some(lg => lg.len > 60 && logStage(lg) < 0.5 && logDist(lg, px, py) < lg.w * 0.6 + 2); }
+// (a tree still hung in a neighbour only blocks you near its base: you can walk under the rest)
+export function logBlocks(f, px, py) { return (f.logs || []).some(lg => lg.len > 60 && logStage(lg) < 0.5 && (lg.hang && lg.age < lg.hang.years ? logDist({ ...lg, len: lg.len * 0.3 }, px, py) : logDist(lg, px, py)) < lg.w * 0.6 + 2); }
 // (its fallen crown is a tangle to push through while it's fresh)
 export function logSlows(f, px, py) { return (f.logs || []).some(lg => logDist(lg, px, py) < lg.w * 0.6 + 4 || (logStage(lg) < 0.25 && lg.cr && crownDist(lg, px, py) < lg.cr * 0.6)); }
 function crownDist(lg, px, py) { const t = (1 + (lg.cb || 0.5)) / 2, cx = lg.x + Math.cos(lg.ang) * lg.len * t, cy = lg.y + Math.sin(lg.ang) * lg.len * t; return Math.hypot(px - cx, py - cy); }

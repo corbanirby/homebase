@@ -8,7 +8,7 @@ import { treeArt, ART_W, ART_GY } from "./treeArt.js";
 import { paintChunk, chunkAt, resetChunks, CH } from "./paint.js";
 import { drawBoulder, boulderShadow, resetBoulderArt } from "./boulders.js";
 import { plantsIn, plantArt } from "./understory.js";
-import { drawLog, resetLogArt } from "./logs.js";
+import { snagArt, logArt, forgetDead, resetDeadArt } from "./deadArt.js";
 import { drawPlayer, drawDoorAt, drawFloats } from "../world/render.js";
 
 const HOLE_R = 100;
@@ -44,13 +44,15 @@ export function drawGrown(ctx, W, H, forest, player, tick, floats = []) {
   const budget = { n: arts.size === 0 ? 999 : 5 };
   vis.sort((a, b) => Math.hypot(a.x - px, a.y - py) - Math.hypot(b.x - px, b.y - py));
   const items = [];
-  for (const t of vis) { const a = artFor(t, budget); items.push({ y: t.y, t, a }); }
+  const dbud = { n: arts.size === 0 ? 999 : 1 }, keepDead = new Set();   // (one dead tree redrawn a frame: they change once a year)
+  for (const t of vis) { if (t.dead) { keepDead.add("t" + t.id); items.push({ y: t.y, t, s: snagArt(t, dbud) }); continue; } const a = artFor(t, budget); items.push({ y: t.y, t, a }); }
   // shadows first, on the ground
   ctx.globalAlpha = 0.32;
-  for (const it of items) if (it.a.cv._sh) ctx.drawImage(it.a.cv._sh, Math.round(it.t.x - ART_W / 2 - ART_W - cam.x), Math.round(it.t.y - ART_GY - cam.y));
+  for (const it of items) if (it.a && it.a.cv._sh) ctx.drawImage(it.a.cv._sh, Math.round(it.t.x - ART_W / 2 - ART_W - cam.x), Math.round(it.t.y - ART_GY - cam.y));
   ctx.globalAlpha = 1;
   // fallen logs lie flat on the ground, under everything standing
-  for (const lg of forest.logs || []) { const r = lg.len + 40; if (lg.x > cam.x - r && lg.x < cam.x + W + r && lg.y > cam.y - r && lg.y < cam.y + H + r) drawLog(ctx, lg, cam.x, cam.y); }
+  for (const lg of forest.logs || []) { const r = lg.len + 60; if (lg.x > cam.x - r && lg.x < cam.x + W + r && lg.y > cam.y - r && lg.y < cam.y + H + r) { keepDead.add("l" + lg.id); const a = logArt(lg, dbud); ctx.drawImage(a.cv, Math.round(lg.x - a.ox - cam.x), Math.round(lg.y - a.oy - cam.y)); } }
+  forgetDead(keepDead);
   // boulders: a soft shadow on the ground, then drawn in with the trees and you, by how far down they sit
   const bos = ground.boulders.filter(b => b.x > cam.x - 80 && b.x < cam.x + W + 80 && b.y > cam.y - 20 && b.y < cam.y + H + 80);
   ctx.fillStyle = "rgba(0,0,0,0.28)"; for (const b of bos) boulderShadow(ctx, b, cam.x, cam.y);
@@ -66,9 +68,9 @@ export function drawGrown(ctx, W, H, forest, player, tick, floats = []) {
     if (it.door) { drawDoorAt(ctx, door.c, door.r, cam, tick); continue; }
     if (it.pl) { const a = plantArt(it.pl.kind, it.pl.v); ctx.drawImage(a.cv, Math.round(it.pl.x - a.ox - cam.x), Math.round(it.pl.y - a.oy - cam.y)); continue; }
     if (it.bo) { drawBoulder(ctx, it.bo, cam.x, cam.y); continue; }
-    const left = Math.round(it.t.x - ART_W / 2 - cam.x), top = Math.round(it.t.y - ART_GY - cam.y), cv = it.a.cv;
+    const cv = it.s ? it.s.cv : it.a.cv, left = Math.round(it.s ? it.t.x - it.s.ox - cam.x : it.t.x - ART_W / 2 - cam.x), top = Math.round(it.s ? it.t.y - it.s.oy - cam.y : it.t.y - ART_GY - cam.y);
     // you behind it: a round window through it around you, fading out toward its edge
-    const nx = Math.max(left, Math.min(hx, left + ART_W)), ny = Math.max(top, Math.min(hy, top + cv.height));
+    const nx = Math.max(left, Math.min(hx, left + cv.width)), ny = Math.max(top, Math.min(hy, top + cv.height));
     if (it.y > py + 2 && Math.hypot(hx - nx, hy - ny) < HOLE_R) {
       if (!holeCv) holeCv = document.createElement("canvas");
       holeCv.width = cv.width; holeCv.height = cv.height;
@@ -84,4 +86,4 @@ export function drawGrown(ctx, W, H, forest, player, tick, floats = []) {
   // forget art for trees far away or gone
   if (arts.size > 120) { const keep = new Set(vis.map(t => t.id)); for (const id of arts.keys()) if (!keep.has(id)) arts.delete(id); }
 }
-export function resetGrownArt() { arts.clear(); resetChunks(); resetBoulderArt(); resetLogArt(); }
+export function resetGrownArt() { arts.clear(); resetChunks(); resetBoulderArt(); resetDeadArt(); }
