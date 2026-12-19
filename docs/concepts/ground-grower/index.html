@@ -62,7 +62,7 @@ const vb=document.getElementById('views');vb.innerHTML=VIEWS.map(([k,n])=>`<butt
 vb.onclick=e=>{const k=e.target.dataset.v;if(!k)return;view=k;for(const b of vb.children)b.classList.toggle('on',b.dataset.v===k);draw()};
 const rng=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
 // ---- land: bedrock + soil ----
-let B,S,K,GR,EB,ES,yr,acc,F,R,BASE,edge;
+let B,S,K,GR,EB,ES,EI,ED,yr,acc,F,R,BASE,edge;
 // ---- the rock underneath (Dec 17): the Piedmont's old rock comes in bands (gneiss and schist, some harder, some softer,
 // running northeast) with a few bodies of granite pushed up into it. Granite weathers and wears down far more slowly, so over
 // the land's long past it's left standing as domes and flat outcrops with thin soil (like Stone Mountain, Arabia and Panola),
@@ -84,16 +84,36 @@ function newLand(){
   // the river the land drains to sets the lowest the land can wear down to (base level), and the map's
   // border is held there like a riverbank, so valleys can't dig away without limit
   BASE=9;for(let i=0;i<N;i++)BASE=Math.min(BASE,B[i]);edge=new Uint8Array(N);
-  for(let y=0;y<GH;y++)for(let x=0;x<GW;x++)if(x<2||y<2||x>=GW-2||y>=GH-2)edge[y*GW+x]=1;EB=new Float32Array(N);ES=new Float32Array(N);for(let i=0;i<N;i++){EB[i]=B[i];ES[i]=S[i]};
-  analyse();
+  for(let y=0;y<GH;y++)for(let x=0;x<GW;x++)if(x<2||y<2||x>=GW-2||y>=GH-2)edge[y*GW+x]=1;EB=new Float32Array(N);ES=new Float32Array(N);for(let i=0;i<N;i++){EB[i]=B[i];ES[i]=S[i]};EI=null;
+  analyse();carve();holdEdges();carve();holdEdges();analyse();
 }
+// ---- the creek valleys (Dec 19) ----
+// Over the hundred-thousand-plus years before the land's story starts, each creek cuts its bed down until its slope
+// just balances the water it carries: steep where it's small, gentler downstream as it gathers water (the stream-
+// power balance real rivers settle into, slope about k/sqrt(area)). This works that balanced bed out from each
+// creek's outlet at the border upward and lowers the land to it; the banks slump in after the bed, so each creek
+// sits in a V valley that widens with it. Granite doesn't cut (the creek drops over it). The live years after
+// only keep the beds clear (see liveYear); the land's shape is from here.
+function carve(){analyse();const k=0.006,bank=0.009,aMin=40;
+  const rec=new Int32Array(N).fill(-1),order=[...Array(N).keys()].sort((a,b)=>F[a]-F[b]),nh=new Float32Array(N);for(let i=0;i<N;i++)nh[i]=H(i);
+  for(let i=0;i<N;i++){if(edge[i])continue;const x=i%GW,y=(i/GW)|0;let bf=F[i];for(let oy=-1;oy<=1;oy++)for(let ox=-1;ox<=1;ox++){if(!ox&&!oy)continue;const j=(y+oy)*GW+x+ox;if(F[j]<bf){bf=F[j];rec[i]=j}}}
+  const bed=new Uint8Array(N);
+  for(const i of order){const r=rec[i];if(r<0||acc[i]<aMin||GR[i]>0)continue;const d=(r%GW!==i%GW&&((r/GW)|0)!==((i/GW)|0))?1.414:1;
+    const z=nh[r]+d*k/Math.sqrt(acc[i]);if(z<nh[i]){nh[i]=Math.max(BASE,z);bed[i]=1}}
+  const want=new Float32Array(N).fill(9);const sp=6;
+  for(let y=0;y<GH;y++)for(let x=0;x<GW;x++){const i=y*GW+x;if(!bed[i])continue;
+    for(let oy=-sp;oy<=sp;oy++)for(let ox=-sp;ox<=sp;ox++){const X=x+ox,Y=y+oy;if(X<0||Y<0||X>=GW||Y>=GH)continue;const j=Y*GW+X;const v=nh[i]+Math.hypot(ox,oy)*bank;if(v<want[j])want[j]=v}}
+  for(let i=0;i<N;i++){if(edge[i]&&!bed[i])continue;const t=Math.min(nh[i],GR[i]>0?9:want[i]),cut=H(i)-t;if(cut<=0)continue;
+    const fs=Math.min(S[i],cut);S[i]-=fs;B[i]-=cut-fs}
+  // keep a skin of soil on what was cut (it slumps back in from the banks)
+  for(let i=0;i<N;i++)if(!GR[i]&&S[i]<0.01&&want[i]<9){const t=0.01-S[i];S[i]+=t;B[i]-=t}}
 // ---- rain: droplets run downhill, picking up soil on the way and dropping it where they slow ----
 const H=i=>B[i]+S[i];
 function hAt(x,y){const xi=Math.max(0,Math.min(GW-2,Math.floor(x))),yi=Math.max(0,Math.min(GH-2,Math.floor(y))),fx=x-xi,fy=y-yi,i=yi*GW+xi;
   const a=H(i),b=H(i+1),c=H(i+GW),d=H(i+GW+1);return{h:a*(1-fx)*(1-fy)+b*fx*(1-fy)+c*(1-fx)*fy+d*fx*fy,gx:(b-a)*(1-fy)+(d-c)*fy,gy:(c-a)*(1-fx)+(d-b)*fx}}
 function erode(i,amt){ // soil first, then rock (much harder); never below base level, never the border
   if(edge[i])return 0;amt=Math.min(amt,Math.max(0,H(i)-BASE));
-  const fromS=Math.min(S[i],amt);S[i]-=fromS;const rest=amt-fromS;if(rest>0){B[i]-=rest*0.12*K[i];return fromS+rest*0.12}return fromS}
+  const fromS=Math.min(S[i],amt);S[i]-=fromS;const rest=amt-fromS;if(rest>0){B[i]-=rest*0.12*K[i];return fromS+rest*0.12*K[i]*1.4}return fromS}  // (rock broken loose swells a little as it turns to soil)
 function rainYear(){
   const drops=Math.round(P.rain*14),hold=1-P.cover/100*0.85;
   for(let k=0;k<drops;k++){let x=R()*(GW-2),y=R()*(GH-2),dx=0,dy=0,sp=1,w=1,sed=0;
@@ -110,14 +130,35 @@ function rainYear(){
   // soil deepens (deep soil shields the rock); roots and rot speed the weathering, and plants add rotted leaves on top
   const W0=0.0005*(0.6+P.rain/100*0.8)*(0.25+0.75*P.cover/100),plants=0.00004*P.cover/100;
   for(let i=0;i<N;i++){const w=W0*(GR[i]>0?0.04:K[i])*Math.exp(-S[i]/0.025);S[i]+=w+plants*Math.min(1,S[i]/0.01);B[i]-=w*0.7}
-  // loose soil slides off steep slopes
-  for(let y=1;y<GH-1;y++)for(let x=1;x<GW-1;x++){const i=y*GW+x;for(const j of [i+1,i+GW]){const d=H(i)-H(j);if(Math.abs(d)>0.012){const m=Math.min((Math.abs(d)-0.012)*0.4,d>0?S[i]:S[j]);if(d>0){S[i]-=m;S[j]+=m}else{S[j]-=m;S[i]+=m}}}}
-  holdEdges();yr++;
+  // loose soil creeps downhill on every slope, and slides off steep ones (Dec 19: the gentle creep is new; without it
+  // every little hollow the rain left held a puddle)
+  for(let y=1;y<GH-1;y++)for(let x=1;x<GW-1;x++){const i=y*GW+x;for(const j of [i+1,i+GW]){const d=H(i)-H(j);{const m=Math.min(Math.max(0,Math.abs(d)-0.012)*0.4+Math.abs(d)*0.0025,d>0?S[i]:S[j]);if(d>0){S[i]-=m;S[j]+=m}else{S[j]-=m;S[i]+=m}}}}
+  if(yr%5===0)incise(0.004);holdEdges();yr++;
 }
 // the map's border is where creeks leave the land for the river: it's held at its height, and whatever soil the water
 // carries there is gone downstream. (Dec 17: before, soil piled up along the border year after year until it
 // dammed the land and, after a few thousand wet years, flooded it into one lake)
-function holdEdges(){for(let i=0;i<N;i++)if(edge[i]){B[i]=EB[i];S[i]=ES[i];}}
+function edgeIn(){EI=new Int32Array(N);ED=new Float32Array(N);for(let i=0;i<N;i++)if(edge[i]){const x=i%GW,y=(i/GW)|0,j=Math.min(GH-3,Math.max(2,y))*GW+Math.min(GW-3,Math.max(2,x));EI[i]=j;ED[i]=H(i)-H(j)}}
+function holdEdges(){if(!EI)edgeIn();const cT=(260+(100-P.rain)*4)*0.5;for(let i=0;i<N;i++)if(edge[i]){S[i]=Math.min(S[i],ES[i]);B[i]=Math.min(B[i],EB[i]);
+  if(!acc||acc[EI[i]]<cT){B[i]=EB[i];S[i]=ES[i];continue}                     // (only where a creek leaves; elsewhere the border stays put)
+  const d=B[i]+S[i]-Math.min(EB[i]+ES[i],H(EI[i])+ED[i]);if(d>0){const fs=Math.min(S[i],d);S[i]-=fs;B[i]-=d-fs}}}
+
+// ---- running water cutting its bed (Dec 19) ----
+// Water in a creek erodes its bed in proportion to how much water there is and how steep the bed is (the
+// "stream power" rule: more water, steeper bed, faster cutting). That's what deepens valleys into a branching
+// network that drains the whole land, instead of the water pooling in flats. The creek cuts down toward the river
+// the land drains to; at the map's border the creek can cut through to it (the border can wear down, never build up).
+function incise(kc,rock=1,spread=3){analyse();const cut=new Float32Array(N);
+  for(let y=1;y<GH-1;y++)for(let x=1;x<GW-1;x++){const i=y*GW+x;let best=-1,bf=F[i];
+    for(let oy=-1;oy<=1;oy++)for(let ox=-1;ox<=1;ox++){if(!ox&&!oy)continue;const j=i+oy*GW+ox;if(F[j]<bf){bf=F[j];best=j}}
+    if(best<0||F[i]-H(i)>1e-4)continue;const d=(best%GW!==x&&((best/GW)|0)!==y)?1.414:1,sl=(H(i)-H(best))/d;if(sl<=0||acc[i]<60)continue;
+    cut[i]=Math.min(sl*0.5,kc*Math.sqrt(acc[i])*sl*(GR[i]>0?0.25:1))}
+  // the banks follow the bed down (they slump in as it deepens), less the further from the creek, so a creek sits in a
+  // V-shaped valley a few tiles wide rather than a one-tile slot
+  const all=new Float32Array(N);for(let y=3;y<GH-3;y++)for(let x=3;x<GW-3;x++){const c=cut[y*GW+x];if(!c)continue;
+    for(let oy=-spread;oy<=spread;oy++)for(let ox=-spread;ox<=spread;ox++){const r=Math.hypot(ox,oy);if(r>spread+0.5)continue;const j=(y+oy)*GW+x+ox;all[j]=Math.max(all[j],c*(1-r/(spread+1)))}}
+  for(let i=0;i<N;i++)if(all[i]>0&&!edge[i]){const amt=Math.min(all[i],Math.max(0,H(i)-BASE));const fromS=Math.min(S[i],amt);S[i]-=fromS;B[i]-=(amt-fromS)*0.5*K[i]*rock}}
+
 
 // ---- where water goes: filled heights (lakes), flow down to the lowest neighbour, creeks where enough gathers ----
 function analyse(){
