@@ -27,6 +27,16 @@ export function paintChunk(cx, cy, view = "both") {
     for (let k = 0; k < 4; k++) { if (!!L.wat[ids[k]] !== isW) continue; const i = ids[k]; r += R3[i * 3] * w[k]; gg += R3[i * 3 + 1] * w[k]; b += R3[i * 3 + 2] * w[k]; tw += w[k]; }
     if (tw > 0) { r /= tw; gg /= tw; b /= tw; } else { const i = ci(Math.floor(wx / CS), Math.floor(wy / CS)); r = R3[i * 3]; gg = R3[i * 3 + 1]; b = R3[i * 3 + 2]; }
     let kk = 1 + ((BAY[(wy & 3) * 4 + (wx & 3)] / 16) - 0.5) * 0.06 + (hsh(wx >> 1, wy >> 1) - 0.5) * 0.06;
+    // (Dec 19) stones in a creek bed, seen through the water: rounded cobbles and gravel, more where it has cut down;
+    // and slabs of bedrock with cracks where it has cut right through
+    if (isW) { const ic = ci(Math.floor(wx / CS), Math.floor(wy / CS)), gv = L.grav[ic];
+      if (L.bedr[ic] && hsh(wx >> 4, wy >> 3) > 0.35) { const crack = ((wx + (wy >> 2)) % 11 === 0) || (hsh(wx >> 4, wy >> 3) > 0.9 && (wy & 7) === 0);
+        const t = crack ? 0.25 : 0.55; r = r + (120 - r) * t; gg = gg + (116 - gg) * t; b = b + (106 - b) * t; }
+      else if (gv > 0.05) { const gx = Math.floor(wx / 5), gy = Math.floor(wy / 4);
+        for (let oy = -1; oy <= 1 && gv; oy++) for (let ox = -1; ox <= 1; ox++) { const X = gx + ox, Y = gy + oy; if (hsh(X * 3 + 1, Y * 5 + 2) > gv * 0.8) continue;
+          const sx = X * 5 + 1 + hsh(X, Y + 9) * 3, sy = Y * 4 + 1 + hsh(X + 4, Y) * 2, sr = 1.3 + hsh(X + 7, Y + 3) * 1.6, d = Math.hypot((wx - sx) / sr, (wy - sy) / (sr * 0.8));
+          if (d < 1) { const tone = 0.55 + hsh(X + 11, Y + 13) * 0.35, sh = (wx - sx) + (wy - sy) > sr * 0.5 ? 0.78 : (wx - sx) + (wy - sy) < -sr * 0.6 ? 1.15 : 1;
+            const sc = [150 * tone * sh, 140 * tone * sh, 122 * tone * sh]; r = r * 0.35 + sc[0] * 0.65; gg = gg * 0.35 + sc[1] * 0.65; b = b * 0.4 + sc[2] * 0.6; ox = 2; oy = 2; } } } }
     // grass tufts: little dark blades with a lit tip, thicker where the grass is
     { const gcv = L.gc[ci(Math.floor(wx / CS), Math.floor(wy / CS))]; if (gcv > 0.3) { const th = 1 - gcv * 0.13; if (hsh(wx, wy * 3) > th) kk *= 0.84; else if (hsh(wx, (wy + 1) * 3) > th) kk *= 1.12; } }
     // ledges where the ground is steep: a cliff face below higher ground to the north, dark sides, a lit rim on top

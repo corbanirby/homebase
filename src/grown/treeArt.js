@@ -175,8 +175,11 @@ function render(cv){
   const put=(x,y,c,zz=0)=>{x|=0;y|=0;if(x<0||y<0||x>=W||y>=H)return;const i=y*W+x;if(zz<z[i])return;z[i]=zz;img[i*4]=c[0];img[i*4+1]=c[1];img[i*4+2]=c[2];img[i*4+3]=255};
   // The sun (Dec 17): where it is in the sky sets the light on every surface and the shadow on the ground.
   // Screen: east is right, north is up (behind the tree). Light always comes from above, more so at midday.
-  const t=(P.sun-6)/14,az=Math.PI*(0.5+t),el=Math.max(0.12,Math.sin(Math.PI*t)*1.05);
-  const sunE=Math.sin(az),sunN=Math.cos(az); // east and north parts of the direction toward the sun
+  const t=(P.sun-6)/14,az=Math.PI*(0.5+t);let el=Math.max(0.12,Math.sin(Math.PI*t)*1.05);
+  let sunE=Math.sin(az),sunN=Math.cos(az); // east and north parts of the direction toward the sun
+  // (Dec 19) the grown land is lit from the upper left (north-west), as maps are, so hills read clearly; its trees match:
+  // lit from the upper left, shadows falling to the lower right
+  if(P.lightNW){sunE=-0.7071;sunN=0.7071;el=0.7}
   const Lf=[sunE*0.8,-(0.45+0.5*Math.sin(el))];{const l=Math.hypot(Lf[0],Lf[1]);Lf[0]/=l;Lf[1]/=l}
   const L=[-Lf[0],-Lf[1]];
   // Shading in 3D (Dec 17): a point's screen offset from the middle of its branch or leaf dome gives its
@@ -333,7 +336,7 @@ export function treeArt(t, old = null) {
 function setP(t, hh, rr, bb, ln, dead) {
   const age = t.sp === "pine" ? Math.min(100, 8 + t.age * 2.2) : 100;
   Object.assign(P, { species: t.sp, seed: t.seed, bare: 1, hollow: 0, pods: 0, snag: dead, tscale: Math.max(0.18, Math.pow(t.H / MAXH[t.sp], 0.9)), dead: t.age > 120 ? 1 : 0, lean: ln, light: Math.sign(ln) * 20, gaps: t.sp === "oak" ? 18 : 10,
-    width: Math.max(14, Math.min(W - 12, rr * 2)), gravity: 24, density: t.sp === "oak" ? 55 : 50, leaf: t.sp === "oak" ? 7 : 5, roots: t.sp === "oak" ? 4 : 0, stamps: 1, sun: 15, hue: 0, bark: 0 });
+    width: Math.max(14, Math.min(W - 12, rr * 2)), gravity: 24, lightNW: 1, density: t.sp === "oak" ? 55 : 50, leaf: t.sp === "oak" ? 7 : 5, roots: t.sp === "oak" ? 4 : 0, stamps: 1, sun: 15, hue: 0, bark: 0 });
   if (t.sp === "pine") { const af = age / 100, f = 0.22 + 0.78 * af ** 0.8, Ht = Math.min(236, hh); P.height = Math.max(6, bb / f); P.crownH = Math.max(8, (Ht - bb) / f); P.age = age; }
   else { P.height = Math.max(4, bb, hh * 0.26); P.crownH = Math.max(8, Math.min(190, hh - bb)); P.age = age; P.density = Math.round(30 + 30 * Math.min(1, t.H / 120)); }
 }
