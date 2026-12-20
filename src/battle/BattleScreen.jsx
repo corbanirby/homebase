@@ -95,7 +95,7 @@ export function StatusBadges({b}){
 }
 
 const youngFoe=c=>{ const s=lifeStage(c).id; return s==="baby"||s==="adolescent"; };
-export function BattleScreen({playerCreature,wildCreature:wildCreature0,foeBench=[],onCaughtMid=null,onEnd,onCapture,battleInventory,onSwapToFront,onSaveBattleHp,intro=null,canCatch=true,pods=[],onPodBroken=null,biome=null}){
+export function BattleScreen({playerCreature,wildCreature:wildCreature0,foeBench=[],onCaughtMid=null,onEnd,onCapture,battleInventory,onSwapToFront,onSaveBattleHp,intro=null,canCatch=true,pods=[],onPodBroken=null,biome=null,joiners=[],onJoin=null}){
   const[showPods,setShowPods]=useState(false);
   const[levelUp,setLevelUp]=useState(null);
   const[phase,setPhase]=useState("player_turn");
@@ -105,6 +105,9 @@ export function BattleScreen({playerCreature,wildCreature:wildCreature0,foeBench
   const[wildCreature,setWildCreature]=useState(wildCreature0);
   const ranRef=useRef(false), fleeTriesRef=useRef(0), swapsRef=useRef({});
   const foesRef=useRef([wildCreature0,...foeBench]), foeIdxRef=useRef(0), beatenRef=useRef([]);
+  // (Dec 20) others that were chasing you too: each catches up after a few rounds (the farther, the
+  // later) and joins the wild side's bench, coming in after the ones before it
+  const joinRef=useRef(joiners.map(j=>({...j})));
   const[foeIdx,setFoeIdx]=useState(0);
   const[enemy,setEnemy]=useState(()=>makeBattler({...wildCreature0,wild:true},biome));
   const[activeCreature,setActiveCreature]=useState(playerCreature); // tracks sprite
@@ -113,6 +116,7 @@ export function BattleScreen({playerCreature,wildCreature:wildCreature0,foeBench
     if(enemy.habitatBonus) l.push(`The ${speciesOf(wildCreature).name} is on its home ground (+10%).`);
     if(player.habitatBonus) l.push(`${playerCreature.name||"Yours"} feels at home here (+10%).`);
     if(foeBench.length) l.push(youngFoe(wildCreature0)?`Its ${foeBench.length>1?"family is":"parent is"} close by, ready to defend it.`:`The rest of its pack is close by.`);
+    if(joiners.length) l.push(joiners.length>1?`${joiners.length} more are chasing you too!`:`A wild ${speciesOf(joiners[0]).name} is chasing you too!`);
     return l;
   });
   const[shakeP,setShakeP]=useState(false);
@@ -212,7 +216,7 @@ export function BattleScreen({playerCreature,wildCreature:wildCreature0,foeBench
     const nb=makeBattler({...nx,wild:true},biome);
     setWildCreature(nx); setFoeIdx(i); setEnemy(nb); enemyRef.current=nb;
     const nm=speciesOf(nx).name;
-    setLog(l=>[...l,youngFoe(foesRef.current[0])&&!youngFoe(nx)?`A wild ${nm} rushes in to defend its young!`:`Another wild ${nm} from the pack comes in!`,...(nb.habitatBonus?[`The ${nm} is on its home ground (+10%).`]:[])]);
+    setLog(l=>[...l,nx.chaser?`The wild ${nm} that caught up comes in!`:youngFoe(foesRef.current[0])&&!youngFoe(nx)?`A wild ${nm} rushes in to defend its young!`:`Another wild ${nm} from the pack comes in!`,...(nb.habitatBonus?[`The ${nm} is on its home ground (+10%).`]:[])]);
     setTimeout(giveTurnBack,600);
   }
   // A benched creature catches up on the rounds it sat out (poison keeps hurting, stamina comes back)
@@ -327,6 +331,10 @@ export function BattleScreen({playerCreature,wildCreature:wildCreature0,foeBench
   // The end of a round: poison, statuses counting down, stamina for the ones that rested
   function queueRoundEnd(items,p,e){
     roundRef.current++;
+    for(const j of joinRef.current) if(!j.joined&&j.arrive<=roundRef.current){
+      j.joined=true; const {arrive,joined,...w}=j; foesRef.current.push({...w,chaser:true}); onJoin&&onJoin(w.id);
+      items.push({msg:`The wild ${speciesOf(w).name} catches up and joins in! It waits on the wild side's bench.`});
+    }
     const start=items.length;
     // Leech first (the leecher drinks), then each side's own end of round, then the field
     // Each step that changes health gets its own message and its own move of the bar

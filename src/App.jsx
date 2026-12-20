@@ -662,7 +662,12 @@ export default function Homebase(){
     const grownW=w=>["adult","elder"].includes(lifeStage(w).id), youngW=!grownW(wild);
     const foeBench=wild.group!=null?s.trip.wilds.filter(w=>w.id!==wild.id&&w.group===wild.group&&!w.air&&!w.perch&&grownW(w)&&(youngW||w.groupKind==="pack")&&Math.hypot(w.col-wild.col,w.row-wild.row)<10)
       .map(w=>{ const {reactUntil,target,fastUntil,...rest}=w; return {...rest,mood:null,asleep:false,burrowed:false,shelter:null}; }):[];
-    const benchIds=new Set(foeBench.map(w=>w.id));
+    // (Dec 20) any others charging you at the same time come after it: the farther away, the more rounds
+    // before they catch up (about 2.5 tiles a round); they join the wild side's bench during the battle
+    const tp0=s.trip.player;
+    const joiners=s.trip.wilds.filter(w=>w.id!==wild.id&&w.mood==="charge"&&!foeBench.some(f=>f.id===w.id)&&!w.air&&!w.perch&&Math.hypot(w.col-tp0.col,w.row-tp0.row)<12)
+      .map(w=>{ const {reactUntil,target,fastUntil,...rest}=w; return {...rest,mood:null,asleep:false,burrowed:false,shelter:null,arrive:Math.max(1,Math.ceil(Math.hypot(w.col-tp0.col,w.row-tp0.row)/2.5))}; });
+    const benchIds=new Set([...foeBench,...joiners].map(w=>w.id));
     const trip={...s.trip,wilds:s.trip.wilds.filter(w=>w.id!==wild.id&&!benchIds.has(w.id))};
     if(lead<0){
       stateRef.current={...s,trip:{...trip,wilds:[...trip.wilds,...s.trip.wilds.filter(w=>benchIds.has(w.id))]}};
@@ -674,7 +679,7 @@ export default function Homebase(){
     stateRef.current={...s,trip};
     // The land you're fighting on (for the habitat advantage)
     const tp=s.trip.player, biome=atlanta().biome[Math.floor(tp.row)]?.[Math.floor(tp.col)]||null;
-    const b={wild,how,biome,foeBench,key:Date.now()}; battleRef.current=b; setBattle(b);
+    const b={wild,how,biome,foeBench,joiners,joined:new Set(),key:Date.now()}; battleRef.current=b; setBattle(b);
   };
   // Walked over to your foraging creature's fight: it becomes a real battle, your creature in front
   const helpFight=id=>{
@@ -762,6 +767,9 @@ export default function Homebase(){
   };
   const handleBattleEnd=(result,fp,partIds,xpEach,extra)=>{
     const p=partyRef.current, wild=battleRef.current?.wild;
+    // (Dec 20) chasers that hadn't caught up yet when the battle ended are still out there, near where they were
+    const late=(battleRef.current?.joiners||[]).filter(j=>!battleRef.current.joined.has(j.id)).map(({arrive,...w})=>w);
+    if(late.length&&stateRef.current?.trip){ const sT=stateRef.current; stateRef.current={...sT,trip:{...sT.trip,wilds:[...sT.trip.wilds,...late]}}; }
     const fainted=new Set([...p.filter(c=>c.fainted).map(c=>c.id),...(result==="loss"&&p[0]?[p[0].id]:[])]);
     endBattle();
     const leadHp=result==="loss"?0.05:fp.battleHp!=null&&fp.maxHp?Math.min(1,Math.max(0.05,fp.battleHp/fp.maxHp)):Math.max(0.05,fp.hp||0.05);
@@ -2009,7 +2017,7 @@ export default function Homebase(){
         <BattleScreen key={battle.key}
           playerCreature={party[0]}
           wildCreature={battle.wild}
-          foeBench={battle.foeBench||[]}
+          foeBench={battle.foeBench||[]} joiners={battle.joiners||[]} onJoin={id=>battleRef.current?.joined?.add(id)}
           onCaughtMid={addCaught}
           intro={battle.how==="help"?`You jump in to help ${party[0]?.name}!`:battle.how==="chase"?`${party[0]?.name} runs at a wild ${speciesOf(battle.wild).name}!`:battle.how==="charge"?`A wild ${speciesOf(battle.wild).name} charges at you!`:battle.how==="dive"?`A wild ${speciesOf(battle.wild).name} dives at you from the tree!`:battle.how==="asleep"?`You sneak up on a sleeping wild ${speciesOf(battle.wild).name}. It wakes up drowsy!`:battle.how==="dead"?`The wild ${speciesOf(battle.wild).name} is playing dead… your first attack will miss it.`:battle.how==="stalk"?`A wild ${speciesOf(battle.wild).name} has been stalking you! It lunges out of the dark.`:battle.how==="dug"?`You dig a sleeping wild ${speciesOf(battle.wild).name} out of its burrow. It wakes up drowsy!`:battle.how==="rustle"?`A wild ${speciesOf(battle.wild).name} jumps out of the cover!`:battle.how==="found"?`You uncover a wild ${speciesOf(battle.wild).name} pupa!`:null}
           canCatch={vine.length<VINE_MAX||(uiState.bag||[]).length<BAG_MAX}
