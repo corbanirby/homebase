@@ -278,24 +278,25 @@ export function drawWorld(ctx, W, H, state, map, ground, tick, overlay = null, l
   // (Dec 17), so you can see yourself and what's next to you
   const pl = state.player, hx = pl.col * TS - cam.x, hy = pl.row * TS - cam.y + 6 - 18;
   for (const it of items) {
-    if (it.tall == null || it.y <= pl.row + 0.05 || it.y > pl.row + 7 || Math.abs(it.tall + 0.5 - pl.col) > 6) { it.draw(); continue; }
+    // (Dec 20: one thing that fails to draw is skipped rather than stopping everything after it)
+    if (it.tall == null || it.y <= pl.row + 0.05 || it.y > pl.row + 7 || Math.abs(it.tall + 0.5 - pl.col) > 6) { try { it.draw(); } catch (e) { drawFailed(e); } continue; }
     // (Dec 20, for speed: only the square around the window goes through a separate layer; the rest of the
     // tree is drawn straight on, clipped out of that square. Before, every tree in front of you cost a
     // whole-screen layer, eight of them a frame in a busy homebase)
     const real = ctx, T = real.getTransform();
     const X0 = Math.floor(T.a * (hx - HOLE_R) + T.e), Y0 = Math.floor(T.d * (hy - HOLE_R) + T.f), X1 = Math.ceil(T.a * (hx + HOLE_R) + T.e), Y1 = Math.ceil(T.d * (hy + HOLE_R) + T.f);
     real.save(); real.setTransform(1, 0, 0, 1, 0, 0); real.beginPath(); real.rect(-1e5, -1e5, 2e5, 2e5); real.rect(X0, Y0, X1 - X0, Y1 - Y0); real.clip("evenodd"); real.setTransform(T);
-    try { it.draw(); } finally { real.restore(); }
-    if (!holeCv) holeCv = document.createElement("canvas");
-    if (holeCv.width !== X1 - X0 || holeCv.height !== Y1 - Y0) { holeCv.width = X1 - X0; holeCv.height = Y1 - Y0; }
-    const g = holeCv.getContext("2d"); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, holeCv.width, holeCv.height);
+    try { it.draw(); } catch (e) { drawFailed(e); } finally { real.restore(); }
+    if (!layerCv) layerCv = document.createElement("canvas");
+    if (layerCv.width !== X1 - X0 || layerCv.height !== Y1 - Y0) { layerCv.width = X1 - X0; layerCv.height = Y1 - Y0; }
+    const g = layerCv.getContext("2d"); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, layerCv.width, layerCv.height);
     g.setTransform(T.a, 0, 0, T.d, T.e - X0, T.f - Y0); g.imageSmoothingEnabled = false;
-    ctx = g; try { it.draw(); } finally { ctx = real; }
+    ctx = g; try { it.draw(); } catch (e) { drawFailed(e); } finally { ctx = real; }
     const gr = g.createRadialGradient(hx, hy, 0, hx, hy, HOLE_R);
     // (Dec 17, Corban: trees in the window 90% see-through, so you can barely still see them)
     gr.addColorStop(0, "rgba(0,0,0,0.9)"); gr.addColorStop(0.5, "rgba(0,0,0,0.9)"); gr.addColorStop(0.78, "rgba(0,0,0,0.5)"); gr.addColorStop(1, "rgba(0,0,0,0)");
     g.globalCompositeOperation = "destination-out"; g.fillStyle = gr; g.beginPath(); g.arc(hx, hy, HOLE_R, 0, Math.PI * 2); g.fill(); g.globalCompositeOperation = "source-over";
-    real.save(); real.setTransform(1, 0, 0, 1, 0, 0); real.drawImage(holeCv, X0, Y0); real.restore();
+    real.save(); real.setTransform(1, 0, 0, 1, 0, 0); real.drawImage(layerCv, X0, Y0); real.restore();
   }
 
   // Health bars over a fight out in the world
@@ -506,6 +507,9 @@ function treeImage(kind, shape, flip, tint = 0) {
 }
 const tileHash = (c, r, k) => { let h = (c * 374761393 + r * 668265263 + k * 2147483647) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 // Draw a tree standing at the bottom middle of (x, y); returns false if its art isn't loaded yet
+// (the window layer has its own canvas: a tree's own drawing uses holeCv, and sharing it made a tree
+// resize and clear the very layer it was being drawn into, Dec 20)
+let layerCv = null;
 let holeCv = null; const HOLE_R = 100; // (the window cut through a tree you're behind)
 function drawTreeAt(ctx, kind, shape, flip, x, y, player, cam, tint = 0, size = 1) {
   const img = treeImage(kind, shape, flip, tint); if (!img) return false;
@@ -950,6 +954,8 @@ function markArt(ch, ctx) {
 }
 function drawCached(ctx, a, x, y) { ctx.drawImage(a.cv, x - a.ax, y - a.ay, a.w, a.h); }
 const crowd = { on: false, col: 0, row: 0 };
+let failNote = 0;
+function drawFailed(e) { if (Date.now() - failNote > 5000) { failNote = Date.now(); console.error("draw failed:", e); } }
 function drawCreature(ctx, c, tick, cam, focused) {
   if (c.isEgg) return drawEgg(ctx, c, tick, cam, focused);
   if ((c.perch || c.air) && curMap && drawBird(ctx, c, tick, cam, focused)) return;
