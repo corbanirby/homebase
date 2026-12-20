@@ -211,6 +211,12 @@ export default function Homebase(){
   const landRef=useRef(null);       // conditions and growth of every patch
   const landDirtyRef=useRef(false); // the visible tiles need recomputing
   const lastGroundRef=useRef(0);    // when the ground was last redrawn
+  // Buttons you can press while walking (Dec 20): phones don't send a click while another finger is on the
+  // screen (the joystick), so these act on the finger lifting instead, and ignore the click that may follow
+  const touchTapRef=useRef(0);
+  const tap=fn=>({onClick:e=>{ if(Date.now()-touchTapRef.current<700) return; fn(e); },
+    onTouchEnd:e=>{ const b=e.currentTarget; if(b.disabled) return; const t=e.changedTouches[0], r=b.getBoundingClientRect();
+      if(t&&t.clientX>=r.left-8&&t.clientX<=r.right+8&&t.clientY>=r.top-8&&t.clientY<=r.bottom+8){ e.preventDefault(); touchTapRef.current=Date.now(); fn(e); } }});
   const callRef=useRef({until:0,ids:[]}); // lost ones answering your call (Dec 20), for a few seconds
   const lastTileRef=useRef(new Map()); // the patch each walker was last on, for trampling
   const speedRef=useRef(timeSpeed()); // ?speed=N speeds up time for testing
@@ -1435,26 +1441,26 @@ export default function Homebase(){
           <DPad inputRef={inputRef}/>
           <div style={{display:"flex",flexDirection:"column",gap:8,alignItems:"flex-end"}}>
             <div style={{display:"flex",gap:8}}>
-              <button onClick={doAct} onContextMenu={e=>e.preventDefault()} aria-label={uiState.act?.label||"Act"}
+              <button {...tap(()=>doAct())} onContextMenu={e=>e.preventDefault()} aria-label={uiState.act?.label||"Act"}
                 style={{...btnBase,width:96,height:52,background:uiState.act?"rgba(253,230,138,0.16)":"rgba(253,230,138,0.06)",border:"2px solid "+(uiState.act?"rgba(253,230,138,0.6)":"rgba(253,230,138,0.22)"),color:"#fde68a",fontWeight:"bold",borderRadius:14,flexDirection:"column",gap:2}}>
                 <span style={{fontSize:17}}>{{pet:"🤚",harvest:"🌾",out:"🚪",home:"🚪",grown:"🚪",leaveGrown:"🚪",battle:"⚔️",rest:"💧",help:"🛡️"}[uiState.act?.kind]||"✋"}</span>
                 <span style={{fontSize:10,maxWidth:88,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{uiState.act?.label||"ACT"}</span>
               </button>
-              <button onClick={()=>{setPanel("creatures");refreshUi();}} onContextMenu={e=>e.preventDefault()} aria-label="Your creatures"
+              <button {...tap(()=>{setPanel("creatures");refreshUi();})} onContextMenu={e=>e.preventDefault()} aria-label="Your creatures"
                 style={{...btnBase,width:58,height:52,borderRadius:14,flexDirection:"column",gap:2}}>
                 <span style={{fontSize:17}}>🐾</span><span style={{fontSize:9,color:"#86efac"}}>{vine.length}/{VINE_MAX}</span>
               </button>
             </div>
             <div style={{display:"flex",gap:8}}>
-              <button onClick={()=>setPanel("bag")} onContextMenu={e=>e.preventDefault()} aria-label="Bag"
+              <button {...tap(()=>setPanel("bag"))} onContextMenu={e=>e.preventDefault()} aria-label="Bag"
                 style={{...btnBase,width:58,height:40,flexDirection:"column",gap:1}}>
                 <span style={{fontSize:14}}>🎒</span><span style={{fontSize:9,color:"#fcd34d"}}>{(uiState.bag||[]).length}/{BAG_MAX}{jarCount(uiState.jar)?<span style={{color:"#d9f99d"}}> · 🫙{jarCount(uiState.jar)}</span>:null}</span>
               </button>
-              <button disabled={uiState.where!=="home"} onClick={()=>{setShowSeeds(v=>!v);setUiState(u=>({...u,garden:gardenInfo(),food:stateRef.current?.food||{}}));}} onContextMenu={e=>e.preventDefault()} aria-label="Seeds"
+              <button disabled={uiState.where!=="home"} {...tap(()=>{setShowSeeds(v=>!v);setUiState(u=>({...u,garden:gardenInfo(),food:stateRef.current?.food||{}}));})} onContextMenu={e=>e.preventDefault()} aria-label="Seeds"
                 style={{...btnBase,width:58,height:40,flexDirection:"column",gap:1,opacity:uiState.where!=="home"?0.35:1,background:showSeeds?"rgba(134,239,172,0.16)":btnBase.background,border:showSeeds?"1.5px solid rgba(134,239,172,0.5)":btnBase.border}}>
                 <span style={{fontSize:14}}>🌱</span><span style={{fontSize:9,color:"#86efac"}}>{Object.values(uiState.food||{}).reduce((a,b)=>a+b,0)}</span>
               </button>
-              <button onClick={togglePause} onContextMenu={e=>e.preventDefault()} aria-label={uiState.paused?"Resume":"Pause"}
+              <button {...tap(()=>togglePause())} onContextMenu={e=>e.preventDefault()} aria-label={uiState.paused?"Resume":"Pause"}
                 style={{...btnBase,width:58,height:40}}>
                 {uiState.paused?"▶":"⏸"}
               </button>

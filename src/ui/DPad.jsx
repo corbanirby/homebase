@@ -2,6 +2,8 @@ import { useState, useRef, useCallback } from "react";
 
 // ─── Analog Joystick ──────────────────────────────────────────────────────────
 // Top-down map: screen directions map straight onto the grid (right = col+, down = row+).
+// (Dec 20: it follows only the finger that started on it, so a second finger pressing a button
+// while you walk doesn't yank the knob)
 export default function DPad({inputRef}){
   const size=134,center=size/2,maxR=50;
   const padRef=useRef(null);
@@ -29,10 +31,10 @@ export default function DPad({inputRef}){
   return(
     <div ref={padRef}
       
-      onTouchStart={e=>{e.preventDefault();e.stopPropagation();const t=e.touches[0];applyTouch(t.clientX,t.clientY,true);}}
-      onTouchMove={e=>{e.preventDefault();e.stopPropagation();const t=e.touches[0];applyTouch(t.clientX,t.clientY,true);}}
-      onTouchEnd={e=>{e.preventDefault();e.stopPropagation();applyTouch(0,0,false);}}
-      onTouchCancel={e=>{e.preventDefault();applyTouch(0,0,false);}}
+      onTouchStart={e=>{e.preventDefault();e.stopPropagation();const t=e.targetTouches[0];applyTouch(t.clientX,t.clientY,true);}}
+      onTouchMove={e=>{e.preventDefault();e.stopPropagation();const t=e.targetTouches[0];if(t)applyTouch(t.clientX,t.clientY,true);}}
+      onTouchEnd={e=>{e.preventDefault();e.stopPropagation();const t=e.targetTouches[0];if(t)applyTouch(t.clientX,t.clientY,true);else applyTouch(0,0,false);}}
+      onTouchCancel={e=>{e.preventDefault();const t=e.targetTouches[0];if(t)applyTouch(t.clientX,t.clientY,true);else applyTouch(0,0,false);}}
       onMouseDown={e=>{applyTouch(e.clientX,e.clientY,true);}}
       onMouseMove={e=>{if(e.buttons)applyTouch(e.clientX,e.clientY,true);}}
       onMouseUp={()=>applyTouch(0,0,false)}
