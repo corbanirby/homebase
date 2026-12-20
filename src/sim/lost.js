@@ -5,7 +5,8 @@ import { strengthOf } from "../creatures/leveling.js";
 import { battleStats } from "../battle/engine.js";
 import { awakeTime } from "../creatures/species.jsx";
 import { sky } from "../world/sky.js";
-import { wildAt } from "./outside.js";
+import { wildAt, levelAt } from "./outside.js";
+import { heartsOf } from "../creatures/bond.js";
 import { RUN_TILES, LOST_DAY, DRIFT_MS, DRIFT_TILES } from "../creatures/bond.js";
 
 // ─── Lost creatures (Bond, decided Dec 12) ────────────────────────────────────
@@ -21,10 +22,11 @@ import { RUN_TILES, LOST_DAY, DRIFT_MS, DRIFT_TILES } from "../creatures/bond.js
 const RUN_SPEED = 0.22, HEAL_PER_MS = 0.45 / LOST_DAY, DIRS = 16;
 const strength = c => strengthOf(battleStats(c));
 
-// A hiding place about `dist` tiles from (col, row) in a random direction: cover if there is any near
-function spotAround(map, col, row, dist) {
+// A hiding place about `dist` tiles from (col, row): cover if there is any near. In a random direction,
+// or (`toward`, an angle) roughly that way
+function spotAround(map, col, row, dist, toward = null) {
   for (let t = 0; t < 30; t++) {
-    const a = Math.random() * Math.PI * 2, d = dist * (0.85 + Math.random() * 0.3);
+    const a = toward == null ? Math.random() * Math.PI * 2 : toward + (Math.random() - 0.5) * (t < 15 ? 1 : 2.5), d = dist * (0.85 + Math.random() * 0.3);
     const c0 = Math.floor(col + Math.cos(a) * d), r0 = Math.floor(row + Math.sin(a) * d);
     let best = null;
     for (let dr = -2; dr <= 2 && !best; dr++) for (let dc = -2; dc <= 2; dc++) {
@@ -41,7 +43,15 @@ export function loseCreature(state, c, map, { hearts = 0, from = null, hurt = tr
   const at = from || { col: c.col, row: c.row };
   const range = RUN_TILES[Math.max(0, Math.min(4, hearts))] || [6, 10];
   const dist = why === "faint" ? range[0] + Math.random() * (range[1] - range[0]) : 2 + Math.random() * 3;
-  const to = spotAround(map, at.col, at.row, dist), clock = state.clock || 0;
+  // (Dec 20: it runs for safety, toward the weakest ground it can see: of a dozen ways it could go, the
+  // one where the wild creatures are weakest, so it doesn't bolt deeper into a strong area)
+  let to = null, best = Infinity;
+  for (let k = 0; k < 12; k++) {
+    const sp = spotAround(map, at.col, at.row, dist, (k + Math.random()) / 12 * Math.PI * 2);
+    const sc = state.world ? levelAt(state.world, sp.col, sp.row) + Math.random() * 0.8 : Math.random();
+    if (sc < best) { best = sc; to = sp; }
+  }
+  const clock = state.clock || 0;
   const entry = { id: c.id, c: { ...c, air: null, perch: null }, col: at.col, row: at.row, tcol: to.col, trow: to.row, phase: "run", hurt, why, at: clock, driftAt: clock + DRIFT_MS };
   const gone = id => id !== c.id;
   const trip = state.trip ? { ...state.trip, bag: (state.trip.bag || []).filter(gone), follow: state.trip.follow?.id === c.id ? null : state.trip.follow } : state.trip;
@@ -58,10 +68,13 @@ export function findLost(state, id) {
     trip: state.trip && !toVine ? { ...state.trip, bag: [...(state.trip.bag || []), id] } : state.trip };
 }
 // Time passing for the lost (also while you're at home or away): running, drifting, healing.
-// Returns { state, wild: [entries gone wild] }
-export function stepLost(state, map, dtMs) {
-  if (!state.lost?.length) return { state, wild: [] };
-  const clock = state.clock || 0, wild = [];
+// Coming home (Dec 20): once it has healed, each move it makes heads toward your door with a chance of
+// its hearts / 5 (none at 0 hearts, 4 in 5 at 4), otherwise it wanders as before; within a few tiles of
+// the door it's home. Returns { state, wild: [entries gone wild], home: [entries that made it home] }
+export const HOME_R = 3;
+export function stepLost(state, map, dtMs, door = null) {
+  if (!state.lost?.length) return { state, wild: [], home: [] };
+  const clock = state.clock || 0, wild = [], home = [];
   const lost = [];
   for (const e0 of state.lost) {
     let e = e0;
@@ -70,7 +83,13 @@ export function stepLost(state, map, dtMs) {
       const dx = e.tcol - e.col, dy = e.trow - e.row, d = Math.hypot(dx, dy), step = RUN_SPEED * Math.max(1, dtMs / 50);
       e = d <= step ? { ...e, col: e.tcol, row: e.trow, phase: "hide" } : { ...e, col: e.col + dx / d * step, row: e.row + dy / d * step, dcol: dx / d, drow: dy / d };
     } else {
-      while (clock >= e.driftAt) { const to = spotAround(map, e.col, e.row, DRIFT_TILES); e = { ...e, col: to.col, row: to.row, driftAt: e.driftAt + DRIFT_MS }; }
+      while (clock >= e.driftAt) {
+        const homing = door && !e.hurt && Math.random() < heartsOf(e.c) / 5;
+        const to = spotAround(map, e.col, e.row, DRIFT_TILES, homing ? Math.atan2(door.r + 0.5 - e.row, door.c + 0.5 - e.col) : null);
+        e = { ...e, col: to.col, row: to.row, driftAt: e.driftAt + DRIFT_MS };
+        if (door && Math.hypot(e.col - door.c - 0.5, e.row - door.r - 0.5) < HOME_R) break;
+      }
+      if (door && Math.hypot(e.col - door.c - 0.5, e.row - door.r - 0.5) < HOME_R) { home.push(e); continue; }
     }
     if (e.hurt || (e.c.hp ?? 1) < 1) {
       const hp = Math.min(1, (e.c.hp ?? 0.05) + HEAL_PER_MS * dtMs);
@@ -78,7 +97,7 @@ export function stepLost(state, map, dtMs) {
     } else e = { ...e, c: { ...e.c, age: (e.c.age || 0) + dtMs } };
     lost.push(e);
   }
-  return { state: { ...state, lost }, wild };
+  return { state: { ...state, lost }, wild, home };
 }
 // While you're out there: a wild hunter close by may find one hiding. A fight to the end with
 // whatever health it has; the odds go by strength × health. Returns { state, events }
@@ -130,3 +149,9 @@ export function huntLostAway(state, dtMs, far = null) {
   }
   return { state: changed ? { ...state, lost } : state, events };
 }
+
+// Calling out (Dec 20): every lost one hiding within earshot answers: it rustles hard in its cover and
+// cries out, and off screen you're shown which way the sound came from. Earshot goes by bond: 10 tiles a
+// heart (5 at none). Returns the ones that answered.
+export const callRange = c => Math.max(5, heartsOf(c) * 10);
+export const answersCall = (state, col, row) => (state.lost || []).filter(e => e.phase === "hide" && Math.hypot(e.col - col, e.row - row) <= callRange(e.c));

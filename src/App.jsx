@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
-import { TICK_MS } from "./config.js";
+import { TICK_MS, TS } from "./config.js";
 import { addXp, migrateLeveling, xpToNext, withBonus } from "./creatures/leveling.js";
 import { newId, setNextId } from "./engine/ids.js";
 import { readSave, writeSave, clearSave, timeAgo } from "./engine/save.js";
@@ -14,7 +14,7 @@ import { drawGrown, resetGrownArt } from "./grown/render.js";
 import { treeArt } from "./grown/treeArt.js";
 import { movePlayer } from "./sim/movement.js";
 import { likeAt, likeWord, likesOf } from "./sim/likes.js";
-import { buildGround, drawWorld, SOIL_COLORS, PET_LIGHT_MS, PLAYER_LOOKS, setPlayerLook } from "./world/render.js";
+import { buildGround, drawWorld, cameraFor, SOIL_COLORS, PET_LIGHT_MS, PLAYER_LOOKS, setPlayerLook } from "./world/render.js";
 import { typeBg, typeEdge } from "./creatures/typeTint.js";
 import { makePlayer } from "./creatures/factory.js";
 import { makeResident, pickName, uniqueNames, migrateDiet, raiseToLevel, STARTER_LEVEL, DAY, VINE_MAX, HUNGRY_AT, WEAK_AT, conditionOf, conditionWord, fullnessWord, habitatWord, nextStageIn } from "./creatures/resident.js";
@@ -37,7 +37,7 @@ import { moveEffectText } from "./battle/movelist.js";
 import { ensureParts, shownParts, hiddenParts, partName } from "./creatures/parts.js";
 import { tickStatuses, restoreStamina, statusSummary, staminaWord, TURN_MS, STATUS } from "./battle/statuses.js";
 import { bondOf, heartsOf, withBond, caughtBond, addBond, LOST_DAY } from "./creatures/bond.js";
-import { loseCreature, findLost, stepLost, huntLost, huntLostAway, lostNear } from "./sim/lost.js";
+import { loseCreature, findLost, stepLost, huntLost, huntLostAway, lostNear, answersCall } from "./sim/lost.js";
 import { pickDistraction, DISTRACT_TEXT, LINGER_TICKS, WANDER_DIST } from "./sim/follow.js";
 import { BattleScreen } from "./battle/BattleScreen.jsx";
 import DPad from "./ui/DPad.jsx";
@@ -119,8 +119,14 @@ const handFed=(c,clock=0)=>{ const day=Math.floor(clock/86400000), n=c.fedDay===
   return n>=3?{...c,idleMs:0,neglectWeeks:0}:{...addBond(c,1),fedDay:day,fedN:n+1,idleMs:0,neglectWeeks:0}; };
 // Lost creatures (Bond, Dec 12) that went wild or were killed by a hunter: out of your list for good.
 // Returns { state, lines }
-function settleLost(state, wild, events = []) {
+function settleLost(state, wild, events = [], home = [], homeAt = null) {
   let st = state; const lines = [];
+  // (Dec 20) one that found its own way back to your door: home again, by the mother plant
+  for (const e of home) {
+    const at = homeAt || st.player || { col: 0, row: 0 };
+    st = { ...st, lost: (st.lost || []).filter(l => l.id !== e.id), creatures: [...st.creatures, { ...e.c, col: at.col + (Math.random() - 0.5), row: at.row, dcol: 0, drow: 0, state: "wander", targetId: null, path: null, hp: Math.max(0.05, e.c.hp ?? 0.05) }] };
+    lines.push(`${e.c.name} found its own way back to your door and is home again`);
+  }
   for (const e of wild) {
     const d = applyDeaths({ ...st, creatures: [...st.creatures, e.c] }, [{ c: e.c, cause: "released" }], st.clock || 0, { leaveRemains: false });
     st = { ...d.state, world: releaseToWild(d.state.world, { ...e.c, hp: Math.max(0.3, e.c.hp ?? 0.3) }, e.col, e.row, Date.now()) };
@@ -205,6 +211,7 @@ export default function Homebase(){
   const landRef=useRef(null);       // conditions and growth of every patch
   const landDirtyRef=useRef(false); // the visible tiles need recomputing
   const lastGroundRef=useRef(0);    // when the ground was last redrawn
+  const callRef=useRef({until:0,ids:[]}); // lost ones answering your call (Dec 20), for a few seconds
   const lastTileRef=useRef(new Map()); // the patch each walker was last on, for trampling
   const speedRef=useRef(timeSpeed()); // ?speed=N speeds up time for testing
   const grownRateRef=useRef(0), grownAccRef=useRef(0); // growing the grown land faster: years a second
@@ -289,7 +296,7 @@ export default function Homebase(){
     mapRef.current=map; groundRef.current=buildGround(map);
     // Lost ones kept drifting and healing while you were away; some may have gone wild
     let st=state, lostLines=[];
-    if(st.lost?.length){ const r=stepLost(st,atlanta().tiles,away*(speedRef.current||1)), hA=huntLostAway(r.state,away*(speedRef.current||1)); const z=settleLost(hA.state,r.wild,hA.events); st=z.state; lostLines=z.lines; }
+    if(st.lost?.length){ const r=stepLost(st,atlanta().tiles,away*(speedRef.current||1),atlanta().door), hA=huntLostAway(r.state,away*(speedRef.current||1)); const z=settleLost(hA.state,r.wild,hA.events,r.home,motherAt()); st=z.state; lostLines=z.lines; }
     stateRef.current=st; tickRef.current=0;
     refreshUi();
     if(lostLines.length) setAwayReport({...(report||{awayMs:away,lines:[]}),lines:[...(report?.lines||[]),...lostLines]});
@@ -366,6 +373,9 @@ export default function Homebase(){
     return best;
   };
   // The mother plant is your door to the shared world
+  // Where a lost one that came home turns up: just below the mother plant
+  const motherAt=()=>{ const map=mapRef.current; if(map) for(let r=0;r<map.length;r++) for(let c=0;c<map[0].length;c++) if(map[r][c]==="mother") return {col:c+0.5,row:r+1.8};
+    return stateRef.current?.player||null; };
   const nearMother=()=>{
     const s=stateRef.current, map=mapRef.current; if(!s||!map) return false;
     for(let r=0;r<map.length;r++) for(let c=0;c<map[0].length;c++) if(map[r][c]==="mother"&&Math.hypot(c+0.5-s.player.col,r+0.5-s.player.row)<1.9) return true;
@@ -410,7 +420,10 @@ export default function Homebase(){
       const tp=s.trip.player, l=lostNear(s,tp.col,tp.row); if(l) return {kind:"lost",label:`Bring ${l.c.name} back`,id:l.id};
       const dis=s.trip.distract, fp=s.trip.followPos, fc=s.trip.follow&&s.creatures.find(c=>c.id===s.trip.follow.id);
       if(dis&&fp&&fc&&Math.hypot(fp.col-tp.col,fp.row-tp.row)<1.8) return {kind:"call",label:`Call ${fc.name}`,id:fc.id};
-      return outsideAct(s);
+      const oa=outsideAct(s); if(oa) return oa;
+      // (Dec 20) nothing else to do here and one of yours is lost: call out for it
+      if((s.lost||[]).some(e=>e.phase==="hide")) return {kind:"callLost",label:"Call out"};
+      return null;
     }
     // Carrying an egg: at the door you take it out with you, anywhere else you set it down
     if(s.holding!=null) return nearMother()?{kind:"out",label:"Go out"}:{kind:"setdown",label:"Set egg down"};
@@ -439,6 +452,13 @@ export default function Homebase(){
     if(s0.where==="out"){
       if(!hint){ addFloat("Nothing to do here","#94a3b8",s0.trip.player); return; }
       if(hint.kind==="call"){ stateRef.current={...s0,trip:{...s0.trip,distract:null}}; addFloat(`${s0.creatures.find(c=>c.id===hint.id)?.name} comes back to you`,"#86efac",s0.trip.player); return; }
+      if(hint.kind==="callLost"){
+        const tp=s0.trip.player, ans=answersCall(s0,tp.col,tp.row);
+        callRef.current={until:performance.now()+6000,ids:ans.map(e=>e.id)};
+        addFloat(ans.length?"You call out… something answers!":"You call out… no answer","#e2e8f0",tp);
+        for(const e of ans) addFloat(`${e.c.name}!`,"#fde68a",{col:e.col,row:e.row-0.6});
+        return;
+      }
       if(hint.kind==="lost"){ const e=(s0.lost||[]).find(l=>l.id===hint.id); stateRef.current=findLost(s0,hint.id); addFloat(`Found ${e?.c.name}! Back with you`,"#86efac",s0.trip.player); refreshUi(); saveNow(); return; }
       if(hint.kind==="battle"){ startBattle(hint.wild,"approach"); return; }
       // A creature asleep in its burrow: one of yours that knows Dig digs it out (and leads the battle)
@@ -1060,12 +1080,12 @@ export default function Homebase(){
             }
             // Lost ones (bond): running, drifting, healing; a hunter may find one; after a day they go wild
             if(stateRef.current.lost?.length){
-              const r=stepLost(stateRef.current,atlanta().tiles,TICK_MS*speedRef.current), h0=huntLost(r.state,tickRef.current), pl=r.state.trip?.player;
+              const r=stepLost(stateRef.current,atlanta().tiles,TICK_MS*speedRef.current,atlanta().door), h0=huntLost(r.state,tickRef.current), pl=r.state.trip?.player;
               // (far from you, out of reach of the wild ones around you, the background chance instead)
               const hF=pl?huntLostAway(h0.state,TICK_MS*speedRef.current,{col:pl.col,row:pl.row,dist:30}):{state:h0.state,events:[]}, h={state:hF.state,events:[...h0.events,...hF.events]};
               stateRef.current=h.state;
               for(const ev of h.events) if(ev.type==="fended") addFloat(`${ev.e.c.name} fends off a wild ${speciesOf(ev.hunter).name}!`,"#fde68a",{col:ev.e.col,row:ev.e.row-0.5});
-              if(r.wild.length||h.events.some(ev=>ev.type==="killed")){ const z=settleLost(stateRef.current,r.wild,h.events); stateRef.current=z.state; setAwayReport({awayMs:0,lines:z.lines,title:"Lost"}); saveNow(); }
+              if(r.wild.length||r.home.length||h.events.some(ev=>ev.type==="killed")){ const z=settleLost(stateRef.current,r.wild,h.events,r.home,motherAt()); stateRef.current=z.state; setAwayReport({awayMs:0,lines:z.lines,title:"Lost"}); saveNow(); }
             }
             if(tickRef.current%20===0&&stateRef.current.world?.remains?.length){ const sR=stateRef.current; stateRef.current={...sR,world:stepWildRemains(sR.world,sR.clock||0)}; }
             if(tickRef.current%20===0){
@@ -1090,7 +1110,7 @@ export default function Homebase(){
             continue;
           }
           stateRef.current=simulateHome(stateRef.current,tickRef.current,inputRef.current,mapRef.current,land,TICK_MS*speedRef.current);
-          if(stateRef.current.lost?.length&&tickRef.current%20===0){ const r=stepLost(stateRef.current,atlanta().tiles,20*TICK_MS*speedRef.current), hA=huntLostAway(r.state,20*TICK_MS*speedRef.current); stateRef.current=hA.state; if(r.wild.length||hA.events.some(ev=>ev.type==="killed")){ const z=settleLost(hA.state,r.wild,hA.events); stateRef.current=z.state; setAwayReport({awayMs:0,lines:z.lines,title:"Lost"}); saveNow(); } }
+          if(stateRef.current.lost?.length&&tickRef.current%20===0){ const r=stepLost(stateRef.current,atlanta().tiles,20*TICK_MS*speedRef.current,atlanta().door), hA=huntLostAway(r.state,20*TICK_MS*speedRef.current); stateRef.current=hA.state; if(r.wild.length||r.home.length||hA.events.some(ev=>ev.type==="killed")){ const z=settleLost(hA.state,r.wild,hA.events,r.home,motherAt()); stateRef.current=z.state; setAwayReport({awayMs:0,lines:z.lines,title:"Lost"}); saveNow(); } }
           if(stateRef.current.holding!=null){ const sH=stateRef.current; stateRef.current={...sH,creatures:sH.creatures.map(c=>c.id===sH.holding?{...c,col:sH.player.col,row:sH.player.row-0.05}:c)}; }
           // Walking wears the ground; enough wear makes a path
           const seen=lastTileRef.current, sNow=stateRef.current;
@@ -1169,12 +1189,30 @@ export default function Homebase(){
         }
         // Lost ones: running off, or hiding (a rustle in cover now and then; in the open it just sits there)
         const lostDraw=[], lostRustle=[], wig=Math.floor(tickRef.current/30)%3===0, tmap=atlanta().tiles;
+        const calling=performance.now()<callRef.current.until?callRef.current.ids:[], answering=[];
         for(const e of sO.lost||[]){
-          const onCover=isCover(tmap,Math.floor(e.col),Math.floor(e.row));
+          const onCover=isCover(tmap,Math.floor(e.col),Math.floor(e.row)), ans=calling.includes(e.id);
+          if(ans) answering.push(e);
           if(e.phase==="run"||!onCover) lostDraw.push({...e.c,col:e.col,row:e.row,dcol:e.dcol??0,drow:e.drow??1,state:e.phase==="run"?"walk":"wander",air:null,perch:null});
-          else if(wig) lostRustle.push({c:Math.floor(e.col),r:Math.floor(e.row)});
+          else if(wig||(ans&&Math.floor(tickRef.current/4)%2===0)) lostRustle.push({c:Math.floor(e.col),r:Math.floor(e.row)});   // (answering: it thrashes about)
         }
         drawWorld(ctx,dims.W/z,dims.H/z,{sky:sky("out"),tick:tickRef.current,follow:fol,player:sO.trip.player,creatures:[...sO.trip.wilds,...fsp.creatures,...extra,...lostDraw],bars:fsp.bars,remains:sO.world?.remains||[],clock:sO.clock||0,plants:wildPlants(sO.world),floats:sO.floats||[],rustles:[...(sO.trip.rustles||[]),...lostRustle],surfaced:sO.trip.surfaced},atlanta().tiles,outGroundRef.current,tickRef.current,null,null,null,focusRef.current);
+        // Answering your call from off screen: an arrow at the edge pointing the way the cry came from
+        if(answering.length){
+          const vw=dims.W/z, vh=dims.H/z, cam=cameraFor(sO.trip.player,vw,vh,tmap);
+          ctx.setTransform(dpr,0,0,dpr,0,0);
+          for(const e of answering){
+            const sx=(e.col*TS-cam.x)*z, sy=(e.row*TS-cam.y)*z;
+            if(sx>=0&&sx<=dims.W&&sy>=0&&sy<=dims.H) continue;
+            const cx=dims.W/2, cy=dims.H/2, dx=sx-cx, dy=sy-cy, m=34, k=Math.min((cx-m)/Math.abs(dx||1e-6),(cy-m)/Math.abs(dy||1e-6));
+            const ax=cx+dx*k, ay=cy+dy*k, a=Math.atan2(dy,dx), pulse=0.75+0.25*Math.sin(performance.now()/160);
+            ctx.save(); ctx.translate(ax,ay); ctx.rotate(a); ctx.globalAlpha=pulse;
+            ctx.fillStyle="#fde68a"; ctx.strokeStyle="rgba(0,0,0,0.6)"; ctx.lineWidth=2;
+            ctx.beginPath(); ctx.moveTo(14,0); ctx.lineTo(-8,-10); ctx.lineTo(-3,0); ctx.lineTo(-8,10); ctx.closePath(); ctx.stroke(); ctx.fill(); ctx.restore();
+            ctx.save(); ctx.globalAlpha=pulse; ctx.font="bold 12px Georgia,serif"; ctx.textAlign="center"; ctx.textBaseline="middle"; ctx.lineWidth=3; ctx.strokeStyle="rgba(0,0,0,0.7)"; ctx.fillStyle="#fde68a";
+            const tx=ax-Math.cos(a)*30, ty=ay-Math.sin(a)*22; ctx.strokeText(e.c.name+"!",tx,ty); ctx.fillText(e.c.name+"!",tx,ty); ctx.restore();
+          }
+        }
         return;
       }
       if(landDirtyRef.current&&ts-lastGroundRef.current>400){
