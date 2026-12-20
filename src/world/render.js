@@ -267,6 +267,9 @@ export function drawWorld(ctx, W, H, state, map, ground, tick, overlay = null, l
   for (const pr of state.props || []) items.push({ y: pr.type === "dug" ? pr.row - 0.6 : pr.row, draw: () => drawProp(ctx, pr, cam) });
   // (a perched bird draws just after its tree; one in the air over everything on the ground)
   prepFamilies(state.creatures);
+  { let n = 0; const vx = W / TS, vy = H / TS, cx = cam.x / TS, cy = cam.y / TS;
+    for (const cr of state.creatures) if (cr.col > cx - 1 && cr.col < cx + vx + 1 && cr.row > cy - 1 && cr.row < cy + vy + 2) n++;
+    crowd.on = n > 60; crowd.col = state.player.col; crowd.row = state.player.row; }
   for (const cr of state.creatures) if (cr.riding == null && !(cr.isEgg && cr.carriedBy != null)) items.push({ y: cr.perch ? cr.perch.r + 0.96 : cr.air ? 1e6 : cr.row, draw: () => drawCreature(ctx, cr, tick, cam, cr.id === focusId) });
   items.push({ y: state.player.row, draw: () => drawPlayer(ctx, state.player, cam, (state.sky?.dark ?? 0) > FLASHLIGHT_DARK) });
   items.sort((a, b) => a.y - b.y);
@@ -276,17 +279,23 @@ export function drawWorld(ctx, W, H, state, map, ground, tick, overlay = null, l
   const pl = state.player, hx = pl.col * TS - cam.x, hy = pl.row * TS - cam.y + 6 - 18;
   for (const it of items) {
     if (it.tall == null || it.y <= pl.row + 0.05 || it.y > pl.row + 7 || Math.abs(it.tall + 0.5 - pl.col) > 6) { it.draw(); continue; }
-    const real = ctx, cvs = real.canvas;
+    // (Dec 20, for speed: only the square around the window goes through a separate layer; the rest of the
+    // tree is drawn straight on, clipped out of that square. Before, every tree in front of you cost a
+    // whole-screen layer, eight of them a frame in a busy homebase)
+    const real = ctx, T = real.getTransform();
+    const X0 = Math.floor(T.a * (hx - HOLE_R) + T.e), Y0 = Math.floor(T.d * (hy - HOLE_R) + T.f), X1 = Math.ceil(T.a * (hx + HOLE_R) + T.e), Y1 = Math.ceil(T.d * (hy + HOLE_R) + T.f);
+    real.save(); real.setTransform(1, 0, 0, 1, 0, 0); real.beginPath(); real.rect(-1e5, -1e5, 2e5, 2e5); real.rect(X0, Y0, X1 - X0, Y1 - Y0); real.clip("evenodd"); real.setTransform(T);
+    try { it.draw(); } finally { real.restore(); }
     if (!holeCv) holeCv = document.createElement("canvas");
-    if (holeCv.width !== cvs.width || holeCv.height !== cvs.height) { holeCv.width = cvs.width; holeCv.height = cvs.height; }
-    const g = holeCv.getContext("2d"); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cvs.width, cvs.height);
-    g.setTransform(real.getTransform()); g.imageSmoothingEnabled = false;
+    if (holeCv.width !== X1 - X0 || holeCv.height !== Y1 - Y0) { holeCv.width = X1 - X0; holeCv.height = Y1 - Y0; }
+    const g = holeCv.getContext("2d"); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, holeCv.width, holeCv.height);
+    g.setTransform(T.a, 0, 0, T.d, T.e - X0, T.f - Y0); g.imageSmoothingEnabled = false;
     ctx = g; try { it.draw(); } finally { ctx = real; }
     const gr = g.createRadialGradient(hx, hy, 0, hx, hy, HOLE_R);
     // (Dec 17, Corban: trees in the window 90% see-through, so you can barely still see them)
     gr.addColorStop(0, "rgba(0,0,0,0.9)"); gr.addColorStop(0.5, "rgba(0,0,0,0.9)"); gr.addColorStop(0.78, "rgba(0,0,0,0.5)"); gr.addColorStop(1, "rgba(0,0,0,0)");
     g.globalCompositeOperation = "destination-out"; g.fillStyle = gr; g.beginPath(); g.arc(hx, hy, HOLE_R, 0, Math.PI * 2); g.fill(); g.globalCompositeOperation = "source-over";
-    real.save(); real.setTransform(1, 0, 0, 1, 0, 0); real.drawImage(holeCv, 0, 0); real.restore();
+    real.save(); real.setTransform(1, 0, 0, 1, 0, 0); real.drawImage(holeCv, X0, Y0); real.restore();
   }
 
   // Health bars over a fight out in the world
@@ -913,6 +922,34 @@ function drawBask(ctx, x, top, h, footY, tick, left) {
   }
   ctx.restore();
 }
+// Text drawn once into small canvases at the screen's pixel scale and reused (Dec 20, for speed)
+const textCache = new Map();
+const pxScale = ctx => Math.max(1, Math.round(ctx.getTransform().a * 4) / 4);
+function cachedText(key, k, make) {
+  const id = key + "@" + k; let v = textCache.get(id);
+  if (!v) { if (textCache.size > 1500) textCache.clear(); v = make(k); textCache.set(id, v); }
+  return v;
+}
+// a name under a creature: anchored at its baseline centre, like fillText with textAlign centre
+function labelArt(label, focused, ctx) {
+  return cachedText("L" + (focused ? 1 : 0) + label, pxScale(ctx), k => {
+    const m = document.createElement("canvas").getContext("2d"); m.font = "bold 9px Georgia";
+    const w = Math.ceil(m.measureText(label).width) + 4, hgt = 14, cv = document.createElement("canvas");
+    cv.width = Math.ceil(w * k); cv.height = Math.ceil(hgt * k); const g = cv.getContext("2d"); g.scale(k, k);
+    g.font = "bold 9px Georgia"; g.textAlign = "center";
+    g.fillStyle = "rgba(0,0,0,0.55)"; g.fillText(label, w / 2 + 1, 11 + 1); g.fillStyle = focused ? "#fde68a" : "#f1f5e8"; g.fillText(label, w / 2, 11);
+    return { cv, w, h: hgt, ax: w / 2, ay: 11 };
+  });
+}
+function markArt(ch, ctx) {
+  return cachedText("M" + ch, pxScale(ctx), k => {
+    const w = 16, hgt = 16, cv = document.createElement("canvas"); cv.width = Math.ceil(w * k); cv.height = Math.ceil(hgt * k);
+    const g = cv.getContext("2d"); g.scale(k, k); g.font = "11px serif"; g.textAlign = "center"; g.fillText(ch, w / 2, 12);
+    return { cv, w, h: hgt, ax: w / 2, ay: 12 };
+  });
+}
+function drawCached(ctx, a, x, y) { ctx.drawImage(a.cv, x - a.ax, y - a.ay, a.w, a.h); }
+const crowd = { on: false, col: 0, row: 0 };
 function drawCreature(ctx, c, tick, cam, focused) {
   if (c.isEgg) return drawEgg(ctx, c, tick, cam, focused);
   if ((c.perch || c.air) && curMap && drawBird(ctx, c, tick, cam, focused)) return;
@@ -962,16 +999,13 @@ function drawCreature(ctx, c, tick, cam, focused) {
   else if (c.habit?.kind === "song") drawNotes(ctx, x, top + h * 0.3, tick);
   else if (c.habit?.kind === "bask") drawBask(ctx, x, top, h, footY, tick, Math.max(0, Math.min(1, (c.habit.until - tick) / 400)));
   // Name under its feet, and a bubble when it's hungry or weak
-  ctx.font = "bold 9px Georgia"; ctx.textAlign = "center";
   // Roaming wild creatures carry no label, for surprise; you see level and sex in the battle
+  // (Dec 20: in a crowd, over 60 on screen, only the ones within 4 tiles of you and the one Act would reach
+  // show their name; labels and the hunger marks are drawn from a cache rather than as text each frame)
   const label = c.wild && !c.released ? "" : (c.name || "") + (c.sex === "F" ? " ♀" : c.sex === "M" ? " ♂" : "");
-  ctx.fillStyle = "rgba(0,0,0,0.55)"; ctx.fillText(label, x0 + 1, footY + 11);
-  ctx.fillStyle = focused ? "#fde68a" : "#f1f5e8"; ctx.fillText(label, x0, footY + 10);
-  if (!c.wild && (weak || (c.fullness ?? 1) < 0.6)) {
-    const by = Math.round(top + h * 0.15 - 6);
-    ctx.font = "11px serif"; ctx.fillText(weak ? "💤" : "🌿", x + h * 0.32, by);
-  }
-  ctx.textAlign = "left";
+  const showName = label && (focused || !crowd.on || Math.hypot(c.col - crowd.col, c.row - crowd.row) < 4);
+  if (showName) drawCached(ctx, labelArt(label, focused, ctx), x0, footY + 10);
+  if (!c.wild && (weak || (c.fullness ?? 1) < 0.6)) drawCached(ctx, markArt(weak ? "💤" : "🌿", ctx), x + h * 0.32, Math.round(top + h * 0.15 - 6));
 }
 // The player's sprite (Dec 8, drawn from Corban): 8 directions, standing and a 6-frame walk.
 // 64px canvases, the figure 60px tall with its feet on row 62; drawn the old figure's 44px tall.
