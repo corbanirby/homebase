@@ -5,6 +5,7 @@ import { strengthOf } from "../creatures/leveling.js";
 import { battleStats } from "../battle/engine.js";
 import { awakeTime } from "../creatures/species.jsx";
 import { sky } from "../world/sky.js";
+import { wildAt } from "./outside.js";
 import { RUN_TILES, LOST_DAY, DRIFT_MS, DRIFT_TILES } from "../creatures/bond.js";
 
 // ─── Lost creatures (Bond, decided Dec 12) ────────────────────────────────────
@@ -93,10 +94,39 @@ export function huntLost(state, tick) {
     const mine = strength(e.c) * Math.max(0.05, e.c.hp ?? 0.05), theirs = strength({ ...h, wild: true });
     const survives = Math.random() < mine / (mine + theirs * 0.75);
     changed = true;
-    if (survives) { lost = lost.map(l => l.id === e.id ? { ...l, c: { ...l.c, hp: Math.max(0.05, (l.c.hp ?? 0.05) * 0.6) } } : l); events.push({ type: "fended", e, hunter: h }); }
+    if (survives) { lost = lost.map(l => l.id === e.id ? { ...l, c: { ...l.c, hp: Math.max(0.05, (l.c.hp ?? 0.05) * 0.6) }, fended: (l.fended || 0) + 1 } : l); events.push({ type: "fended", e, hunter: h }); }
     else { lost = lost.filter(l => l.id !== e.id); events.push({ type: "killed", e, hunter: h }); }
   }
   return { state: changed ? { ...state, lost } : state, events };
 }
 export const lostNear = (state, col, row, r = 1.6) => (state.lost || []).find(e => e.phase === "hide" && Math.hypot(e.col - col, e.row - row) < r);
 export const newLostId = newId;
+
+// While you aren't near it (at home, out somewhere else, or with the game closed: decided Dec 20), a
+// wild hunter can still come across one hiding. Every 5 minutes there's a 1-in-100 chance something
+// from that area passes close by; if it's a hunter that's awake, it's the same fight to the end as
+// above. (So the danger goes with how many hunters live in that area: where Duskhowl are common
+// it's real, near the door it's next to none.) `far`: only lost ones farther than this from (col, row).
+export const PASS_CHANCE = 0.01;
+export function huntLostAway(state, dtMs, far = null) {
+  if (!state.lost?.length || !state.world) return { state, events: [] };
+  const day = sky("out").day, events = [];
+  let lost = state.lost, changed = false;
+  for (const e of state.lost) {
+    if (e.phase !== "hide") continue;
+    if (far && Math.hypot(e.col - far.col, e.row - far.row) < far.dist) continue;
+    const n = dtMs / DRIFT_MS; let tries = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0);
+    tries = Math.min(tries, 400);
+    for (let k = 0; k < tries; k++) {
+      if (Math.random() >= PASS_CHANCE) continue;
+      const h = wildAt(state.world, e.col, e.row);
+      if (!h || !dietOf(h).hunts || h.asleep || !awakeTime(h, day)) continue;
+      const cur = lost.find(l => l.id === e.id); if (!cur) break;
+      const mine = strength(cur.c) * Math.max(0.05, cur.c.hp ?? 0.05), theirs = strength({ ...h, wild: true });
+      changed = true;
+      if (Math.random() < mine / (mine + theirs * 0.75)) { lost = lost.map(l => l.id === e.id ? { ...l, c: { ...l.c, hp: Math.max(0.05, (l.c.hp ?? 0.05) * 0.6) }, fended: (l.fended || 0) + 1 } : l); events.push({ type: "fended", e: cur, hunter: h }); }
+      else { lost = lost.filter(l => l.id !== e.id); events.push({ type: "killed", e: cur, hunter: h }); break; }
+    }
+  }
+  return { state: changed ? { ...state, lost } : state, events };
+}

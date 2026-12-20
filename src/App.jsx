@@ -36,8 +36,8 @@ import { deriveMoves, levelUpMoves, initLearnset, refreshMoves, hasLearnset, mov
 import { moveEffectText } from "./battle/movelist.js";
 import { ensureParts, shownParts, hiddenParts, partName } from "./creatures/parts.js";
 import { tickStatuses, restoreStamina, statusSummary, staminaWord, TURN_MS, STATUS } from "./battle/statuses.js";
-import { bondOf, heartsOf, withBond, caughtBond, addBond } from "./creatures/bond.js";
-import { loseCreature, findLost, stepLost, huntLost, lostNear } from "./sim/lost.js";
+import { bondOf, heartsOf, withBond, caughtBond, addBond, LOST_DAY } from "./creatures/bond.js";
+import { loseCreature, findLost, stepLost, huntLost, huntLostAway, lostNear } from "./sim/lost.js";
 import { pickDistraction, DISTRACT_TEXT, LINGER_TICKS, WANDER_DIST } from "./sim/follow.js";
 import { BattleScreen } from "./battle/BattleScreen.jsx";
 import DPad from "./ui/DPad.jsx";
@@ -264,7 +264,7 @@ export default function Homebase(){
 
   const refreshUi=()=>{
     const s=stateRef.current; if(!s) return;
-    setUiState(u=>({...u,creatures:s.creatures,vine:s.vine||[],bag:s.trip?.bag||[],pack:s.pack||[],holding:s.holding??null,remembered:s.remembered||[],pods:s.pods||[],where:s.where,plants:s.plants.length,clock:s.clock||0,seeds:s.seeds||{},food:s.food||{},jar:s.jar||{},atSwap:s.where==="out"?atSwapSpot(s):true}));
+    setUiState(u=>({...u,creatures:s.creatures,vine:s.vine||[],bag:s.trip?.bag||[],pack:s.pack||[],holding:s.holding??null,remembered:s.remembered||[],lost:s.lost||[],pods:s.pods||[],where:s.where,plants:s.plants.length,clock:s.clock||0,seeds:s.seeds||{},food:s.food||{},jar:s.jar||{},atSwap:s.where==="out"?atSwapSpot(s):true}));
   };
 
   // Write the current world to this browser's storage
@@ -289,7 +289,7 @@ export default function Homebase(){
     mapRef.current=map; groundRef.current=buildGround(map);
     // Lost ones kept drifting and healing while you were away; some may have gone wild
     let st=state, lostLines=[];
-    if(st.lost?.length){ const r=stepLost(st,atlanta().tiles,away*(speedRef.current||1)); const z=settleLost(r.state,r.wild); st=z.state; lostLines=z.lines; }
+    if(st.lost?.length){ const r=stepLost(st,atlanta().tiles,away*(speedRef.current||1)), hA=huntLostAway(r.state,away*(speedRef.current||1)); const z=settleLost(hA.state,r.wild,hA.events); st=z.state; lostLines=z.lines; }
     stateRef.current=st; tickRef.current=0;
     refreshUi();
     if(lostLines.length) setAwayReport({...(report||{awayMs:away,lines:[]}),lines:[...(report?.lines||[]),...lostLines]});
@@ -1060,7 +1060,9 @@ export default function Homebase(){
             }
             // Lost ones (bond): running, drifting, healing; a hunter may find one; after a day they go wild
             if(stateRef.current.lost?.length){
-              const r=stepLost(stateRef.current,atlanta().tiles,TICK_MS*speedRef.current), h=huntLost(r.state,tickRef.current);
+              const r=stepLost(stateRef.current,atlanta().tiles,TICK_MS*speedRef.current), h0=huntLost(r.state,tickRef.current), pl=r.state.trip?.player;
+              // (far from you, out of reach of the wild ones around you, the background chance instead)
+              const hF=pl?huntLostAway(h0.state,TICK_MS*speedRef.current,{col:pl.col,row:pl.row,dist:30}):{state:h0.state,events:[]}, h={state:hF.state,events:[...h0.events,...hF.events]};
               stateRef.current=h.state;
               for(const ev of h.events) if(ev.type==="fended") addFloat(`${ev.e.c.name} fends off a wild ${speciesOf(ev.hunter).name}!`,"#fde68a",{col:ev.e.col,row:ev.e.row-0.5});
               if(r.wild.length||h.events.some(ev=>ev.type==="killed")){ const z=settleLost(stateRef.current,r.wild,h.events); stateRef.current=z.state; setAwayReport({awayMs:0,lines:z.lines,title:"Lost"}); saveNow(); }
@@ -1088,7 +1090,7 @@ export default function Homebase(){
             continue;
           }
           stateRef.current=simulateHome(stateRef.current,tickRef.current,inputRef.current,mapRef.current,land,TICK_MS*speedRef.current);
-          if(stateRef.current.lost?.length&&tickRef.current%20===0){ const r=stepLost(stateRef.current,atlanta().tiles,20*TICK_MS*speedRef.current); stateRef.current=r.state; if(r.wild.length){ const z=settleLost(r.state,r.wild); stateRef.current=z.state; setAwayReport({awayMs:0,lines:z.lines,title:"Lost"}); saveNow(); } }
+          if(stateRef.current.lost?.length&&tickRef.current%20===0){ const r=stepLost(stateRef.current,atlanta().tiles,20*TICK_MS*speedRef.current), hA=huntLostAway(r.state,20*TICK_MS*speedRef.current); stateRef.current=hA.state; if(r.wild.length||hA.events.some(ev=>ev.type==="killed")){ const z=settleLost(hA.state,r.wild,hA.events); stateRef.current=z.state; setAwayReport({awayMs:0,lines:z.lines,title:"Lost"}); saveNow(); } }
           if(stateRef.current.holding!=null){ const sH=stateRef.current; stateRef.current={...sH,creatures:sH.creatures.map(c=>c.id===sH.holding?{...c,col:sH.player.col,row:sH.player.row-0.05}:c)}; }
           // Walking wears the ground; enough wear makes a path
           const seen=lastTileRef.current, sNow=stateRef.current;
@@ -1483,6 +1485,29 @@ export default function Homebase(){
                 );
               })}
             </div>
+            {/* Lost (Dec 20): who's out there, how they are and how long until they go wild (not where) */}
+            {(uiState.lost||[]).length>0&&(
+              <>
+                <div style={{color:"#6a7a5a",fontSize:10,letterSpacing:"0.12em",textTransform:"uppercase",margin:"16px 0 6px"}}>Lost · {(uiState.lost||[]).length}</div>
+                <div style={{display:"flex",flexDirection:"column",gap:4}}>
+                  {(uiState.lost||[]).map(e=>{
+                    const left=Math.max(0,LOST_DAY-((uiState.clock||0)-(e.at||0))), h=Math.floor(left/3600000), m=Math.floor(left/60000)%60;
+                    const how=e.phase==="run"?"Running off":e.hurt?"Hurt, hiding":"Healed, hiding";
+                    return(
+                      <div key={e.id} style={{display:"flex",alignItems:"center",gap:10,background:"#0d100d",border:"1px dashed #3a3220",borderRadius:10,padding:"6px 10px",fontFamily:"Georgia,serif"}}>
+                        <div style={{opacity:0.75}}><CreatureIcon c={e.c} size={30}/></div>
+                        <div style={{flex:1,minWidth:0,display:"flex",flexDirection:"column",gap:2}}>
+                          <span style={{color:"#e2e8f0",fontSize:12}}>{e.c.name} <span style={{color:"#6b7a5e",fontSize:11}}>· {speciesOf(e.c).name} · Lv {e.c.level||1}</span></span>
+                          <span style={{color:e.hurt?"#facc15":"#86efac",fontSize:11}}>{how}{e.fended?` · fought off ${e.fended===1?"a hunter":e.fended+" hunters"}`:""}</span>
+                        </div>
+                        <span style={{color:left<3*3600000?"#f87171":"#b8a07a",fontSize:11,whiteSpace:"nowrap"}}>Goes wild in {h>0?`${h}h ${m}m`:`${m}m`}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div style={{color:"#4a5a3a",fontSize:11,lineHeight:1.5,marginTop:6}}>Out in the world, hiding in cover. Walk up to one and press Act to bring it back.</div>
+              </>
+            )}
             {(uiState.remembered||[]).length>0&&(
               <>
                 <div style={{color:"#6a7a5a",fontSize:10,letterSpacing:"0.12em",textTransform:"uppercase",margin:"16px 0 6px"}}>Remembered · {(uiState.remembered||[]).length}</div>
