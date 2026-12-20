@@ -134,11 +134,12 @@ export function incubateCarried(egg, ms) {
 // court and the smaller the clutch, the way real animals breed less when packed in. Up to 1 per 20 tiles
 // nothing changes (about 38 on a new homebase's land); from there it falls off evenly to no breeding at
 // 1 per 4 tiles (about 190). Clutches shrink to as little as 40% (never under 1 egg).
-export const CROWD_FREE = 1 / 20, CROWD_FULL = 1 / 4;
+export const CROWD = { free: 1 / 20, full: 1 / 4, on: true };   // (an object so the Homebase simulator can try other values)
 export function crowding(creatures, land) {
   const tiles = (land?.cells?.length || 24) * (land?.cells?.[0]?.length || 32);
   const n = creatures.filter(c => !c.dead && c.carriedBy == null).length, d = n / tiles;
-  return Math.max(0, Math.min(1, (d - CROWD_FREE) / (CROWD_FULL - CROWD_FREE)));   // 0 = roomy, 1 = full
+  if (!CROWD.on) return 0;
+  return Math.max(0, Math.min(1, (d - CROWD.free) / (CROWD.full - CROWD.free)));   // 0 = roomy, 1 = full
 }
 export function stepBreeding(creatures, land, ms, clock, { away = false, nest = null } = {}) {
   const events = [];

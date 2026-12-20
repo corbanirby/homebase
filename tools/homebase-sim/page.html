@@ -1,0 +1,69 @@
+<title>Homebase simulator</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="A population simulator for a creature-raising game's homebase, built from the game's own code: pick which creatures start there, then run days and weeks fast and watch each species' numbers, births, deaths from hunger and old age, and food plants, over several runs at once.">
+<style>
+:root{--bg:#14200f;--panel:#1d2c16;--line:#34482a;--ink:#e8edd8;--dim:#a9b596;--acc:#f2a73b;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif;overflow-x:clip}
+.wrap{padding-block:18px 28px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));max-width:1240px;display:flex;flex-direction:column;gap:12px}
+h1{font:600 24px/1.1 Georgia,serif;margin:0;letter-spacing:.3px;text-wrap:balance}
+h2{font:600 13px/1.2 system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--acc);margin:10px 0 0}
+p{margin:0;color:var(--dim);max-width:72ch;font-size:14px}
+.bar{display:flex;gap:8px 14px;flex-wrap:wrap;align-items:center}
+button,select{font:600 14px system-ui,sans-serif;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:0 14px;cursor:pointer}
+button[aria-pressed=true]{background:var(--acc);color:#1b1206;border-color:var(--acc)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+label{display:flex;align-items:center;gap:8px;color:var(--dim);font-size:13px}
+input[type=number]{width:72px;min-height:40px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:0 8px;font:15px system-ui}
+input[type=range]{accent-color:var(--acc);width:140px}
+input[type=checkbox]{accent-color:var(--acc);width:20px;height:20px}
+#species{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px 14px}
+#species label{justify-content:space-between}
+i{display:inline-block;width:10px;height:10px;border-radius:5px;margin-right:6px;vertical-align:middle;flex:none}
+#species label i{margin-right:-2px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px}
+canvas{display:block;width:100%;height:240px}
+.key{display:flex;flex-wrap:wrap;gap:4px 14px;color:var(--dim);font-size:13px}
+#stat{font-variant-numeric:tabular-nums;color:var(--ink)}
+.out{color:var(--ink);font-variant-numeric:tabular-nums;min-width:9ch}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px}
+</style>
+<div class="wrap">
+<h1>Homebase simulator</h1>
+<p>Built from the game's own homebase code: each step is the game's "while you were away" catch-up, so plants grow, creatures age, get hungry, eat, court, lay, hatch and die by the game's rules, on a freshly made homebase land. Pick who starts there, then run it. Several runs go at once with different luck; thin lines are each run, the thick line their average. Not in yet: hunting and food fights, which only happen while you play.</p>
+
+<h2>Who starts there</h2>
+<div class="bar"><select id="preset" aria-label="Start from"><option value="">Start from…</option><option value="starter">The starting pair (2 Ramtarug)</option><option value="mixed">2 of every species but Duskhowl</option><option value="busy">20 of every species but Duskhowl</option></select></div>
+<div id="species"></div>
+<p>Starting creatures are young adults at level 5, half female, half male.</p>
+
+<h2>Settings</h2>
+<div class="bar">
+<label><input type="checkbox" id="crowdOn"> Crowding slows breeding</label>
+<label>No effect up to 1 per <input type="number" id="crowdFree"> tiles</label>
+<label>No breeding at 1 per <input type="number" id="crowdFull"> tiles</label>
+</div>
+<div class="bar">
+<label>Wet <input type="range" id="wet" min="10" max="90" step="1"> <span class="out" id="wetV"></span></label>
+<label>Warm <input type="range" id="warm" min="20" max="95" step="1"> <span class="out" id="warmV"></span></label>
+<label>Runs at once <input type="number" id="runs"></label>
+</div>
+<div class="bar">
+<button id="restart">New homebase</button>
+<button id="play" aria-pressed="false">Play</button>
+<button id="day">+1 day</button>
+<label>Speed <input type="range" id="speed" min="1" max="30" step="1"> <span class="out" id="speedV"></span></label>
+</div>
+<p>Settings and who starts take effect with New homebase.</p>
+<div id="stat" aria-live="polite"></div>
+
+<div class="card"><h2 style="margin:0">Creatures by species</h2><canvas id="pop" aria-label="Creatures by species over time"></canvas><div class="key" id="popKey"></div></div>
+<div class="grid2">
+<div class="card"><h2 style="margin:0">Each day</h2><canvas id="life" aria-label="Births, deaths and hunger each day"></canvas>
+<div class="key"><span><i style="background:#86efac"></i>Hatched</span><span><i style="background:#f87171"></i>Died of hunger</span><span><i style="background:#cbd5e1"></i>Died of old age</span><span><i style="background:#facc15"></i>Weak from hunger (at day's end)</span></div></div>
+<div class="card"><h2 style="margin:0">Food and eggs</h2><canvas id="food" aria-label="Food plants and eggs over time"></canvas>
+<div class="key"><span><i style="background:#a3e635"></i>Grown food plants</span><span><i style="background:#e8edd8"></i>Eggs</span></div></div>
+</div>
+</div>
+<script>/*BUNDLE*/</script>

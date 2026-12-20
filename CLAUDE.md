@@ -33,4 +33,5 @@ Homebase is Corban Irby's creature-ecosystem game: you raise creatures in a priv
 - `src/grown/` — the grown land behind the homebase's second door: `ground.js` (hills, rain, creeks, soil, floods), `forest.js` (oaks and pines growing, competing, burning, seeding), `treeArt.js` (the tree grower: each tree's art grown to its size), `render.js`, `grown.js` (saving it under `homebase-grown-v1`, one real day = one year)
 - `tools/land-grower/` — the Land grower tool, built from `src/grown` (`npm run tool:land` writes `docs/concepts/land-grower/index.html`); rebuild it whenever `src/grown` changes so the tool and the game stay in sync
 - `src/engine/` — `save.js`, `time.js` (catching up while away)
+- `tools/homebase-sim/` — the Homebase simulator, built from the game's homebase code (`time.js` catch-up, breeding, plants, critters): `npm run tool:sim` writes `docs/concepts/homebase-sim/index.html`; rebuild it when the homebase rules change
 - `public/sprites/<species>/<stage>/<direction>.png` — creature sprites (every species with a `path` in species.jsx; the rest still use placeholder art)
