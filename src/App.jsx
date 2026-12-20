@@ -14,7 +14,7 @@ import { drawGrown, resetGrownArt } from "./grown/render.js";
 import { treeArt } from "./grown/treeArt.js";
 import { movePlayer } from "./sim/movement.js";
 import { likeAt, likeWord, likesOf } from "./sim/likes.js";
-import { buildGround, drawWorld, cameraFor, SOIL_COLORS, PET_LIGHT_MS, PLAYER_LOOKS, setPlayerLook } from "./world/render.js";
+import { buildGround, drawWorld, cameraFor, isMessage, SOIL_COLORS, PET_LIGHT_MS, PLAYER_LOOKS, setPlayerLook } from "./world/render.js";
 import { typeBg, typeEdge } from "./creatures/typeTint.js";
 import { makePlayer } from "./creatures/factory.js";
 import { makeResident, pickName, uniqueNames, migrateDiet, raiseToLevel, STARTER_LEVEL, DAY, VINE_MAX, HUNGRY_AT, WEAK_AT, conditionOf, conditionWord, fullnessWord, habitatWord, nextStageIn } from "./creatures/resident.js";
@@ -196,6 +196,25 @@ const GENES=[
 const geneWord=(v,lo,hi,words)=>{ const t=(v-lo)/(hi-lo); return words[t<0.34?0:t>0.66?2:1]; };
 const condColor=v=>v>=0.85?"#86efac":v>=0.65?"#bef264":v>=0.45?"#facc15":"#f87171";
 
+// The message strip (Dec 20): game messages show between the screen and the joystick instead of over the
+// map. Each new one stays about 4 seconds; up to the 3 latest at once, newest at the bottom.
+function MessageStrip({stateRef}){
+  const [msgs,setMsgs]=useState([]); const seen=useRef(new Set());
+  useEffect(()=>{ const t=setInterval(()=>{
+    const now=Date.now(), fl=stateRef.current?.floats||[]; let add=[];
+    for(const f of fl) if(isMessage(f)&&!seen.current.has(f.id)){ seen.current.add(f.id); add.push({id:f.id,text:f.text,color:f.color,t:now}); }
+    if(seen.current.size>400) seen.current=new Set([...seen.current].slice(-200));
+    setMsgs(m=>{ const keep=m.filter(x=>now-x.t<4200); if(!add.length&&keep.length===m.length) return m; return [...keep,...add].slice(-3); });
+  },150); return()=>clearInterval(t); },[stateRef]);
+  return(
+    <div aria-live="polite" style={{position:"absolute",left:0,right:0,top:2,display:"flex",flexDirection:"column",alignItems:"center",gap:1,pointerEvents:"none",zIndex:5,padding:"0 10px"}}>
+      {msgs.map(m=>(
+        <div key={m.id} style={{color:m.color||"#e2e8f0",fontSize:12,lineHeight:1.25,textAlign:"center",fontFamily:"Georgia,serif",textShadow:"0 1px 2px #000",maxWidth:"100%",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",
+          opacity:Date.now()-m.t>3400?0.45:1,transition:"opacity 0.6s"}}>{m.text}</div>
+      ))}
+    </div>
+  );
+}
 export default function Homebase(){
   const canvasRef=useRef(null);
   const fnRef=useRef({});
@@ -1437,6 +1456,7 @@ export default function Homebase(){
             <div style={{color:"#4a5a3a",fontSize:10,lineHeight:1.4}}>{jarCount(uiState.jar)?"Let them go on ground that suits them to start a colony, or feed them to an insect-eater from its card.":"Walk over a critter when it surfaces to scoop it up, here or out in Atlanta."}</div>
           </div>
         )}
+        <MessageStrip stateRef={stateRef}/>
         <div style={{display:"flex",alignItems:"flex-end",justifyContent:"space-between",flex:1}}>
           <DPad inputRef={inputRef}/>
           <div style={{display:"flex",flexDirection:"column",gap:8,alignItems:"flex-end"}}>

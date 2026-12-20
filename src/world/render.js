@@ -1015,8 +1015,12 @@ export function drawPlayer(ctx, p, cam, lit = false) {
   const bob = walking ? Math.round(Math.abs(Math.sin(p.moveAnim * 2))) : 0;
   ctx.drawImage(frames[fr], x - 16, footY - 44 - bob, 32, 44);
 }
+// Messages (Dec 20) show in the strip below the screen instead (see MessageStrip in App.jsx); only short
+// marks over a creature (♥, ♪, a name called back) still float on the map
+export const isMessage = f => !f.kind && typeof f.text === "string" && [...f.text].length > 6;
 export function drawFloats(ctx, floats, tick, cam) {
   for (const f of floats) {
+    if (isMessage(f)) continue;
     if (f.kind === "tail") { // a dropped Flintback tail, wriggling on the ground for a few seconds
       const age = tick - f.tick; if (age > 100) continue;
       const x = f.col * TS - cam.x, y = f.row * TS - cam.y + 4, w = Math.sin(tick * 0.6) * 3 * (1 - age / 100);
