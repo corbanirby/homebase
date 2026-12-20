@@ -197,19 +197,19 @@ const geneWord=(v,lo,hi,words)=>{ const t=(v-lo)/(hi-lo); return words[t<0.34?0:
 const condColor=v=>v>=0.85?"#86efac":v>=0.65?"#bef264":v>=0.45?"#facc15":"#f87171";
 
 // The message strip (Dec 20): game messages show between the screen and the joystick instead of over the
-// map. Each new one stays about 4 seconds; up to the 3 latest at once, newest at the bottom.
+// map. Each new one stays about 4 seconds; the 2 latest at once, newest at the bottom (bigger text, Dec 20).
 function MessageStrip({stateRef}){
   const [msgs,setMsgs]=useState([]); const seen=useRef(new Set());
   useEffect(()=>{ const t=setInterval(()=>{
     const now=Date.now(), fl=stateRef.current?.floats||[]; let add=[];
     for(const f of fl) if(isMessage(f)&&!seen.current.has(f.id)){ seen.current.add(f.id); add.push({id:f.id,text:f.text,color:f.color,t:now}); }
     if(seen.current.size>400) seen.current=new Set([...seen.current].slice(-200));
-    setMsgs(m=>{ const keep=m.filter(x=>now-x.t<4200); if(!add.length&&keep.length===m.length) return m; return [...keep,...add].slice(-3); });
+    setMsgs(m=>{ const keep=m.filter(x=>now-x.t<4200); if(!add.length&&keep.length===m.length) return m; return [...keep,...add].slice(-2); });
   },150); return()=>clearInterval(t); },[stateRef]);
   return(
     <div aria-live="polite" style={{position:"absolute",left:0,right:0,top:2,display:"flex",flexDirection:"column",alignItems:"center",gap:1,pointerEvents:"none",zIndex:5,padding:"0 10px"}}>
       {msgs.map(m=>(
-        <div key={m.id} style={{color:m.color||"#e2e8f0",fontSize:12,lineHeight:1.25,textAlign:"center",fontFamily:"Georgia,serif",textShadow:"0 1px 2px #000",maxWidth:"100%",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",
+        <div key={m.id} style={{color:m.color||"#e2e8f0",fontSize:15,lineHeight:1.3,textAlign:"center",fontFamily:"Georgia,serif",textShadow:"0 1px 2px #000",maxWidth:"100%",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",
           opacity:Date.now()-m.t>3400?0.45:1,transition:"opacity 0.6s"}}>{m.text}</div>
       ))}
     </div>
