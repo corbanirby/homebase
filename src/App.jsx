@@ -37,6 +37,7 @@ import { moveEffectText } from "./battle/movelist.js";
 import { ensureParts, shownParts, hiddenParts, partName } from "./creatures/parts.js";
 import { tickStatuses, restoreStamina, statusSummary, staminaWord, TURN_MS, STATUS } from "./battle/statuses.js";
 import { bondOf, heartsOf, withBond, caughtBond, addBond, LOST_DAY } from "./creatures/bond.js";
+import { storeCreature, takeOut, stepStored, isVeryOld } from "./creatures/storage.js";
 import { loseCreature, findLost, stepLost, huntLost, huntLostAway, lostNear, answersCall } from "./sim/lost.js";
 import { pickDistraction, DISTRACT_TEXT, LINGER_TICKS, WANDER_DIST } from "./sim/follow.js";
 import { BattleScreen } from "./battle/BattleScreen.jsx";
@@ -296,7 +297,7 @@ export default function Homebase(){
 
   const refreshUi=()=>{
     const s=stateRef.current; if(!s) return;
-    setUiState(u=>({...u,creatures:s.creatures,vine:s.vine||[],bag:s.trip?.bag||[],pack:s.pack||[],holding:s.holding??null,remembered:s.remembered||[],lost:s.lost||[],pods:s.pods||[],where:s.where,plants:s.plants.length,clock:s.clock||0,seeds:s.seeds||{},food:s.food||{},jar:s.jar||{},atSwap:s.where==="out"?atSwapSpot(s):true}));
+    setUiState(u=>({...u,creatures:s.creatures,vine:s.vine||[],bag:s.trip?.bag||[],pack:s.pack||[],holding:s.holding??null,remembered:s.remembered||[],lost:s.lost||[],stored:s.stored||[],pods:s.pods||[],where:s.where,plants:s.plants.length,clock:s.clock||0,seeds:s.seeds||{},food:s.food||{},jar:s.jar||{},atSwap:s.where==="out"?atSwapSpot(s):true}));
   };
 
   // Write the current world to this browser's storage
@@ -321,6 +322,8 @@ export default function Homebase(){
     mapRef.current=map; groundRef.current=buildGround(map);
     // Lost ones kept drifting and healing while you were away; some may have gone wild
     let st=state, lostLines=[];
+    // Stored ones on the mother plant aged (and healed) while you were away too
+    if(st.stored?.length){ const z=stepStored(st,away*(speedRef.current||1)); st=z.state; lostLines.push(...z.lines); }
     if(st.lost?.length){ const r=stepLost(st,atlanta().tiles,away*(speedRef.current||1),atlanta().door), hA=huntLostAway(r.state,away*(speedRef.current||1)); const z=settleLost(hA.state,r.wild,hA.events,r.home,motherAt()); st=z.state; lostLines=z.lines; }
     stateRef.current=st; tickRef.current=0;
     refreshUi();
@@ -1039,6 +1042,8 @@ export default function Homebase(){
           accRef.current-=TICK_MS;
           tickRef.current++;
           const land=landRef.current;
+          // Stored on the mother plant (Dec 21): ageing and healing, wherever you are
+          if(stateRef.current.stored?.length&&tickRef.current%20===0){ const z=stepStored(stateRef.current,20*TICK_MS*speedRef.current); stateRef.current=z.state; for(const l of z.lines) addFloat(l,"#cbd5e1",z.state.where==="out"?z.state.trip.player:z.state.player); if(z.lines.length) refreshUi(); }
           // In the grown land (Dec 17): you walk; the land grows a year each real day, or faster from the panel
           if(stateRef.current.where==="grown"){
             const sG=stateRef.current, f=grownForest();
@@ -1560,6 +1565,25 @@ export default function Homebase(){
                 );
               })}
             </div>
+            {/* Stored (Dec 21): asleep in their pods on the mother plant */}
+            {(uiState.stored||[]).length>0&&(
+              <>
+                <div style={{color:"#6a7a5a",fontSize:10,letterSpacing:"0.12em",textTransform:"uppercase",margin:"16px 0 6px"}}>Stored on the mother plant · {(uiState.stored||[]).length}</div>
+                <div style={{display:"flex",flexDirection:"column",gap:4}}>
+                  {(uiState.stored||[]).map(c=>(
+                    <div key={c.id} style={{display:"flex",alignItems:"center",gap:10,background:"#0d100d",border:"1px solid #1f3a2a",borderRadius:10,padding:"6px 10px",fontFamily:"Georgia,serif"}}>
+                      <div style={{opacity:0.8}}><CreatureIcon c={c} size={30}/></div>
+                      <div style={{flex:1,minWidth:0,display:"flex",flexDirection:"column",gap:2}}>
+                        <span style={{color:"#e2e8f0",fontSize:12}}>{c.name} <span style={{color:"#6b7a5e",fontSize:11}}>· {speciesOf(c).name} · Lv {c.level||1} · {lifeStage(c).label}</span></span>
+                        <span style={{color:isVeryOld(c)?"#fca5a5":c.hp<1?"#facc15":"#86efac",fontSize:11}}>{isVeryOld(c)?"Very old: it may not have long":c.hp<1?`Healing, ${Math.round(c.hp*100)}%`:"Asleep in its pod"}</span>
+                      </div>
+                      {uiState.where==="home"&&<button onClick={()=>{ const s=stateRef.current; stateRef.current=takeOut(s,c.id,motherAt()||s.player); addFloat(`${c.name} climbs out of its pod`,"#a7f3d0",s.player); refreshUi(); saveNow(); }}
+                        style={{...btnBase,touchAction:"manipulation",height:34,fontSize:12,padding:"0 12px",color:"#a7f3d0"}}>Take out</button>}
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
             {/* Lost (Dec 20): who's out there, how they are and how long until they go wild (not where) */}
             {(uiState.lost||[]).length>0&&(
               <>
@@ -1783,6 +1807,11 @@ export default function Homebase(){
                 </div>
                 {navIds.length>1&&<div style={{color:"#4a5a3a",fontSize:10,textAlign:"center",marginTop:-6}}>{navIds.indexOf(c.id)+1} of {navIds.length} · swipe or use the arrows</div>}
                 {cardTab==="care"&&<>
+                    {/* Storing (Dec 21): it sleeps in its pod on the mother plant, safe, still ageing */}
+                    {uiState.where==="home"&&!c.isEgg&&(
+                      <button onClick={()=>{ const s=stateRef.current; stateRef.current=storeCreature(s,c.id); addFloat(`${c.name} curls up in its pod on the mother plant`,"#a7f3d0",s.player); setCardId(null); refreshUi(); saveNow(); }}
+                        style={{...btnBase,width:"100%",marginTop:2,marginBottom:4,touchAction:"manipulation",height:32,fontSize:12,color:"#a7f3d0"}}>Store in its pod on the mother plant</button>
+                    )}
                 <div style={{color:"#8a9a7a",fontSize:11}}><span style={{color:"#6a7a5a",letterSpacing:"0.12em",textTransform:"uppercase",fontSize:10}}>Eats </span>{dietWords(c)}</div>
                 {(c.starving||0)>0&&(
                   <div style={{background:"rgba(248,113,113,0.12)",border:"1px solid rgba(248,113,113,0.5)",borderRadius:8,padding:"6px 10px",color:"#fca5a5",fontSize:12,lineHeight:1.5}}>

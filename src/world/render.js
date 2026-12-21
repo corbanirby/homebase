@@ -250,12 +250,13 @@ export function drawWorld(ctx, W, H, state, map, ground, tick, overlay = null, l
   if (state.pods && state.pods.length) {
     let mc = -1, mr = -1;
     for (let r = 0; r < ROWS && mc < 0; r++) for (let c = 0; c < COLS; c++) if (map[r][c] === "mother") { mc = c; mr = r; break; }
-    const home = new Set(state.creatures.filter(c => !c.isEgg).map(c => c.id));
-    const dens = state.pods.filter(p => home.has(p.creatureId));
+    const home = new Set(state.creatures.filter(c => !c.isEgg).map(c => c.id)), sealed = new Set((state.stored || []).map(c => c.id));
+    // (Dec 21: a stored creature's den is drawn sealed, a closed pod; past 24 dens only the first are drawn)
+    const dens = state.pods.filter(p => home.has(p.creatureId) || sealed.has(p.creatureId)).slice(0, 24);
     if (mc >= 0) dens.forEach((p, i) => {
       const a = -Math.PI / 2 + (i / Math.max(dens.length, 6)) * Math.PI * 2, rad = 2.1 + (i >= 12 ? 1 : 0);
       const col = mc + 0.5 + Math.cos(a) * rad, row = mr + 0.6 + Math.sin(a) * rad * 0.8;
-      items.push({ y: row, draw: () => drawDen(ctx, col, row, p.size, cam) });
+      items.push({ y: row, draw: () => drawDen(ctx, col, row, p.size, cam, sealed.has(p.creatureId)) });
       // Each den glows faintly at night, so the more creatures you have, the brighter the middle
       worldLights.push({ x: col * TS - cam.x, y: row * TS - cam.y - 4, r: TS * 1.6, k: 0.55, col: [180, 255, 200] });
     });
@@ -704,13 +705,17 @@ function drawPlant(ctx, p, cam) {
   if (p.health < 0.6) { ctx.globalAlpha = 0.35; ctx.fillStyle = "#8a6a3a"; ctx.fillRect(x - 10, y - 20, 20, 20); ctx.globalAlpha = 1; }
 }
 // A den: a pod planted in the ground with its arched doorway open
-function drawDen(ctx, col, row, size, cam) {
+function drawDen(ctx, col, row, size, cam, sealed = false) {
   const x = col * TS - cam.x, y = row * TS - cam.y + 4, k = { small: 0.7, medium: 1, large: 1.3 }[size] || 1;
   ctx.fillStyle = "rgba(0,0,0,0.25)"; ctx.beginPath(); ctx.ellipse(x, y + 1, 9 * k, 3 * k, 0, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = "#2f3a1e"; ctx.beginPath(); ctx.ellipse(x, y - 5 * k, 8.5 * k, 7.5 * k, 0, Math.PI, 0); ctx.lineTo(x + 8.5 * k, y); ctx.lineTo(x - 8.5 * k, y); ctx.fill();
   ctx.fillStyle = "#9fb860"; ctx.beginPath(); ctx.ellipse(x, y - 5 * k, 7.5 * k, 6.5 * k, 0, Math.PI, 0); ctx.lineTo(x + 7.5 * k, y); ctx.lineTo(x - 7.5 * k, y); ctx.fill();
   ctx.fillStyle = "#c9dc8a"; ctx.fillRect(x - 5 * k, y - 9 * k, 2 * k, 2 * k);
-  ctx.fillStyle = "#1c2412"; ctx.beginPath(); ctx.ellipse(x, y - 2 * k, 3 * k, 3.5 * k, 0, Math.PI, 0); ctx.lineTo(x + 3 * k, y); ctx.lineTo(x - 3 * k, y); ctx.fill();
+  if (sealed) {   // closed over, with a seam and a soft glow: someone's asleep inside
+    ctx.fillStyle = "#b9d27a"; ctx.beginPath(); ctx.ellipse(x, y - 2 * k, 3.2 * k, 3.6 * k, 0, Math.PI, 0); ctx.lineTo(x + 3.2 * k, y); ctx.lineTo(x - 3.2 * k, y); ctx.fill();
+    ctx.fillStyle = "#6f8a3a"; ctx.fillRect(x - 0.5, y - 8 * k, 1, 8 * k);
+    ctx.fillStyle = "rgba(190,255,210,0.35)"; ctx.beginPath(); ctx.ellipse(x, y - 4 * k, 5 * k, 4 * k, 0, 0, Math.PI * 2); ctx.fill();
+  } else { ctx.fillStyle = "#1c2412"; ctx.beginPath(); ctx.ellipse(x, y - 2 * k, 3 * k, 3.5 * k, 0, Math.PI, 0); ctx.lineTo(x + 3 * k, y); ctx.lineTo(x - 3 * k, y); ctx.fill(); }
 }
 // Remains: one plain look per body size (small, medium, large), fading over their last half-day
 const REMAINS_MS = 2 * 24 * 3600000;
