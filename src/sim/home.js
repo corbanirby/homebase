@@ -364,16 +364,9 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
   const fought = predation(fought0, plants, state.remains, clock, tick, newFloats, newEvents);
 
   // Critters surface now and then; ones on a tile an insect-eater just fed on are gone.
-  // Walk over one to scoop it into your critter jar.
+  // (Dec 20: at home you scoop one up with Act, see scoopCritter; walking over them leaves them be)
   let surfaced = surfaceStep(critters, (state.surfaced || []).filter(s => !surfacedEaten.has(s.tile)), clock, dtMs);
-  let jar = state.jar || {};
-  const near = surfaced.find(s => Math.hypot(s.col - player.col, s.row - player.row) < 0.55);
-  if (near && jarCount(jar) < JAR_MAX && (input.dx || input.dy)) {
-    jar = { ...jar, [near.kind]: (jar[near.kind] || 0) + 1 }; surfaced = surfaced.filter(s => s !== near);
-    const col = critters[near.tile];
-    if (col?.[near.kind]) { const n = col[near.kind] - 1; const nc = { ...col }; if (n < 0.5) delete nc[near.kind]; else nc[near.kind] = n; critters = { ...critters }; if (Object.keys(nc).length) critters[near.tile] = nc; else delete critters[near.tile]; }
-    newFloats.push({ id: newId(), col: player.col, row: player.row - 0.7, text: `Scooped up a ${critterName(near.kind)} (jar ${jarCount(jar)}/${JAR_MAX})`, color: "#d9f99d", tick });
-  }
+  const jar = state.jar || {};
 
   return {
     ...state, clock, player,
@@ -537,4 +530,14 @@ export function predation(creatures, plants, remains, clock, tick, floats, event
   if (!changed.size && !gone.size) return creatures;
   // Eggs eaten are simply gone; creatures killed stay until the deaths step takes them (leaving remains)
   return creatures.filter(c => !(c.isEgg && gone.has(c.id))).map(c => changed.get(c.id) || c);
+}
+
+// A surfaced critter at your feet at home, if the jar has room (for the Act button)
+export const critterAtFeet = state => jarCount(state.jar || {}) < JAR_MAX ? (state.surfaced || []).find(s => Math.hypot(s.col - state.player.col, s.row - state.player.row) < 0.8) || null : null;
+// Scoop it into your critter jar (Dec 20: with Act, not by walking over it)
+export function scoopCritter(state, near) {
+  const jar = { ...(state.jar || {}), [near.kind]: ((state.jar || {})[near.kind] || 0) + 1 };
+  let critters = state.critters || {}; const col = critters[near.tile];
+  if (col?.[near.kind]) { const n = col[near.kind] - 1; const nc = { ...col }; if (n < 0.5) delete nc[near.kind]; else nc[near.kind] = n; critters = { ...critters }; if (Object.keys(nc).length) critters[near.tile] = nc; else delete critters[near.tile]; }
+  return { state: { ...state, jar, critters, surfaced: (state.surfaced || []).filter(s => s !== near) }, text: `Scooped up a ${critterName(near.kind)} (jar ${jarCount(jar)}/${JAR_MAX})` };
 }

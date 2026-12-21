@@ -23,7 +23,7 @@ import { speciesOf, lifeStage, CreatureIcon, SPECIES, setBloomTest, stageEnds } 
 import { stepBreeding, nestFinder, breedStatus, ensureGenome, breedParams, eggClimate, readyToBloom } from "./creatures/breeding.js";
 import { podName, podFit, fitLabel, bestPod, podsFromPlant, makePod, starterPods, podSeedsToPods, POD_FOOD_MAX } from "./creatures/pods.js";
 import { stepMortality, applyDeaths, stepRemains, inLastDays, fastMs, causeText, countDescendants } from "./creatures/death.js";
-import { simulateHome } from "./sim/home.js";
+import { simulateHome, critterAtFeet, scoopCritter } from "./sim/home.js";
 import { dietWords, itemFoods, dietOf } from "./creatures/diet.js";
 import { seedCritters, growCritters, critterFit, critterName, CRITTERS, CRITTER_CAP, PER_CRITTER, JAR_MAX, jarCount } from "./sim/critters.js";
 import { HELP_DIST as HELP_DIST_UI, letOut, callBack, stepForages, foragersOf, forageSprites, wildFromFight, fromBattler, addWildRemains, stepWildRemains, canForage, baskShaded, AWAY_BASK } from "./sim/forage.js";
@@ -454,6 +454,8 @@ export default function Homebase(){
     if(s.holding!=null) return nearMother()?{kind:"out",label:"Go out"}:{kind:"setdown",label:"Set egg down"};
     const c=nearestCreature();
     const look=c&&(c.isEgg?{kind:"pet",label:"Look at egg",id:c.id}:c.perch?{kind:"pet",label:"Call "+c.name+" down",id:c.id}:{kind:"pet",label:"Pet "+c.name,id:c.id});
+    // (Dec 20) a critter right at your feet: scoop it into the jar
+    const cr=critterAtFeet(s); if(cr) return {kind:"scoop",label:`Scoop up ${critterName(cr.kind)}`};
     if(c&&!c.isEgg&&Math.hypot(c.col-s.player.col,c.row-s.player.row)<1) return look;
     if(nearLandDoor()) return {kind:"grown",label:"Grown land"};
     // The mother plant heals your team fully (Nov 30); then it's the door out
@@ -527,6 +529,7 @@ export default function Homebase(){
       stateRef.current={...s,creatures}; refreshUi?.();
       addFloat(`The mother plant heals your team (${n})`,"#86efac"); return;
     }
+    if(hint?.kind==="scoop"){ const cr=critterAtFeet(s0); if(cr){ const r=scoopCritter(s0,cr); stateRef.current=r.state; addFloat(r.text,"#d9f99d",s0.player); refreshUi(); } return; }
     if(hint?.kind==="pick"){
       const pl=pickable(); if(!pl) return;
       const got=podsFromPlant(pl,landRef.current?.cells[Math.floor(pl.row)]?.[Math.floor(pl.col)]);

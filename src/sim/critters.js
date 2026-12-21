@@ -12,7 +12,7 @@ import { SOILS } from "../world/land.js";
 const H = 60 * 60 * 1000, DAY = 24 * H;
 export const CRITTER_CAP = 20;     // most of one kind a tile can hold
 export const PER_CRITTER = 0.05;   // fullness one critter gives (10 make a meal)
-export const JAR_MAX = 10;
+export const JAR_MAX = 30;   // (Dec 20: was 10)
 
 const bell = (x, lo, mid, hi) => x <= lo || x >= hi ? 0 : x < mid ? (x - lo) / (mid - lo) : (hi - x) / (hi - mid);
 const fert = cell => SOILS[cell.soil]?.fert ?? 0.3;
