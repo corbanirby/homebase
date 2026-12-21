@@ -1,0 +1,81 @@
+// ─── Kudzoon's checks: browsing and leaf beetles (stage 15, decided Dec 20 with Corban) ──────────
+// Kudzoon feeds on the sun, so nothing competes with it for food. What keeps it in check, as with
+// real kudzu, is being eaten without being killed outright:
+//  - Ramtarug (the ram: goats and sheep are what clear real kudzu) browse its leaves when hungry,
+//    taking fullness from it.
+//  - Leaf beetles live on it (c.beetles): each drains a little fullness an hour; they breed on a
+//    well-fed Kudzoon and hop to neighbours within 3 tiles, so packed Kudzoon carry many and a lone
+//    one few; on a starving Kudzoon they die back. New ones come up from leaf beetle colonies in
+//    the soil nearby (and now and then from nowhere in particular).
+//  - Insect-eaters that eat leaf beetles pick them off a Kudzoon when hungry.
+//  - Browsing and beetles can kill a Kudzoon whose hunger runs all the way out (the usual hunger death).
+// One step for home and away alike (hourly rates), so the simulator sees the same thing.
+import { dietOf } from "../creatures/diet.js";
+import { lifeStage } from "../creatures/species.jsx";
+import { PER_CRITTER } from "./critters.js";
+
+const H = 3600000;
+export const BEETLE_CAP = 40;             // most one Kudzoon can carry
+export const BEETLE_DRAIN = 0.0025;       // fullness each beetle takes an hour (10 beetles ≈ its whole sun gain on poor soil)
+const BREED = 0.12, SPREAD = 0.08, DIEBACK = 0.25, BROWSE = 0.2;
+
+const grownKudzoon = c => c.species === "kudzoon" && !c.isEgg && !c.diedOf;
+const d2 = (a, b) => Math.hypot(a.col - b.col, a.row - b.row);
+
+// Returns { creatures, floats: [text...] }. `critters`: soil colonies by "c,r".
+export function kudzoonStep(creatures, critters, ms, rng = Math.random) {
+  const kz = creatures.filter(grownKudzoon);
+  if (!kz.length) return { creatures, notes: [] };
+  const hrs = ms / H, notes = [];
+  const ch = new Map(kz.map(k => [k.id, { ...k, beetles: k.beetles || 0 }]));
+  const cur = k => ch.get(k.id);
+  // Beetles arrive, breed, drain, die back
+  for (const k0 of kz) {
+    const k = cur(k0);
+    let soil = 0;
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) soil += critters?.[(Math.floor(k.col) + dc) + "," + (Math.floor(k.row) + dr)]?.beetle || 0;
+    if (rng() < Math.min(1, hrs * (0.004 + soil * 0.01))) k.beetles += 1 + (soil > 5 ? 1 : 0);
+    if (k.beetles > 0) {
+      if ((k.fullness ?? 1) > 0.15) k.beetles += k.beetles * BREED * hrs * (1 - k.beetles / BEETLE_CAP);
+      else k.beetles -= k.beetles * DIEBACK * hrs;
+      k.fullness = Math.max(0, (k.fullness ?? 1) - k.beetles * BEETLE_DRAIN * hrs);
+    }
+  }
+  // Hopping to neighbours: the more Kudzoon close by, the more spread
+  for (const k0 of kz) {
+    const k = cur(k0); if (k.beetles < 4) continue;
+    const near = kz.filter(o => o.id !== k.id && d2(o, k) < 3);
+    for (const o0 of near) { const o = cur(o0), move = k.beetles * SPREAD * hrs / near.length * Math.min(3, near.length); k.beetles -= move; o.beetles += move; }
+  }
+  // Grazers and insect-eaters
+  let list = creatures.map(c => ch.get(c.id) || { ...c });
+  for (const c of list) {
+    if (c.isEgg || c.diedOf || c.riding != null || (c.fullness ?? 1) > 0.7 || c.asleep) continue;
+    const d = dietOf(c), st = lifeStage(c).id;
+    if (st === "baby" && c.species !== "scuffinch") continue;
+    if (d.browse?.includes("kudzoon")) {
+      const k = kz.map(cur).filter(o => (o.fullness ?? 0) > 0.1 && d2(o, c) < 8).sort((a, b) => d2(a, c) - d2(b, c))[0];
+      if (k) {
+        const take = Math.min(BROWSE * Math.min(1, hrs * 2), (k.fullness ?? 0) * 0.6, 0.98 - (c.fullness ?? 0));
+        if (take > 0) { k.fullness -= take; c.fullness = (c.fullness ?? 0) + take; c.browsedAt = k.id; if (rng() < 0.2 * Math.min(1, hrs * 4)) notes.push({ text: `${c.name} browses on ${k.name}'s leaves`, at: k }); }
+      }
+    }
+    if (d.critters.includes("beetle")) {
+      const k = kz.map(cur).filter(o => o.beetles >= 3 && d2(o, c) < 8).sort((a, b) => d2(a, c) - d2(b, c))[0];
+      if (k) {
+        const n = Math.min(k.beetles, 10 * Math.min(1, hrs * 2), (0.98 - (c.fullness ?? 0)) / PER_CRITTER);
+        if (n > 0) { k.beetles -= n; c.fullness = (c.fullness ?? 0) + n * PER_CRITTER; if (rng() < 0.2 * Math.min(1, hrs * 4)) notes.push({ text: `${c.name} picks leaf beetles off ${k.name}`, at: k }); }
+      }
+    }
+  }
+  for (const k of ch.values()) { k.beetles = Math.max(0, Math.min(BEETLE_CAP, k.beetles)); if (k.beetles < 0.05) k.beetles = 0; }
+  return { creatures: list, notes };
+}
+
+// Picking them off with Act: up to `room` go into the jar
+export function pickBeetles(creatures, id, room) {
+  const k = creatures.find(c => c.id === id);
+  const n = Math.min(Math.floor(k?.beetles || 0), room);
+  if (!k || n < 1) return { creatures, n: 0 };
+  return { creatures: creatures.map(c => c.id === id ? { ...c, beetles: c.beetles - n } : c), n };
+}

@@ -12,7 +12,7 @@
 import { SPECIES, lifeStage } from "./species.jsx";
 
 const D = {
-  ramtarug:     { graze: ["bogmoss", "cattail", "kudzu", "wildflower"] },
+  ramtarug:     { graze: ["bogmoss", "cattail", "kudzu", "wildflower"], browse: ["kudzoon"] },   // (Dec 21: browses Kudzoon's leaves, kudzoon.js)
   kudzoon:      { sun: true },
   thrummet:     { sap: ["oak", "pine"] },                         // nymphs drink from the roots, adults from the trunk
   scuffinch:    { critters: ["worm", "beetle", "cricket", "grub"], graze: ["wildflower"] }, // and seeds
@@ -31,13 +31,14 @@ export function dietOf(c) {
   const st = lifeStage(c).id;
   const over = d[st];
   const base = over ? { ...d, ...over, graze: over.graze ?? [], sap: over.sap ?? [], nectar: over.nectar ?? [] } : d;
-  return { graze: base.graze || [], sap: base.sap || [], nectar: base.nectar || [], critters: base.critters || [], remains: !!base.remains, sun: !!base.sun, hunts: !!base.hunts };
+  return { graze: base.graze || [], sap: base.sap || [], nectar: base.nectar || [], critters: base.critters || [], remains: !!base.remains, sun: !!base.sun, hunts: !!base.hunts, browse: base.browse || [] };
 }
 // In words, for the card
 export function dietWords(c) {
   const d = dietOf(c), out = [];
   if (d.sun) out.push("sun and soil");
   if (d.graze.length) out.push(d.graze.map(k => ({ bogmoss: "moss", cattail: "cattail", kudzu: "kudzu", wildflower: "wildflowers", algae: "algae" }[k] || k)).join(", "));
+  if (d.browse.length) out.push("Kudzoon leaves");
   if (d.sap.length) out.push("tree sap");
   if (d.nectar.length) out.push("flower nectar");
   if (d.critters.length) out.push(d.critters.map(k => ({ worm: "earthworms", beetle: "leaf beetles", snail: "snails", cricket: "crickets", grub: "grubs", ant: "ants" }[k])).join(", "));

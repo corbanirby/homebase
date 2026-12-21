@@ -1003,6 +1003,15 @@ function drawCreature(ctx, c, tick, cam, focused) {
     ctx.globalAlpha = 1;
   } else { ctx.fillStyle = dnaColor(c.dna, 55); ctx.beginPath(); ctx.arc(x, footY - r, r, 0, Math.PI * 2); ctx.fill(); }
   drawRiders(ctx, c, x, top, h, footY, faceDir);
+  // Leaf beetles on a Kudzoon (Dec 21): dark specks on its leaves, one per two beetles, creeping a little
+  if (c.beetles >= 1) {
+    const n = Math.min(20, Math.ceil(c.beetles / 2));
+    for (let i = 0; i < n; i++) {
+      const a = (c.id * 7 + i * 2.399) % (Math.PI * 2), rr = 0.12 + ((c.id * 13 + i * 37) % 100) / 100 * 0.28, wob = Math.sin(tick * 0.05 + i) * 0.6;
+      const bx = Math.round(x + Math.cos(a) * h * rr + wob), by = Math.round(top + h * 0.45 + Math.sin(a) * h * rr * 0.8);
+      ctx.fillStyle = "#1f2a12"; ctx.fillRect(bx, by, 2, 2); ctx.fillStyle = "#6b8f2a"; ctx.fillRect(bx, by, 1, 1);
+    }
+  }
   if (c.asleep) drawZzz(ctx, x + h * 0.22, top + h * 0.3, tick, c.id);
   // Its habit at work (part 7)
   if (c.habit?.kind === "dig") drawFlecks(ctx, x + h * 0.25, footY - 2, tick, "#7a5636");

@@ -10,6 +10,7 @@ import { HOUR, HUNGRY_AT, WEAK_AT, habitatFit, hungerRate } from "../creatures/r
 import { stepBreeding, nestFinder } from "../creatures/breeding.js";
 import { stepMortality, applyDeaths, stepRemains } from "../creatures/death.js";
 import { awayHunts } from "../sim/hunting.js";
+import { kudzoonStep } from "../sim/kudzoon.js";
 import { tickStatuses, restoreStamina, canHeal } from "../battle/statuses.js";
 
 // ─── Catch-up ─────────────────────────────────────────────────────────────────
@@ -101,6 +102,8 @@ export function catchUp(state, land, ms) {
     }
     // Hunting (stage 15): hungry hunters with no easy food may hunt, the same as while you play
     { const h = awayHunts(creatures, plants, rest.remains, critters, slice); creatures = h.creatures; hunts.push(...h.lines); }
+    // Kudzoon: browsing and leaf beetles
+    creatures = kudzoonStep(creatures, critters, slice).creatures;
     // Pairs court, lay and eggs hatch
     t += slice;
     const b = stepBreeding(creatures, land, slice, t, { away: true, nest });

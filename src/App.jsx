@@ -38,6 +38,8 @@ import { ensureParts, shownParts, hiddenParts, partName } from "./creatures/part
 import { tickStatuses, restoreStamina, statusSummary, staminaWord, TURN_MS, STATUS } from "./battle/statuses.js";
 import { bondOf, heartsOf, withBond, caughtBond, addBond, LOST_DAY } from "./creatures/bond.js";
 import { territoryWords } from "./sim/territory.js";
+import { kudzoonStep, pickBeetles } from "./sim/kudzoon.js";
+import { JAR_MAX as JAR_ROOM, jarCount as jarN } from "./sim/critters.js";
 import { storeCreature, takeOut, stepStored, isVeryOld } from "./creatures/storage.js";
 import { loseCreature, findLost, stepLost, huntLost, huntLostAway, lostNear, answersCall } from "./sim/lost.js";
 import { pickDistraction, DISTRACT_TEXT, LINGER_TICKS, WANDER_DIST } from "./sim/follow.js";
@@ -458,6 +460,9 @@ export default function Homebase(){
     if(s.holding!=null) return nearMother()?{kind:"out",label:"Go out"}:{kind:"setdown",label:"Set egg down"};
     const c=nearestCreature();
     const look=c&&(c.isEgg?{kind:"pet",label:"Look at egg",id:c.id}:c.perch?{kind:"pet",label:"Call "+c.name+" down",id:c.id}:{kind:"pet",label:"Pet "+c.name,id:c.id});
+    // (Dec 21) a Kudzoon with leaf beetles on it, close by: pick them off into the jar
+    { const kz=s.creatures.find(k=>k.species==="kudzoon"&&(k.beetles||0)>=1&&Math.hypot(k.col-s.player.col,k.row-s.player.row)<1.2);
+      if(kz&&jarN(s.jar||{})<JAR_ROOM) return {kind:"beetles",label:`Pick beetles off ${kz.name}`,id:kz.id}; }
     // (Dec 20) a critter right at your feet: scoop it into the jar
     const cr=critterAtFeet(s); if(cr) return {kind:"scoop",label:`Scoop up ${critterName(cr.kind)}`};
     if(c&&!c.isEgg&&Math.hypot(c.col-s.player.col,c.row-s.player.row)<1) return look;
@@ -533,6 +538,8 @@ export default function Homebase(){
       stateRef.current={...s,creatures}; refreshUi?.();
       addFloat(`The mother plant heals your team (${n})`,"#86efac"); return;
     }
+    if(hint?.kind==="beetles"){ const room=JAR_ROOM-jarN(s0.jar||{}), r=pickBeetles(s0.creatures,hint.id,room);
+      if(r.n){ stateRef.current={...s0,creatures:r.creatures,jar:{...(s0.jar||{}),beetle:((s0.jar||{}).beetle||0)+r.n}}; addFloat(`Picked ${r.n} leaf ${r.n===1?"beetle":"beetles"} off ${s0.creatures.find(c=>c.id===hint.id)?.name} (jar ${jarN(stateRef.current.jar)}/${JAR_ROOM})`,"#d9f99d",s0.player); refreshUi(); } return; }
     if(hint?.kind==="scoop"){ const cr=critterAtFeet(s0); if(cr){ const r=scoopCritter(s0,cr); stateRef.current=r.state; addFloat(r.text,"#d9f99d",s0.player); refreshUi(); } return; }
     if(hint?.kind==="pick"){
       const pl=pickable(); if(!pl) return;
@@ -1043,6 +1050,8 @@ export default function Homebase(){
           accRef.current-=TICK_MS;
           tickRef.current++;
           const land=landRef.current;
+          // Kudzoon's browsers and leaf beetles (Dec 21), at home and while you're out
+          if(tickRef.current%20===0&&stateRef.current.creatures.some(c=>c.species==="kudzoon")){ const sK=stateRef.current, z=kudzoonStep(sK.creatures,sK.critters,20*TICK_MS*speedRef.current); stateRef.current={...stateRef.current,creatures:z.creatures}; if(z.notes.length&&sK.where==="home") addFloat(z.notes[0].text,"#d9f99d",z.notes[0].at); }
           // Stored on the mother plant (Dec 21): ageing and healing, wherever you are
           if(stateRef.current.stored?.length&&tickRef.current%20===0){ const z=stepStored(stateRef.current,20*TICK_MS*speedRef.current); stateRef.current=z.state; for(const l of z.lines) addFloat(l,"#cbd5e1",z.state.where==="out"?z.state.trip.player:z.state.player); if(z.lines.length) refreshUi(); }
           // In the grown land (Dec 17): you walk; the land grows a year each real day, or faster from the panel
@@ -1815,6 +1824,7 @@ export default function Homebase(){
                     )}
                 <div style={{color:"#8a9a7a",fontSize:11}}><span style={{color:"#6a7a5a",letterSpacing:"0.12em",textTransform:"uppercase",fontSize:10}}>Eats </span>{dietWords(c)}</div>
                 {territoryWords(c)&&<div style={{color:"#8a9a7a",fontSize:11}}><span style={{color:"#6a7a5a",letterSpacing:"0.12em",textTransform:"uppercase",fontSize:10}}>Ground </span>{territoryWords(c)}</div>}
+                {c.species==="kudzoon"&&<div style={{color:(c.beetles||0)>=10?"#fca5a5":"#8a9a7a",fontSize:11}}><span style={{color:"#6a7a5a",letterSpacing:"0.12em",textTransform:"uppercase",fontSize:10}}>Leaf beetles </span>{Math.floor(c.beetles||0)||"none"}{(c.beetles||0)>=10?" (an outbreak: pick them off, or let insect-eaters at them)":""}</div>}
                 {(c.starving||0)>0&&(
                   <div style={{background:"rgba(248,113,113,0.12)",border:"1px solid rgba(248,113,113,0.5)",borderRadius:8,padding:"6px 10px",color:"#fca5a5",fontSize:12,lineHeight:1.5}}>
                     Starving! It will die in about {formatDuration(Math.max(0,fastMs(c)-c.starving))} unless it eats.{uiState.where==="out"?"":" Make sure it can reach food, or feed it."}
