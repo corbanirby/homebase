@@ -1,0 +1,134 @@
+// ─── Hunting (stage 15, decided Dec 20–21 with Corban) ───────────────────────────
+// Who hunts whom, how a hunter picks its prey, and how a hunt plays out. Used at home while you
+// play (home.js, `predation`) and while you're away (time.js, `awayHunts`), so both work the same.
+//  - Hunters hunt below half full, and only when there's no easier food around (remains first,
+//    then other food they eat).
+//  - A hunter can't see levels. It picks the easiest-looking prey by what it can see: smaller than
+//    itself, hurt, young or old, asleep, close, alone rather than guarded, and its usual prey.
+//  - A hunt is a fight with the real battle rules, so levels decide it. Prey can win; the hunter
+//    retreats hurt and never goes after that creature again (it remembers for life).
+//  - Herds guard their young: a young Ramtarug, Possumbra or Duskhowl within 4 tiles of a grown
+//    one of its kind is guarded; the hunter must beat the strongest grown one first.
+//  - Glimmerwick is toxic: whatever eats one is poisoned (hurt, little food) and never eats one again.
+import { SPECIES, lifeStage } from "../creatures/species.jsx";
+import { scuffle } from "./scuffle.js";
+import { addXp } from "../creatures/leveling.js";
+import { levelUpMoves } from "../battle/moves.js";
+import { dietOf } from "../creatures/diet.js";
+
+export const HUNT_AT = 0.5;
+// Prey by hunter: weight is how much it goes for that species (1 usual prey); "young" only takes
+// babies and adolescents; "grown" only adults and elders. `eggs`: also raids eggs left on the ground.
+export const PREY = {
+  duskhowl:     { prey: { possumbra: 1, scuffinch: 1, flintback: 0.8, ramtarug: "young", clattershell: 0.3 } },
+  scuffinch:    { prey: { thrummet: "grown" } },
+  possumbra:    { prey: { shoalclaw: 1 }, eggs: true },
+  clattershell: { prey: {}, eggs: true },
+};
+export const GUARDS = new Set(["ramtarug", "possumbra", "duskhowl"]);
+const FLYERS = new Set(["scuffinch"]);
+export const isHunter = c => !!PREY[c.species] && !c.isEgg && !isYoung(c);
+const PREY_MEALS = { small: 2, medium: 4, large: 6 };   // meals a kill is worth, by the prey's appetite
+const bodySize = c => (SPECIES[c.species]?.sizeMul || 1) * (c.dna?.size || 1) * (lifeStage(c).scale || 1);
+const isYoung = c => ["baby", "adolescent"].includes(lifeStage(c).id);
+const isOld = c => lifeStage(c).id === "elder";
+
+// Its guardian, if it's young and a grown one of its kind is within 4 tiles (the strongest-looking)
+export function guardianOf(prey, creatures) {
+  if (!GUARDS.has(prey.species) || !isYoung(prey)) return null;
+  let best = null, bs = 0;
+  for (const o of creatures) {
+    if (o.id === prey.id || o.species !== prey.species || o.isEgg || isYoung(o) || (o.hp ?? 1) < 0.2 || o.diedOf) continue;
+    if (Math.hypot(o.col - prey.col, o.row - prey.row) > 4) continue;
+    const s = bodySize(o) * (o.hp ?? 1); if (s > bs) { bs = s; best = o; }
+  }
+  return best;
+}
+
+// How easy prey looks to this hunter (0: not prey at all)
+export function easeOf(h, o, creatures) {
+  const want = PREY[h.species]?.prey?.[o.species];
+  if (!want || o.isEgg || o.diedOf || o.riding != null || o.carriedBy != null) return 0;
+  if (o.perch && !FLYERS.has(h.species)) return 0;                // up a tree: only a bird can get at it
+  if ((h.beatenBy || []).includes(o.id) || (h.avoid || []).includes(o.species)) return 0;
+  if (want === "young" && !isYoung(o)) return 0;
+  if (want === "grown" && isYoung(o)) return 0;
+  const ratio = bodySize(o) / Math.max(0.05, bodySize(h));
+  if (ratio > 1.15) return 0;                                      // too big to take on
+  let e = (typeof want === "number" ? want : 1) * (1.4 - ratio);
+  e *= 1 + (1 - (o.hp ?? 1));                                      // hurt
+  if (isYoung(o)) e *= 1.5; else if (isOld(o)) e *= 1.4;
+  if (o.asleep) e *= 1.5;
+  const g = guardianOf(o, creatures); if (g) { if ((h.beatenBy || []).includes(g.id)) return 0; e *= 0.15; }
+  e /= 1 + Math.hypot(o.col - h.col, o.row - h.row) / 8;          // close by
+  return Math.max(0, e);
+}
+export function pickPrey(h, creatures) {
+  let best = null, be = 0;
+  for (const o of creatures) { if (o.id === h.id) continue; const e = easeOf(h, o, creatures); if (e > be) { be = e; best = o; } }
+  return best;
+}
+
+// The hunt itself. Returns { changes: Map(id -> creature), killed: id|null, text, kind }
+export function resolveHunt(h, prey, creatures) {
+  const changes = new Map();
+  const guard = guardianOf(prey, creatures);
+  const foe = guard || prey;
+  const r = scuffle(h, foe, { giveUpAt: 0, maxRounds: 40, escape: guard ? null : (A, B, n) => n < 2 && Math.random() < (B.spd > A.spd ? 0.2 : 0.05) });   // (it can only slip away at the start; once caught, it's a fight)
+  if (r.winner === "a") {
+    const g = addXp(h, r.aXp), up = levelUpMoves(h, g.level);
+    let hunter = { ...h, stalk: null, hp: Math.max(0.05, Math.min(h.hp ?? 1, r.aHp)), xp: g.xp, level: g.level, moves: up.moves, learned: up.learned, state: "wander", targetId: null };
+    const meals = PREY_MEALS[SPECIES[prey.species]?.appetite] ?? 3;
+    hunter.fullness = Math.min(1, (hunter.fullness ?? 0) + meals * 0.5);
+    if (guard) changes.set(guard.id, { ...guard, hp: Math.max(0.05, Math.min(guard.hp ?? 1, r.bHp)) });
+    changes.set(h.id, hunter);
+    changes.set(prey.id, { ...prey, hp: 0, diedOfPoison: true, diedOf: "hunted", killedBy: h.name });
+    return { changes, killed: prey.id, kind: "hunted", text: guard ? `${h.name} got past ${guard.name} and caught ${prey.name}` : `${h.name} caught and ate ${prey.name}` };
+  }
+  // It lost (or the prey slipped away): it retreats hurt, and never goes after that one again
+  const remember = [...new Set([...(h.beatenBy || []), foe.id, prey.id])];
+  changes.set(h.id, { ...h, stalk: null, huntRest: null, beatenBy: r.escaped ? (h.beatenBy || []) : remember, hp: Math.max(0.05, Math.min(h.hp ?? 1, r.aHp)) });
+  changes.set(foe.id, { ...foe, hp: Math.max(0.05, Math.min(foe.hp ?? 1, r.bHp)) });
+  return { changes, killed: null, kind: "huntFailed",
+    text: r.escaped ? `${prey.name} got away from ${h.name}!` : guard ? `${guard.name} drove ${h.name} off from ${prey.name}!` : `${prey.name} fought off ${h.name}!` };
+}
+
+// Eating a Glimmerwick (a pupa dug up, say): poisoned, and it learns never to again
+export function eatGlimmerwick(eater) {
+  return { ...eater, hp: Math.max(0.05, (eater.hp ?? 1) * 0.5), fullness: Math.min(1, (eater.fullness ?? 0) + 0.1), avoid: [...new Set([...(eater.avoid || []), "glimmerwick"])] };
+}
+
+// Easy food first: remains, plants it eats, critters nearby
+export function hasEasyFood(c, plants, remains, critters) {
+  const d = dietOf(c);
+  if (d.remains && (remains || []).some(r => (r.energy ?? 1) > 0.2)) return true;
+  if (plants.some(p => !p.dead && !p._remains && !p._critter && p.stage >= 2 && p.energy > 0.2 && (d.graze.includes(p.species) || d.sap.includes(p.species) || d.nectar.includes(p.species)))) return true;
+  if (d.critters.length && critters) {
+    for (const [key, col] of Object.entries(critters)) {
+      let n = 0; for (const k of d.critters) n += col[k] || 0;
+      if (n < 3) continue;
+      const [x, y] = key.split(",").map(Number);
+      if (Math.hypot(x + 0.5 - c.col, y + 0.5 - c.row) < 12) return true;
+    }
+  }
+  return false;
+}
+
+// While you're away (time.js): each hour a hungry hunter with no easy food may hunt (about 1 in 2),
+// the same choice and the same fight. Returns { creatures, lines }.
+export function awayHunts(creatures, plants, remains, critters, sliceMs) {
+  const lines = [];
+  let list = creatures;
+  const chance = Math.min(1, 0.5 * sliceMs / 3600000);
+  for (const h0 of creatures) {
+    const h = list.find(c => c.id === h0.id);
+    if (!h || !isHunter(h) || h.diedOf || (h.fullness ?? 1) >= HUNT_AT || (h.hp ?? 1) < 0.3 || Math.random() > chance) continue;
+    if (hasEasyFood(h, plants, remains, critters)) continue;
+    const prey = pickPrey(h, list.filter(c => !c.diedOf));
+    if (!prey) continue;
+    const r = resolveHunt(h, prey, list);
+    list = list.map(c => r.changes.get(c.id) || c);
+    lines.push(r.text);
+  }
+  return { creatures: list, lines };
+}

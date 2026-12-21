@@ -9,6 +9,7 @@ import { pupaCellAt } from "../sim/pupa.js";
 import { HOUR, HUNGRY_AT, WEAK_AT, habitatFit, hungerRate } from "../creatures/resident.js";
 import { stepBreeding, nestFinder } from "../creatures/breeding.js";
 import { stepMortality, applyDeaths, stepRemains } from "../creatures/death.js";
+import { awayHunts } from "../sim/hunting.js";
 import { tickStatuses, restoreStamina, canHeal } from "../battle/statuses.js";
 
 // ─── Catch-up ─────────────────────────────────────────────────────────────────
@@ -26,7 +27,7 @@ export function catchUp(state, land, ms) {
   const grew = [], weakNow = new Set();
   let meals = 0;
   let creatures = state.creatures.map(c => ({ ...c }));
-  const laid = [], hatched = [], paired = [], deaths = [], failed = [];
+  const laid = [], hatched = [], paired = [], deaths = [], failed = [], hunts = [];
   let rest = { vine: state.vine, pack: state.pack, holding: state.holding, trip: state.trip, remembered: state.remembered || [], remains: state.remains || [] };
   const nest = nestFinder(land);
   let t = state.clock || 0;
@@ -98,6 +99,8 @@ export function catchUp(state, land, ms) {
       const cell = land?.cells[Math.floor(c.row)]?.[Math.floor(c.col)];
       c.habitat = habitatFit(c, cell) * 0.5 + (c.habitat ?? 1) * 0.5;
     }
+    // Hunting (stage 15): hungry hunters with no easy food may hunt, the same as while you play
+    { const h = awayHunts(creatures, plants, rest.remains, critters, slice); creatures = h.creatures; hunts.push(...h.lines); }
     // Pairs court, lay and eggs hatch
     t += slice;
     const b = stepBreeding(creatures, land, slice, t, { away: true, nest });
@@ -117,6 +120,7 @@ export function catchUp(state, land, ms) {
   const lines = [];
   const alive = new Set(creatures.map(c => c.name)), weakLeft = [...weakNow].filter(n => alive.has(n));
   if (weakLeft.length) lines.push(`${listNames(weakLeft)} ${weakLeft.length === 1 ? "is" : "are"} weak from hunger. Feed ${weakLeft.length === 1 ? "it" : "them"} soon or ${weakLeft.length === 1 ? "it" : "they"} will starve; more plants would help.`);
+  lines.push(...hunts.filter(l => !/caught|got past/.test(l)).slice(-6));   // (fights a hunter lost; the kills show as deaths)
   lines.push(...deaths);
   if (hatched.length) lines.push(`${hatched.length} ${hatched.length === 1 ? "egg" : "eggs"} hatched: ${listNames(hatched.map(h => h.name))}`);
   if (laid.length) { const n = laid.reduce((a, l) => a + l.n, 0); lines.push(laid.length === 1 ? `${laid[0].mother} laid ${n} ${n === 1 ? "egg" : "eggs"}` : `${laid.length} mothers laid ${n} eggs: ${listNames(laid.map(l => l.mother))}`); }
