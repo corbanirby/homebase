@@ -31,12 +31,15 @@ canvas{display:block;width:100%;height:240px}
 </style>
 <div class="wrap">
 <h1>Homebase simulator</h1>
-<p>Built from the game's own homebase code: each step is the game's "while you were away" catch-up, so plants grow, creatures age, get hungry, eat, court, lay, hatch and die by the game's rules, on a freshly made homebase land. Pick who starts there, then run it. Several runs go at once with different luck; thin lines are each run, the thick line their average. Not in yet: hunting and food fights, which only happen while you play.</p>
+<p>Built from the game's own homebase code: each step is the game's "while you were away" catch-up, so plants grow, creatures age, get hungry, eat, court, lay, hatch and die by the game's rules, on a freshly made homebase land. Pick who starts there, then run it. Several runs go at once with different luck; thin lines are each run, the thick line their average. Hunting, herds and territory, Kudzoon's leaf beetles and browsing, and Shoalclaw in the water are in (Dec 21); food fights aren't (they only happen while you play).</p>
 
 <h2>Who starts there</h2>
-<div class="bar"><select id="preset" aria-label="Start from"><option value="">Start from…</option><option value="starter">The starting pair (2 Ramtarug)</option><option value="mixed">2 of every species but Duskhowl</option><option value="busy">20 of every species but Duskhowl</option></select></div>
+<div class="bar"><select id="preset" aria-label="Start from"><option value="">Start from…</option><option value="starter">The starting pair (2 Ramtarug)</option><option value="mixed">2 of every species but Duskhowl</option><option value="busy">20 of every species but Duskhowl</option><option value="chain">A food chain: 6 of each, 2 Duskhowl</option></select></div>
 <div id="species"></div>
 <p>Starting creatures are young adults at level 5, half female, half male.</p>
+<h2>What's planted</h2>
+<div id="species2" class="bar"><div id="plants" class="bar"></div></div>
+<p>Grown plants added on the spots that suit each best, on top of the moss, cattail and algae a new homebase starts with. Thrummet drink sap from oaks and pines; Glimmerwick sip wildflower nectar.</p>
 
 <h2>Settings</h2>
 <div class="bar">
@@ -61,7 +64,7 @@ canvas{display:block;width:100%;height:240px}
 <div class="card"><h2 style="margin:0">Creatures by species</h2><canvas id="pop" aria-label="Creatures by species over time"></canvas><div class="key" id="popKey"></div></div>
 <div class="grid2">
 <div class="card"><h2 style="margin:0">Each day</h2><canvas id="life" aria-label="Births, deaths and hunger each day"></canvas>
-<div class="key"><span><i style="background:#86efac"></i>Hatched</span><span><i style="background:#f87171"></i>Died of hunger</span><span><i style="background:#cbd5e1"></i>Died of old age</span><span><i style="background:#facc15"></i>Weak from hunger (at day's end)</span></div></div>
+<div class="key"><span><i style="background:#86efac"></i>Hatched</span><span><i style="background:#f87171"></i>Died of hunger</span><span><i style="background:#cbd5e1"></i>Died of old age</span><span><i style="background:#fb923c"></i>Hunted</span><span><i style="background:#facc15"></i>Weak from hunger (at day's end)</span></div></div>
 <div class="card"><h2 style="margin:0">Food and eggs</h2><canvas id="food" aria-label="Food plants and eggs over time"></canvas>
 <div class="key"><span><i style="background:#a3e635"></i>Grown food plants</span><span><i style="background:#e8edd8"></i>Eggs</span></div></div>
 </div>

@@ -3,7 +3,7 @@
 // grow, creatures age, get hungry, eat, court, lay, hatch and die), with the land growing as in the game.
 import { makeLand, ensureLandDoor, deriveMap, growLand } from "../../src/world/land.js";
 import { isPassable } from "../../src/world/tiles.js";
-import { startingPlants, plantEffects } from "../../src/plants/plants.js";
+import { startingPlants, plantEffects, makeSeedling, fitOf } from "../../src/plants/plants.js";
 import { seedCritters } from "../../src/sim/critters.js";
 import { makeResident, raiseToLevel, pickName, STARTER_LEVEL, WEAK_AT } from "../../src/creatures/resident.js";
 import { catchUp } from "../../src/engine/time.js";
@@ -18,7 +18,8 @@ const colOf = sp => COL[SP.indexOf(sp) % COL.length];
 const nameOf = sp => SPECIES[sp].name || sp;
 
 // ---- settings ----
-const S = { start: { ramtarug: 2 }, runs: 3, speed: 4, crowdOn: true, crowdFree: 20, crowdFull: 4, wet: 42, warm: 65 };
+const PLANTS = [["oak", "Oaks"], ["pine", "Pines"], ["wildflower", "Wildflowers"], ["kudzu", "Kudzu"], ["algae", "Algae"]];
+const S = { start: { ramtarug: 2 }, plant: { oak: 0, pine: 0, wildflower: 0, kudzu: 0, algae: 0 }, runs: 3, speed: 4, crowdOn: true, crowdFree: 20, crowdFull: 4, wet: 42, warm: 65 };
 
 // ---- a run ----
 function newRun() {
@@ -36,8 +37,17 @@ function newRun() {
       creatures.push(cr);
     }
   }
-  const state = { creatures, plants: startingPlants(land), critters: seedCritters(land), vine: [], pack: [], holding: [], trip: null, remembered: [], remains: [], clock: 0 };
-  return { land, state, hours: 0, hist: [snap(state, 0, { hunger: 0, "old age": 0, other: 0 }, 0)], seen: new Set(creatures.map(c => c.id)) };
+  // What's planted (Dec 21): grown plants on the spots that suit each best, on top of what a new homebase starts with
+  const plants = startingPlants(land), taken = new Set(plants.map(p => Math.floor(p.col) + "," + Math.floor(p.row)));
+  for (const [id] of PLANTS) {
+    const n = S.plant[id] || 0; if (!n) continue;
+    const spots = [];
+    for (let r = 1; r < land.cells.length - 1; r++) for (let c = 1; c < land.cells[0].length - 1; c++) { const f = fitOf(id, land.cells[r][c]); if (f > 0.3 && !taken.has(c + "," + r)) spots.push([c, r, f + Math.random() * 0.3]); }
+    spots.sort((a, b) => b[2] - a[2]);
+    for (const [c, r] of spots.slice(0, n)) { plants.push(makeSeedling(id, c, r, 3)); taken.add(c + "," + r); }
+  }
+  const state = { creatures, plants, critters: seedCritters(land), vine: [], pack: [], holding: [], trip: null, remembered: [], remains: [], clock: 0 };
+  return { land, state, hours: 0, hist: [snap(state, 0, { hunger: 0, "old age": 0, hunted: 0, other: 0 }, 0)], seen: new Set(creatures.map(c => c.id)) };
 }
 function snap(state, day, deaths, born) {
   const counts = {}; let eggs = 0, weak = 0;
@@ -52,13 +62,13 @@ function stepRun(run) {
   const before = run.state.remembered.length;
   run.state = catchUp(run.state, run.land, ms).state;
   run.hours += STEP_H;
-  const acc = run.acc || (run.acc = { hunger: 0, "old age": 0, other: 0, born: 0 });
-  for (const r of run.state.remembered.slice(before)) { const k = r.cause === "hunger" || r.cause === "old age" ? r.cause : "other"; acc[k]++; }
+  const acc = run.acc || (run.acc = { hunger: 0, "old age": 0, hunted: 0, other: 0, born: 0 });
+  for (const r of run.state.remembered.slice(before)) { const k = ["hunger", "old age", "hunted"].includes(r.cause) ? r.cause : "other"; acc[k]++; }
   for (const c of run.state.creatures) if (!run.seen.has(c.id) && !c.isEgg) { run.seen.add(c.id); acc.born++; }
   // (the dead are only kept for their causes here: the list would otherwise grow without end)
   if (run.state.remembered.length > 400) run.state = { ...run.state, remembered: run.state.remembered.slice(-200) };
   if (run.hours % 24 === 0) {
-    run.hist.push(snap(run.state, run.hours / 24, { hunger: acc.hunger, "old age": acc["old age"], other: acc.other }, acc.born));
+    run.hist.push(snap(run.state, run.hours / 24, { hunger: acc.hunger, "old age": acc["old age"], hunted: acc.hunted, other: acc.other }, acc.born));
     run.acc = null;
   }
 }
@@ -111,6 +121,7 @@ function draw() {
     { color: "#86efac", runs: runs.map(r => r.hist.map(h => h.born)) },
     { color: "#f87171", runs: runs.map(r => r.hist.map(h => h.deaths.hunger)) },
     { color: "#cbd5e1", runs: runs.map(r => r.hist.map(h => h.deaths["old age"])) },
+    { color: "#fb923c", runs: runs.map(r => r.hist.map(h => h.deaths.hunted || 0)) },
     { color: "#facc15", runs: runs.map(r => r.hist.map(h => h.weak)) },
   ]);
   chart($("food"), [{ color: "#a3e635", runs: runs.map(r => r.hist.map(h => h.food)) }, { color: "#e8edd8", runs: runs.map(r => r.hist.map(h => h.eggs)) }]);
@@ -122,6 +133,8 @@ function draw() {
 
 // ---- controls ----
 function build() {
+  $("plants").innerHTML = PLANTS.map(([id, nm]) => `<label>${nm} <input type="number" min="0" max="80" step="1" id="p_${id}" value="${S.plant[id] || 0}"></label>`).join("");
+  for (const [id] of PLANTS) $("p_" + id).onchange = e => { S.plant[id] = Math.max(0, Math.min(80, Math.round(+e.target.value || 0))); };
   $("species").innerHTML = SP.map(sp => `<label><i style="background:${colOf(sp)}"></i>${nameOf(sp)} <input type="number" min="0" max="60" step="1" id="n_${sp}" value="${S.start[sp] || 0}"></label>`).join("");
   for (const sp of SP) $("n_" + sp).onchange = e => { S.start[sp] = Math.max(0, Math.min(60, Math.round(+e.target.value || 0))); };
   const num = (id, key, lo, hi) => { const el = $(id); el.value = S[key]; el.onchange = () => { S[key] = Math.max(lo, Math.min(hi, +el.value || lo)); el.value = S[key]; }; };
@@ -139,6 +152,7 @@ const PRESETS = {
   starter: () => ({ ramtarug: 2 }),
   mixed: () => Object.fromEntries(SP.filter(sp => sp !== "duskhowl").map(sp => [sp, 2])),
   busy: () => Object.fromEntries(SP.map(sp => [sp, sp === "duskhowl" ? 0 : 20])),
+  chain: () => Object.fromEntries(SP.map(sp => [sp, sp === "duskhowl" ? 2 : 6])),
 };
 build(); restart();
 window.__sim = { S, get runs() { return runs; }, stepRun, restart, draw };
