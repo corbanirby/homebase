@@ -101,7 +101,7 @@ export function catchUp(state, land, ms) {
       c.habitat = habitatFit(c, cell) * 0.5 + (c.habitat ?? 1) * 0.5;
     }
     // Hunting (stage 15): hungry hunters with no easy food may hunt, the same as while you play
-    { const h = awayHunts(creatures, plants, rest.remains, critters, slice); creatures = h.creatures; hunts.push(...h.lines); }
+    { const h = awayHunts(creatures, plants, rest.remains, critters, slice, land); creatures = h.creatures; hunts.push(...h.lines); }
     // Kudzoon: browsing and leaf beetles
     creatures = kudzoonStep(creatures, critters, slice).creatures;
     // Pairs court, lay and eggs hatch

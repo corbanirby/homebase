@@ -963,6 +963,14 @@ let failNote = 0;
 function drawFailed(e) { if (Date.now() - failNote > 5000) { failNote = Date.now(); console.error("draw failed:", e); } }
 function drawCreature(ctx, c, tick, cam, focused) {
   if (c.isEgg) return drawEgg(ctx, c, tick, cam, focused);
+  // (Dec 21) a Shoalclaw in the water: drawn faded and blue, under the surface
+  if (!c.wet && curMap?.[Math.floor(c.row)]?.[Math.floor(c.col)] === "water") {
+    ctx.save(); ctx.globalAlpha = 0.6;
+    try { drawCreature(ctx, { ...c, wet: true }, tick, cam, focused); } finally { ctx.restore(); }
+    const x = c.col * TS - cam.x, y = c.row * TS - cam.y + 4;
+    ctx.strokeStyle = "rgba(200,230,255,0.5)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(x, y, 9 + Math.sin(tick * 0.08) * 1.5, 3, 0, 0, Math.PI * 2); ctx.stroke();
+    return;
+  }
   if ((c.perch || c.air) && curMap && drawBird(ctx, c, tick, cam, focused)) return;
   if (c.asleep && c.burrowed) return drawBurrow(ctx, c, tick, cam, focused);
   // (asleep clinging to a tree trunk, a grown Thrummet sits a little way up it)

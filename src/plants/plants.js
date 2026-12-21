@@ -108,6 +108,7 @@ export function eatPlant(p, fullness, cap = 0.98, how = "graze", k = 1, nymph = 
 // How well a patch suits a plant, from 0 (can't live) to 1 (ideal)
 export function fitOf(speciesId, cell) {
   const sp = PLANT_SPECIES[speciesId];
+  if (speciesId === "algae" && cell?.water) return cell.shallow ? 0.9 : 0;   // (Dec 21) algae grows in the shallows
   if (!sp || !cell || cell.water || cell.edge || cell.mother) return 0;
   if (!sp.soils.includes(cell.soil)) return 0;
   const [lo, ideal, hi] = sp.wet;
@@ -118,6 +119,7 @@ export function fitOf(speciesId, cell) {
   return Math.max(0, Math.min(1, (0.25 + wetFit * 0.75) * shade));
 }
 export function fitWord(fit, cell, speciesId) {
+  if (speciesId === "algae" && cell?.water) return cell.shallow ? "Good spot" : "Too deep";
   if (!cell || cell.water) return "Can't plant on water";
   if (cell.edge || cell.mother) return "Can't plant here";
   const sp = PLANT_SPECIES[speciesId];
@@ -144,10 +146,10 @@ export function startingPlants(land) {
   const spots = [];
   for (let r = 1; r < ROWS - 1; r++) for (let c = 1; c < COLS - 1; c++) spots.push([c, r]);
   spots.sort(() => Math.random() - 0.5);
-  const want = { cattail: 8, bogmoss: 12 };
+  const want = { cattail: 8, bogmoss: 12, algae: 6 };   // (Dec 21: and algae in the shallows)
   for (const [c, r] of spots) {
     const cell = land.cells[r][c];
-    for (const id of ["cattail", "bogmoss"]) {
+    for (const id of ["cattail", "bogmoss", "algae"]) {
       if (want[id] <= 0 || taken.has(c + "," + r)) continue;
       if (fitOf(id, cell) >= 0.5) { out.push(makeSeedling(id, c, r, 1 + Math.floor(Math.random() * 3))); taken.add(c + "," + r); want[id]--; }
     }

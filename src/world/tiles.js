@@ -36,9 +36,13 @@ export function tileAt(map, col, row) {
   if (r < 0 || r >= map.length || c < 0 || c >= map[0].length) return null;
   return map[r][c];
 }
+// (Dec 21) Shoalclaw can go into the water: while one is being moved, swimming(true) lets water count
+// as passable for it (home.js sets it around that creature's step, then clears it)
+let SWIM = false;
+export const swimming = v => { SWIM = !!v; };
 export function isPassable(map, col, row) {
   const t = tileAt(map, col, row);
-  return !!(t && TILES[t]?.passable);
+  return !!(t && (TILES[t]?.passable || (SWIM && t === "water")));
 }
 
 // Where you can walk (Dec 4): like isPassable, but a tree only blocks its trunk, a small circle

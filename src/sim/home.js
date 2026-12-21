@@ -1,6 +1,7 @@
 import { COLS, ROWS } from "../config.js";
 import { newId } from "../engine/ids.js";
-import { isPassable } from "../world/tiles.js";
+import { isPassable, swimming } from "../world/tiles.js";
+export const SWIMMERS = new Set(["shoalclaw"]);   // (Dec 21) can go into the water
 import { SPECIES, lifeStage, aStage, isPupa, instarOf, moulting, clawGone, turnFacing, awakeTime } from "../creatures/species.jsx";
 import { pupaCellAt, canReachPupa, eatsBugs } from "./pupa.js";
 import { HOUR, HUNGRY_AT, WEAK_AT, habitatFit, hungerRate } from "../creatures/resident.js";
@@ -90,7 +91,8 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
   const props = (state.props || []).filter(p => p.until > clock);
   // (shelters already taken, so two creatures don't sleep in the same one)
   const shelterKeys = creatures.filter(o => o.shelter).map(o => [o.id, o.shelter.col + "," + o.shelter.row]);
-  const moved = creatures.map(c => {
+  const moved = creatures.map(c => { swimming(SWIMMERS.has(c.species)); try { return moveOne(c); } finally { swimming(false); } });
+  function moveOne(c) {
     if (c.isEgg) return c; // eggs sit where they were laid
     let { col, row, dcol, drow, age, fullness, hp, habitat, wanderTimer, state: cs, targetId, biteTimer, stageId, path, stall = 0 } = c;
     // Growing up
@@ -346,7 +348,7 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
     if (c.statuses?.length) out = tickStatuses(out, dtMs, 2, { home: true });
     if ((c.stamina ?? 1) < 1 || c.fatigued) out = restoreStamina(out, dtMs, 2);
     return out;
-  });
+  }
 
   // Riders onto their mothers, carried eggs with theirs, and food brought to the young (part 8)
   const fam = familyStep(moved, creatures, clock, tick, newFloats);
@@ -362,7 +364,7 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
   // Food fights: two hungry creatures at one plant that can't feed them both
   const fought0 = foodFights(fam, plants, clock, tick, newFloats, newEvents);
   // Predators: a very hungry hunter with nothing else to eat goes after a creature it can beat
-  const fought = predation(fought0, plants, state.remains, clock, tick, newFloats, newEvents, critters);
+  const fought = predation(fought0, plants, state.remains, clock, tick, newFloats, newEvents, critters, land);
 
   // Critters surface now and then; ones on a tile an insect-eater just fed on are gone.
   // (Dec 20: at home you scoop one up with Act, see scoopCritter; walking over them leaves them be)
@@ -461,7 +463,7 @@ function foodFights(creatures, plants, clock, tick, floats, events) {
 // Egg raiders (Possumbra, Clattershell) take an unguarded egg; bug-eaters can dig up a pupa they can
 // reach, but a Glimmerwick pupa is toxic: the eater is poisoned and never eats one again.
 const STALK_MS = 10 * 60000, HUNT_REST = 2 * HOUR;
-export function predation(creatures, plants, remains, clock, tick, floats, events, critters = null) {
+export function predation(creatures, plants, remains, clock, tick, floats, events, critters = null, land = null) {
   const changed = new Map(), gone = new Set();
   const cur = c => changed.get(c.id) || c;
   for (const c0 of creatures) {
@@ -477,7 +479,7 @@ export function predation(creatures, plants, remains, clock, tick, floats, event
       const dist = o => Math.hypot(o.col - c.col, o.row - c.row);
       prey = live.find(o => canReachPupa(c, o) && !(c.avoid || []).includes(o.species))
         || (eggEater ? live.filter(o => o.isEgg && !eggGuarded(o, creatures)).sort((a, b) => dist(a) - dist(b))[0] : null)
-        || (hunts ? pickPrey(c, live) : null);
+        || (hunts ? pickPrey(c, live, land) : null);
       if (!prey) continue;
       changed.set(c.id, { ...c, stalk: { id: prey.id, at: clock } });
       continue;

@@ -61,7 +61,16 @@ export function tileOf(cell) {
 }
 
 export function deriveMap(land) {
+  markShallows(land);
   return land.cells.map(row => row.map(tileOf));
+}
+// (Dec 21) Shallows: water next to land, where algae grows and a Shoalclaw forages
+export function markShallows(land) {
+  const R = land.cells.length, C = land.cells[0].length;
+  for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
+    const cell = land.cells[r][c]; if (!cell.water) { if (cell.shallow) delete cell.shallow; continue; }
+    cell.shallow = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dc, dr]) => { const n = land.cells[r + dr]?.[c + dc]; return n && !n.water; });
+  }
 }
 
 // Wetness and temperature each patch settles toward: water soaks nearby ground,

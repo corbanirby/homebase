@@ -46,10 +46,13 @@ export function guardianOf(prey, creatures) {
 }
 
 // How easy prey looks to this hunter (0: not prey at all)
-export function easeOf(h, o, creatures) {
+// In the water (Dec 21): safe from land hunters; in the shallows only a Possumbra reaches it (at the edge)
+const inWater = (land, o) => land?.cells?.[Math.floor(o.row)]?.[Math.floor(o.col)];
+export function easeOf(h, o, creatures, land = null) {
   const want = PREY[h.species]?.prey?.[o.species];
   if (!want || o.isEgg || o.diedOf || o.riding != null || o.carriedBy != null) return 0;
-  if (o.perch && !FLYERS.has(h.species)) return 0;                // up a tree: only a bird can get at it
+  if (o.perch && !FLYERS.has(h.species)) return 0;
+  const wc = inWater(land, o); if (wc?.water && !(wc.shallow && h.species === "possumbra")) return 0;                // up a tree: only a bird can get at it
   if ((h.beatenBy || []).includes(o.id) || (h.avoid || []).includes(o.species)) return 0;
   if (want === "young" && !isYoung(o)) return 0;
   if (want === "grown" && isYoung(o)) return 0;
@@ -63,9 +66,9 @@ export function easeOf(h, o, creatures) {
   e /= 1 + Math.hypot(o.col - h.col, o.row - h.row) / 8;          // close by
   return Math.max(0, e);
 }
-export function pickPrey(h, creatures) {
+export function pickPrey(h, creatures, land = null) {
   let best = null, be = 0;
-  for (const o of creatures) { if (o.id === h.id) continue; const e = easeOf(h, o, creatures); if (e > be) { be = e; best = o; } }
+  for (const o of creatures) { if (o.id === h.id) continue; const e = easeOf(h, o, creatures, land); if (e > be) { be = e; best = o; } }
   return best;
 }
 
@@ -116,7 +119,7 @@ export function hasEasyFood(c, plants, remains, critters) {
 
 // While you're away (time.js): each hour a hungry hunter with no easy food may hunt (about 1 in 2),
 // the same choice and the same fight. Returns { creatures, lines }.
-export function awayHunts(creatures, plants, remains, critters, sliceMs) {
+export function awayHunts(creatures, plants, remains, critters, sliceMs, land = null) {
   const lines = [];
   let list = creatures;
   const chance = Math.min(1, 0.5 * sliceMs / 3600000);
@@ -124,7 +127,7 @@ export function awayHunts(creatures, plants, remains, critters, sliceMs) {
     const h = list.find(c => c.id === h0.id);
     if (!h || !isHunter(h) || h.diedOf || (h.fullness ?? 1) >= HUNT_AT || (h.hp ?? 1) < 0.3 || Math.random() > chance) continue;
     if (hasEasyFood(h, plants, remains, critters)) continue;
-    const prey = pickPrey(h, list.filter(c => !c.diedOf));
+    const prey = pickPrey(h, list.filter(c => !c.diedOf), land);
     if (!prey) continue;
     const r = resolveHunt(h, prey, list);
     list = list.map(c => r.changes.get(c.id) || c);
