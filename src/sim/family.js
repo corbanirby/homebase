@@ -1,3 +1,5 @@
+import { chasedGoal } from "./territory.js";
+import { GUARDS as HERD_GUARDS } from "./hunting.js";
 import { newId } from "../engine/ids.js";
 import { lifeStage, SPECIES } from "../creatures/species.jsx";
 import { HUNGRY_AT } from "../creatures/resident.js";
@@ -78,8 +80,35 @@ export function waitsToBeFed(c, all, byId, clock) {
   return false;
 }
 // Where family pulls it while it's idling (at home): { col, row, why } or null
+// (Dec 21, stage 15) Herds and territory: grown Ramtarug, Possumbra and Duskhowl hurry to a young one
+// of their kind that a hunter is stalking; grown Ramtarug drift back to the herd when more than 6
+// tiles from it; and a rival on someone else's territory moves off it (territory.js).
+const herdCache = new WeakMap();
+function herdOf(all, species) {
+  let m = herdCache.get(all); if (!m) { m = {}; herdCache.set(all, m); }
+  if (!m[species]) {
+    let sc = 0, sr = 0, n = 0; const stalked = new Set();
+    for (const o of all) {
+      if (o.stalk) stalked.add(o.stalk.id);
+      if (o.species === species && !o.isEgg && ["adult", "elder"].includes(lifeStage(o).id)) { sc += o.col; sr += o.row; n++; }
+    }
+    m[species] = { col: n ? sc / n : 0, row: n ? sr / n : 0, n, stalked };
+  }
+  return m[species];
+}
 export function familyGoal(c, all, byId, clock) {
   if (c.isEgg || c.riding != null) return null;
+  const grownUp = ["adult", "elder"].includes(lifeStage(c).id);
+  const chased = chasedGoal(c, all); if (chased) return chased;
+  if (grownUp && HERD_GUARDS.has(c.species)) {
+    const h = herdOf(all, c.species);
+    if (h.stalked.size) for (const o of all) if (h.stalked.has(o.id) && o.species === c.species && ["baby", "adolescent"].includes(lifeStage(o).id) && Math.hypot(o.col - c.col, o.row - c.row) < 8)
+      return Math.hypot(o.col - c.col, o.row - c.row) > 1.2 ? { col: o.col, row: o.row, why: "defend", far: true } : null;
+    if (c.species === "ramtarug" && h.n > 2 && (c.fullness ?? 1) > 0.4) {
+      const d = Math.hypot(h.col - c.col, h.row - c.row);
+      if (d > 6) return { col: h.col, row: h.row, why: "herd", far: d > 9 };
+    }
+  }
   // Bringing food to someone
   if (c.bring != null) { const d = byId.get(c.bring); if (d) return { col: d.col, row: d.row, why: "bring" }; }
   const g = guardSpot(c, all, byId, clock); if (g) return { ...g, why: "guard" };

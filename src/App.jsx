@@ -37,6 +37,7 @@ import { moveEffectText } from "./battle/movelist.js";
 import { ensureParts, shownParts, hiddenParts, partName } from "./creatures/parts.js";
 import { tickStatuses, restoreStamina, statusSummary, staminaWord, TURN_MS, STATUS } from "./battle/statuses.js";
 import { bondOf, heartsOf, withBond, caughtBond, addBond, LOST_DAY } from "./creatures/bond.js";
+import { territoryWords } from "./sim/territory.js";
 import { storeCreature, takeOut, stepStored, isVeryOld } from "./creatures/storage.js";
 import { loseCreature, findLost, stepLost, huntLost, huntLostAway, lostNear, answersCall } from "./sim/lost.js";
 import { pickDistraction, DISTRACT_TEXT, LINGER_TICKS, WANDER_DIST } from "./sim/follow.js";
@@ -1813,6 +1814,7 @@ export default function Homebase(){
                         style={{...btnBase,width:"100%",marginTop:2,marginBottom:4,touchAction:"manipulation",height:32,fontSize:12,color:"#a7f3d0"}}>Store in its pod on the mother plant</button>
                     )}
                 <div style={{color:"#8a9a7a",fontSize:11}}><span style={{color:"#6a7a5a",letterSpacing:"0.12em",textTransform:"uppercase",fontSize:10}}>Eats </span>{dietWords(c)}</div>
+                {territoryWords(c)&&<div style={{color:"#8a9a7a",fontSize:11}}><span style={{color:"#6a7a5a",letterSpacing:"0.12em",textTransform:"uppercase",fontSize:10}}>Ground </span>{territoryWords(c)}</div>}
                 {(c.starving||0)>0&&(
                   <div style={{background:"rgba(248,113,113,0.12)",border:"1px solid rgba(248,113,113,0.5)",borderRadius:8,padding:"6px 10px",color:"#fca5a5",fontSize:12,lineHeight:1.5}}>
                     Starving! It will die in about {formatDuration(Math.max(0,fastMs(c)-c.starving))} unless it eats.{uiState.where==="out"?"":" Make sure it can reach food, or feed it."}

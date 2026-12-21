@@ -134,6 +134,7 @@ export function incubateCarried(egg, ms) {
 // court and the smaller the clutch, the way real animals breed less when packed in. Up to 1 per 20 tiles
 // nothing changes (about 38 on a new homebase's land); from there it falls off evenly to no breeding at
 // 1 per 4 tiles (about 190). Clutches shrink to as little as 40% (never under 1 egg).
+import { assignTerritories, territoryOk, isTerritorial } from "../sim/territory.js";
 export const CROWD = { free: 1 / 20, full: 1 / 4, on: true };   // (an object so the Homebase simulator can try other values)
 export function crowding(creatures, land) {
   const tiles = (land?.cells?.length || 24) * (land?.cells?.[0]?.length || 32);
@@ -144,7 +145,10 @@ export function crowding(creatures, land) {
 export function stepBreeding(creatures, land, ms, clock, { away = false, nest = null } = {}) {
   const events = [];
   let list = creatures.map(c => ({ ...c }));
-  const room = 1 - crowding(list, land);
+  const room0 = 1 - crowding(list, land);
+  // (Dec 21) territorial species are limited by ground to hold instead of by general crowding
+  assignTerritories(list, land);
+  const roomOf = c => isTerritorial(c) ? 1 : room0;
   const byId = new Map(list.map(c => [c.id, c]));
   const near = (a, b) => away || Math.hypot(a.col - b.col, a.row - b.row) < 3.5;
   // Unpaired adults find a partner of their own species
@@ -158,8 +162,8 @@ export function stepBreeding(creatures, land, ms, clock, { away = false, nest = 
     if (f.isEgg || f.sex !== "F") continue;
     const m = f.mateId != null ? byId.get(f.mateId) : null;
     // Courting: both ready and close together
-    if (!f.layAt && m && m.mateId === f.id && canBreed(f, clock) && canBreed(m, clock) && near(f, m)) {
-      f.court = (f.court || 0) + ms * room;
+    if (!f.layAt && m && m.mateId === f.id && canBreed(f, clock) && canBreed(m, clock) && near(f, m) && territoryOk(f, m)) {
+      f.court = (f.court || 0) + ms * roomOf(f);
       if (f.court >= breedParams(f.species).courtMs) { f.court = 0; f.layAt = clock + breedParams(f.species).layDelayMs; f.layFather = m.id; }
     }
     // Laying: a clutch on the nearest ground that suits the species
@@ -167,7 +171,7 @@ export function stepBreeding(creatures, land, ms, clock, { away = false, nest = 
       const dad = byId.get(f.layFather) || m; f.layAt = null;
       if (!dad) continue;
       const p = breedParams(f.species), fert = Math.max(0, Math.min(1, ((f.dna.fertility ?? 0.7) - 0.4) / 0.6));
-      const n = Math.max(1, Math.round((p.clutch[0] + (p.clutch[1] - p.clutch[0]) * fert) * (0.4 + 0.6 * room) + (Math.random() - 0.5)));
+      const n = Math.max(1, Math.round((p.clutch[0] + (p.clutch[1] - p.clutch[0]) * fert) * (0.4 + 0.6 * roomOf(f)) + (Math.random() - 0.5)));
       // (a Shoalclaw mother carries her eggs under her tail until they hatch: part 8, Dec 7)
       const carry = CARRIES_EGGS[f.species], spot = carry ? { col: f.col, row: f.row } : nest ? nest(f) : { col: f.col, row: f.row };
       for (let i = 0; i < n; i++) {
