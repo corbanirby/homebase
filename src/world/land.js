@@ -65,7 +65,15 @@ export function deriveMap(land) {
   return land.cells.map(row => row.map(tileOf));
 }
 // (Dec 21) Shallows: water next to land, where algae grows and a Shoalclaw forages
+const shallowCache = new WeakMap();
+// The shallow tiles as "col,row" keys (worked out once, again whenever the water is re-marked)
+export function shallowSet(land) {
+  let s = shallowCache.get(land.cells); if (s) return s;
+  s = new Set(); land.cells.forEach((row, r) => row.forEach((cell, c) => { if (cell.shallow) s.add(c + "," + r); }));
+  shallowCache.set(land.cells, s); return s;
+}
 export function markShallows(land) {
+  shallowCache.delete(land.cells);
   const R = land.cells.length, C = land.cells[0].length;
   for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
     const cell = land.cells[r][c]; if (!cell.water) { if (cell.shallow) delete cell.shallow; continue; }

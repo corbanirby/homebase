@@ -1,7 +1,11 @@
 import { COLS, ROWS } from "../config.js";
 import { newId } from "../engine/ids.js";
-import { isPassable, swimming } from "../world/tiles.js";
+import { isPassable, swimming, wading } from "../world/tiles.js";
+import { shallowSet } from "../world/land.js";
 export const SWIMMERS = new Set(["shoalclaw"]);   // (Dec 21) can go into the water
+// (Dec 22) can wade into the shallows (not deep water) once past babyhood: the swamp ram
+export const WADERS = new Set(["ramtarug"]);
+export const wades = c => WADERS.has(c.species) && lifeStage(c).id !== "baby";
 import { SPECIES, lifeStage, aStage, isPupa, instarOf, moulting, clawGone, turnFacing, awakeTime } from "../creatures/species.jsx";
 import { pupaCellAt, canReachPupa, eatsBugs } from "./pupa.js";
 import { HOUR, HUNGRY_AT, WEAK_AT, habitatFit, hungerRate } from "../creatures/resident.js";
@@ -121,7 +125,8 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
   const props = (state.props || []).filter(p => p.until > clock);
   // (shelters already taken, so two creatures don't sleep in the same one)
   const shelterKeys = creatures.filter(o => o.shelter).map(o => [o.id, o.shelter.col + "," + o.shelter.row]);
-  const moved = creatures.map(c => { swimming(SWIMMERS.has(c.species)); try { return moveOne(c); } finally { swimming(false); } });
+  const shallows = land && creatures.some(wades) ? shallowSet(land) : null;
+  const moved = creatures.map(c => { swimming(SWIMMERS.has(c.species)); wading(shallows && wades(c) ? shallows : null); try { return moveOne(c); } finally { swimming(false); wading(null); } });
   function moveOne(c) {
     if (c.isEgg) return c; // eggs sit where they were laid
     let { col, row, dcol, drow, age, fullness, hp, habitat, wanderTimer, state: cs, targetId, biteTimer, stageId, path, stall = 0 } = c;
@@ -199,7 +204,7 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
         taken.add(k);
         // (Dec 22) big bodies need the tiles beside them too
         const o = byId.get(id); if (o && bodyRadius(o) + bodyRadius(c) > 1) { const [x, y] = k.split(",").map(Number); for (const [ax, ay] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) taken.add((x + ax) + "," + (y + ay)); }
-      } sh = findShelter({ ...c, col, row, age }, map, spot, taken); if (!sh) noSh = true; c = { ...c, shBest: 99, shStall: 0 }; }
+      } sh = findShelter({ ...c, col, row, age }, map, spot, taken, 8, (likeCtx?.heat ?? 0) > 0.3 && wades({ ...c, age }) ? { kind: "shallows" } : null); if (!sh) noSh = true; c = { ...c, shBest: 99, shStall: 0 }; }
       if (sh) {
         const p = shelterPos(sh), d = Math.hypot(p.col - col, p.row - row);
         if (d > 0.12) { // on its way there

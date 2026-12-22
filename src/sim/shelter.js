@@ -31,14 +31,16 @@ const WET = new Set(["water", "creek", "shoal"]);
 const nearWater = (map, c, r) => { for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) if (WET.has(map[r + dr]?.[c + dc])) return true; return false; };
 // Does tile (c, r) suit shelter s? (trees: the tile at the foot of a standing tree)
 function suits(map, s, c, r) {
+  if (s.kind === "shallows") return map[r]?.[c] === "water" && isPassable(map, c + 0.5, r + 0.5); // (only shallow water is passable to a wader)
   if (s.kind === "tree" || s.kind === "trunk") return isTree(map[r - 1]?.[c]) && treeStands(map, c, r - 1) && isPassable(map, c + 0.5, r + 0.5);
   return s.tiles.includes(map[r]?.[c]) && isPassable(map, c + 0.5, r + 0.5) && (!s.nearWater || nearWater(map, c, r));
 }
 // The best shelter tile within R tiles: nearest, leaning toward its favourite spot, not one another
 // creature has taken (a species with a second choice, like Possumbra's reeds with no tree near, tries it next)
-export function findShelter(c, map, spot = null, taken = new Set(), R = 8) {
-  const ss = shelterOf(c); if (!ss) return null;
-  for (const s of [].concat(ss)) { const f = findOne(c, s, map, spot, taken, R); if (f) return f; }
+// (Dec 22) first: shelters to try before its usual ones (a grown Ramtarug on a hot afternoon: the shallows)
+export function findShelter(c, map, spot = null, taken = new Set(), R = 8, first = null) {
+  const ss = shelterOf(c); if (!ss && !first) return null;
+  for (const s of [].concat(first || [], ss || [])) { const f = findOne(c, s, map, spot, taken, R); if (f) return f; }
   return null;
 }
 function findOne(c, s, map, spot, taken, R) {

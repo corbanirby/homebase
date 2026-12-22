@@ -40,9 +40,12 @@ export function tileAt(map, col, row) {
 // as passable for it (home.js sets it around that creature's step, then clears it)
 let SWIM = false;
 export const swimming = v => { SWIM = !!v; };
+// (Dec 22) and a grown Ramtarug can wade: wading(set of shallow tiles) lets just those count
+let WADE = null;
+export const wading = set => { WADE = set || null; };
 export function isPassable(map, col, row) {
   const t = tileAt(map, col, row);
-  return !!(t && (TILES[t]?.passable || (SWIM && t === "water")));
+  return !!(t && (TILES[t]?.passable || (t === "water" && (SWIM || (WADE && WADE.has(Math.floor(col) + "," + Math.floor(row)))))));
 }
 
 // Where you can walk (Dec 4): like isPassable, but a tree only blocks its trunk, a small circle

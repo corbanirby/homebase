@@ -6,6 +6,8 @@
 // stops suiting it (planted over, cut, flooded, crowded) it looks for a new one.
 // Out in Atlanta, wild creatures drift toward the land their kind likes.
 import { bodyRadius } from "./movement.js";
+import { sky } from "../world/sky.js";
+const WADERS = new Set(["ramtarug"]);
 import { COLS, ROWS } from "../config.js";
 import { isPassable } from "../world/tiles.js";
 import { SPECIES, lifeStage } from "../creatures/species.jsx";
@@ -98,7 +100,13 @@ export function likesOf(c) { const L = LIKES[c.species]; if (!L) return null; co
 // How much it likes a tile: half the wetness that suits it, half its likes (0..1)
 export function likeAt(c, land, plants, col, row, ctx = null) {
   const r = Math.floor(row), cc = Math.floor(col), cell = land?.cells[r]?.[cc];
-  if (!cell || cell.water) return 0;
+  if (!cell) return 0;
+  // (Dec 22) a grown Ramtarug likes standing in the shallows on a hot afternoon, and by algae
+  if (cell.water) {
+    if (!cell.shallow || !WADERS.has(c.species) || lifeStage(c).id === "baby") return 0;
+    const f = features(land, ctx?.pm || plantMap(plants), ctx?.wd || waterDist(land), cc, r);
+    return clamp01(0.3 + 0.65 * (ctx?.heat ?? 0) + 0.25 * f.algae);
+  }
   const L = likesOf(c), wet = habitatFit(c, cell);
   if (!L) return wet;
   const f = features(land, ctx?.pm || plantMap(plants), ctx?.wd || waterDist(land), cc, r);
@@ -155,7 +163,18 @@ export function pathToSpot(c, spot, map, avoid = null) {
   }
   return null;
 }
-export function spotContext(land, plants) { return { pm: plantMap(plants), wd: waterDist(land) }; }
+export function spotContext(land, plants, now = Date.now()) { return { pm: plantMap(plants), wd: waterDist(land), heat: heatAt(land, now) }; }
+// (Dec 22) How hot the afternoon is (0..1): high sun, a warm climate, more after noon
+let heatCache = { at: 0, v: 0, temp: null };
+function heatAt(land, now) {
+  const t = land.climate?.temp ?? 0.65;
+  if (Math.abs(now - heatCache.at) < 20000 && heatCache.temp === t) return heatCache.v;
+  heatCache = { at: now, temp: t, v: heatCalc(land, now) }; return heatCache.v;
+}
+function heatCalc(land, now) {
+  const sk = sky("home", now), hr = +new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }).format(now);
+  return clamp01((sk.sun - 25) / 20) * clamp01(((land.climate?.temp ?? 0.65) - 0.45) / 0.3) * (hr >= 12 && hr < 19 ? 1 : 0.4);
+}
 
 // ─── In the wild: a step toward land its kind likes ──────────────────────────
 // Looks a few tiles around for the land its species is most often found on.

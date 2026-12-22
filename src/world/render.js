@@ -2,6 +2,7 @@ import { LENS } from "./playerLight.js";
 import { TS } from "../config.js";
 import { PLANT_SPECIES } from "../plants/plants.js";
 import { TILES, treeStands } from "./tiles.js";
+import { bodyRadius } from "../sim/movement.js";
 import { lifeStage, speciesOf, creatureSprite, facingOf, glowLevel, drawGlowing, drawHalo, lanternOf, groundShadow, liesFlat, flies } from "../creatures/species.jsx";
 import { FLIERS } from "../sim/birds.js";
 import { hiddenPupa } from "../sim/pupa.js";
@@ -964,6 +965,14 @@ function drawFailed(e) { if (Date.now() - failNote > 5000) { failNote = Date.now
 function drawCreature(ctx, c, tick, cam, focused) {
   if (c.isEgg) return drawEgg(ctx, c, tick, cam, focused);
   // (Dec 21) a Shoalclaw in the water: drawn faded and blue, under the surface
+  // (Dec 22) a Ramtarug wading in the shallows: drawn as it is, with water round its legs
+  if (!c.wet && c.species === "ramtarug" && curMap?.[Math.floor(c.row)]?.[Math.floor(c.col)] === "water") {
+    drawCreature(ctx, { ...c, wet: true }, tick, cam, focused);
+    const x = c.col * TS - cam.x, y = c.row * TS - cam.y + 5, w = Math.max(8, bodyRadius(c) * TS * 0.9);
+    ctx.fillStyle = "rgba(62,112,145,0.8)"; ctx.beginPath(); ctx.ellipse(x, y - 1, w, 6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "rgba(200,230,255,0.55)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(x, y - 1, w + 2 + Math.sin(tick * 0.08) * 1.5, 7, 0, 0, Math.PI * 2); ctx.stroke();
+    return;
+  }
   if (!c.wet && curMap?.[Math.floor(c.row)]?.[Math.floor(c.col)] === "water") {
     ctx.save(); ctx.globalAlpha = 0.6;
     try { drawCreature(ctx, { ...c, wet: true }, tick, cam, focused); } finally { ctx.restore(); }

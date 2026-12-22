@@ -38,6 +38,7 @@ The decisions made so far, topic by topic. Current progress and what's next are 
 - **Your homebase climate is yours to choose,** so an Atlanta player can raise ice creatures in a snow homebase.
 - **Shared-world creatures have limited influence:** a released creature that fits the local climate can spread; one that doesn't stays rare or dies out there.
 - **Ramtarug** is a poison creature native to the coastal-plain swamps of south Georgia and Florida (around the Okefenokee), so it is not local to Atlanta. It eats moss and reeds.
+- **Ramtarug wades (Dec 22):** it's a swamp ram. Grown ones (not babies) step into the shallows, the water next to land, but never deep water; Shoalclaw stays the only swimmer. They wade to eat algae (now on Ramtarug's menu, shared with Shoalclaw), to rest in the shallows on hot afternoons (high sun in a warm climate, most after noon; little in winter), and that keeps them safe from Duskhowl, which can't hunt in the shallows (only Possumbra reaches in from the edge). A wading Ramtarug is drawn as it is with water round its legs; a swimming Shoalclaw is drawn faded under the surface.
 
 ## 4. Life cycle
 
