@@ -55,12 +55,14 @@ function snap(state, day, deaths, born) {
   const food = state.plants.filter(p => !p.dead && p.stage >= 2).length;
   return { day, counts, eggs, weak, food, deaths, born, total: Object.values(counts).reduce((a, b) => a + b, 0) };
 }
+const SIM_START = new Date(2026, 5, 1, 6, 0, 0).getTime();
 const STEP_H = 6;   // hours per step; four steps make a day, and a point on the charts
 function stepRun(run) {
   const ms = STEP_H * HOUR;
   growLand(run.land, ms, plantEffects(run.state.plants));
   const before = run.state.remembered.length;
-  run.state = catchUp(run.state, run.land, ms).state;
+  // (its own clock: day 0 starts at 6 in the morning, so night and day come round as in the game)
+  run.state = catchUp(run.state, run.land, ms, SIM_START + (run.hours + STEP_H) * HOUR).state;
   run.hours += STEP_H;
   const acc = run.acc || (run.acc = { hunger: 0, "old age": 0, hunted: 0, other: 0, born: 0 });
   for (const r of run.state.remembered.slice(before)) { const k = ["hunger", "old age", "hunted"].includes(r.cause) ? r.cause : "other"; acc[k]++; }

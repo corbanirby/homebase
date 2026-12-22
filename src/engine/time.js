@@ -19,7 +19,9 @@ import { tickStatuses, restoreStamina, canHeal } from "../battle/statuses.js";
 // plants grow, then each creature ages, gets hungry and, if hungry, walks to
 // the nearest plant it eats and grazes it. The land has its own catch-up.
 // `ms` is world time (real time away, times the test speed).
-export function catchUp(state, land, ms) {
+// `now`: when the catching up ends (the real clock in the game; the Homebase simulator passes its own,
+// so its days and nights come round instead of always being the hours just before you opened it)
+export function catchUp(state, land, ms, now = Date.now()) {
   ms = Math.max(0, Math.min(ms, MAX_CATCHUP_MS));
   const plantStats = { sprouted: 0, matured: 0, spread: 0, died: 0 };
   if (ms < 1000) return { state, report: null, plantStats };
@@ -63,7 +65,7 @@ export function catchUp(state, land, ms) {
         }
         if (best) { c.col = best.col; c.row = best.row; c.state = "wander"; c.targetId = null; c.path = null; c.spot = null; }
       }
-      if (dt.sun && !isPupa(c)) c.fullness = Math.min(1, c.fullness + slice * sunGain(land?.cells[Math.floor(c.row)]?.[Math.floor(c.col)], homeDayAt(Date.now() - left + slice / 2)));
+      if (dt.sun && !isPupa(c)) c.fullness = Math.min(1, c.fullness + slice * sunGain(land?.cells[Math.floor(c.row)]?.[Math.floor(c.col)], homeDayAt(now - left + slice / 2)));
       if (!isPupa(c) && c.fullness < HUNGRY_AT && dt.critters.length) {
         let bk = null, bd = Infinity;
         for (const key of Object.keys(critters)) { if (countOn(critters, key, dt.critters) < 3) continue; const [x, y] = key.split(",").map(Number), d = Math.hypot(x + 0.5 - c.col, y + 0.5 - c.row); if (d < bd) { bd = d; bk = key; } }

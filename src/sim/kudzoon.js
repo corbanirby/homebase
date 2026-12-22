@@ -16,8 +16,8 @@ import { PER_CRITTER } from "./critters.js";
 
 const H = 3600000;
 export const BEETLE_CAP = 40;             // most one Kudzoon can carry
-export const BEETLE_DRAIN = 0.0025;       // fullness each beetle takes an hour (10 beetles ≈ its whole sun gain on poor soil)
-const BREED = 0.12, SPREAD = 0.08, DIEBACK = 0.25, BROWSE = 0.2;
+export const BEETLE_DRAIN = 0.0008;       // fullness each beetle takes an hour (Dec 21: was 0.0025, which starved them; now 10 beetles take about a third of a sunny Kudzoon's gain, a full 40 more than all of it)
+const BREED = 0.12, SPREAD = 0.08, DIEBACK = 0.25, BROWSE = 0.03;   // (Dec 21: browsing was 0.2, which let a herd strip them bare)
 
 const grownKudzoon = c => c.species === "kudzoon" && !c.isEgg && !c.diedOf;
 const d2 = (a, b) => Math.hypot(a.col - b.col, a.row - b.row);
@@ -50,13 +50,15 @@ export function kudzoonStep(creatures, critters, ms, rng = Math.random) {
   // Grazers and insect-eaters
   let list = creatures.map(c => ch.get(c.id) || { ...c });
   for (const c of list) {
-    if (c.isEgg || c.diedOf || c.riding != null || (c.fullness ?? 1) > 0.7 || c.asleep) continue;
+    if (c.isEgg || c.diedOf || c.riding != null || (c.fullness ?? 1) > 0.5 || c.asleep) continue;
     const d = dietOf(c), st = lifeStage(c).id;
     if (st === "baby" && c.species !== "scuffinch") continue;
     if (d.browse?.includes("kudzoon")) {
-      const k = kz.map(cur).filter(o => (o.fullness ?? 0) > 0.1 && d2(o, c) < 8).sort((a, b) => d2(a, c) - d2(b, c))[0];
+      // a nibble here and there: it leaves a Kudzoon under 40% full alone, unless it's starving itself
+      const floor = (c.fullness ?? 0) < 0.15 ? 0.1 : 0.4;
+      const k = kz.map(cur).filter(o => (o.fullness ?? 0) > floor && d2(o, c) < 8).sort((a, b) => d2(a, c) - d2(b, c))[0];
       if (k) {
-        const take = Math.min(BROWSE * Math.min(1, hrs * 2), (k.fullness ?? 0) * 0.6, 0.98 - (c.fullness ?? 0));
+        const take = Math.min(BROWSE * hrs * 2, (k.fullness ?? 0) - floor, 0.98 - (c.fullness ?? 0));
         if (take > 0) { k.fullness -= take; c.fullness = (c.fullness ?? 0) + take; c.browsedAt = k.id; if (rng() < 0.2 * Math.min(1, hrs * 4)) notes.push({ text: `${c.name} browses on ${k.name}'s leaves`, at: k }); }
       }
     }
