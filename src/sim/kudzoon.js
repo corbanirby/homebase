@@ -8,11 +8,17 @@
 //    one few; on a starving Kudzoon they die back. New ones come up from leaf beetle colonies in
 //    the soil nearby (and now and then from nowhere in particular).
 //  - Insect-eaters that eat leaf beetles pick them off a Kudzoon when hungry.
+//  - Kudzoon lashes back (Dec 22, Corban): the first time a Ramtarug browses it, they tussle (to half
+//    health, like a food fight, a quarter of a win's experience each). If the Kudzoon wins, the Ramtarug
+//    backs off hurt and never browses that one again; if not, it may browse it from then on.
 //  - Browsing and beetles can kill a Kudzoon whose hunger runs all the way out (the usual hunger death).
 // One step for home and away alike (hourly rates), so the simulator sees the same thing.
 import { dietOf } from "../creatures/diet.js";
 import { lifeStage } from "../creatures/species.jsx";
 import { PER_CRITTER } from "./critters.js";
+import { scuffle } from "./scuffle.js";
+import { addXp } from "../creatures/leveling.js";
+import { levelUpMoves } from "../battle/moves.js";
 
 const H = 3600000;
 export const BEETLE_CAP = 40;             // most one Kudzoon can carry
@@ -56,7 +62,17 @@ export function kudzoonStep(creatures, critters, ms, rng = Math.random) {
     if (d.browse?.includes("kudzoon")) {
       // a nibble here and there: it leaves a Kudzoon under 40% full alone, unless it's starving itself
       const floor = (c.fullness ?? 0) < 0.15 ? 0.1 : 0.4;
-      const k = kz.map(cur).filter(o => (o.fullness ?? 0) > floor && d2(o, c) < 8).sort((a, b) => d2(a, c) - d2(b, c))[0];
+      const k = kz.map(cur).filter(o => (o.fullness ?? 0) > floor && d2(o, c) < 8 && !(c.beatenBy || []).includes(o.id)).sort((a, b) => d2(a, c) - d2(b, c))[0];
+      if (k && !(c.browseOk || []).includes(k.id)) {
+        // it lashes back
+        const r = scuffle(k, c, { giveUpAt: 0.5, maxRounds: 20 });
+        const xp = (who, n) => { const g = addXp(who, Math.max(1, Math.round(n / 4))), up = levelUpMoves(who, g.level); return { xp: g.xp, level: g.level, moves: up.moves, learned: up.learned }; };
+        Object.assign(k, { hp: Math.max(0.05, Math.min(k.hp ?? 1, r.aHp)) }, xp(k, r.aXp));
+        Object.assign(c, { hp: Math.max(0.05, Math.min(c.hp ?? 1, r.bHp)) }, xp(c, r.bXp));
+        if (r.winner === "a") { c.beatenBy = [...(c.beatenBy || []), k.id]; notes.push({ text: `${k.name} lashes ${c.name} with its vines and drives it off`, at: k }); continue; }
+        c.browseOk = [...(c.browseOk || []), k.id];
+        notes.push({ text: `${c.name} shrugs off ${k.name}'s vines and starts browsing`, at: k });
+      }
       if (k) {
         const take = Math.min(BROWSE * hrs * 2, (k.fullness ?? 0) - floor, 0.98 - (c.fullness ?? 0));
         if (take > 0) { k.fullness -= take; c.fullness = (c.fullness ?? 0) + take; c.browsedAt = k.id; if (rng() < 0.2 * Math.min(1, hrs * 4)) notes.push({ text: `${c.name} browses on ${k.name}'s leaves`, at: k }); }
