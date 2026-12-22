@@ -411,7 +411,7 @@ function enrich(cell, ms) {
 // - otherwise temper decides: if either is aggressive (temper gene 0.5+) they scuffle,
 //   a short battle off screen that stops when one gives up at half health; if both are
 //   calm, the calmer one backs down. The winner eats; the loser looks elsewhere for an hour.
-// Both earn a quarter of the XP that fight would pay in the wild.
+// (Dec 22: they earn more than that fight would pay in the wild: the winner two wins, the loser one)
 const DAY_MS = 24 * HOUR;
 const FIGHT_TEMPER = 0.5;
 function foodFights(creatures, plants, clock, tick, floats, events) {
@@ -438,12 +438,14 @@ function foodFights(creatures, plants, clock, tick, floats, events) {
     // Scuffle
     const r = scuffle(a, b);
     const win = r.winner === "a" ? a : b, lose = r.winner === "a" ? b : a;
+    // (Dec 22, Corban: fights at home are rarer and riskier than battles out in the world, so they pay
+    // more: the winner of a food fight gets two wins' experience, the loser one)
     const give = (c, hpFrac, xp) => {
-      const g = addXp(c, Math.max(1, Math.round(xp / 4))), up = levelUpMoves(c, g.level);
+      const g = addXp(c, Math.max(1, Math.round(xp))), up = levelUpMoves(c, g.level);
       if (g.level > (c.level || 1)) floats.push({ id: newId(), col: c.col, row: c.row - 0.9, text: `${c.name} grew to Lv${g.level}!`, color: "#93c5fd", tick });
       return { ...c, hp: Math.max(0.05, Math.min(c.hp ?? 1, hpFrac)), xp: g.xp, level: g.level, moves: up.moves, learned: up.learned };
     };
-    const w = give(win, r.winner === "a" ? r.aHp : r.bHp, r.winner === "a" ? r.aXp : r.bXp);
+    const w = give(win, r.winner === "a" ? r.aHp : r.bHp, (r.winner === "a" ? r.aXp : r.bXp) * 2);
     const l = give(lose, r.winner === "a" ? r.bHp : r.aHp, r.winner === "a" ? r.bXp : r.aXp);
     changed.set(w.id, { ...w, dominates: { ...(w.dominates || {}), [l.id]: clock + DAY_MS } });
     changed.set(l.id, { ...l, state: "wander", targetId: null, wanderTimer: 20, biteTimer: 0, backOff: { id: pid, until: clock + HOUR } });

@@ -9,6 +9,9 @@
 //    retreats hurt and never goes after that creature again (it remembers for life).
 //  - Herds guard their young: a young Ramtarug, Possumbra or Duskhowl within 4 tiles of a grown
 //    one of its kind is guarded; the hunter must beat the strongest grown one first.
+//  - Experience (Dec 22, Corban: rarer and riskier than battles in the world, so it pays more), in wins
+//    against the other side: a hunter that wins 3; prey that fights it off 3; a guardian that drives it
+//    off 2; a hunter that loses 1.
 //  - Glimmerwick is toxic: whatever eats one is poisoned (hurt, little food) and never eats one again.
 import { SPECIES, lifeStage } from "../creatures/species.jsx";
 import { scuffle } from "./scuffle.js";
@@ -79,7 +82,7 @@ export function resolveHunt(h, prey, creatures) {
   const foe = guard || prey;
   const r = scuffle(h, foe, { giveUpAt: 0, maxRounds: 40, escape: guard ? null : (A, B, n) => n < 2 && Math.random() < (B.spd > A.spd ? 0.2 : 0.05) });   // (it can only slip away at the start; once caught, it's a fight)
   if (r.winner === "a") {
-    const g = addXp(h, r.aXp), up = levelUpMoves(h, g.level);
+    const g = addXp(h, r.aXp * 3), up = levelUpMoves(h, g.level);
     let hunter = { ...h, stalk: null, hp: Math.max(0.05, Math.min(h.hp ?? 1, r.aHp)), xp: g.xp, level: g.level, moves: up.moves, learned: up.learned, state: "wander", targetId: null };
     const meals = PREY_MEALS[SPECIES[prey.species]?.appetite] ?? 3;
     hunter.fullness = Math.min(1, (hunter.fullness ?? 0) + meals * 0.5);
@@ -90,8 +93,9 @@ export function resolveHunt(h, prey, creatures) {
   }
   // It lost (or the prey slipped away): it retreats hurt, and never goes after that one again
   const remember = [...new Set([...(h.beatenBy || []), foe.id, prey.id])];
-  changes.set(h.id, { ...h, stalk: null, huntRest: null, beatenBy: r.escaped ? (h.beatenBy || []) : remember, hp: Math.max(0.05, Math.min(h.hp ?? 1, r.aHp)) });
-  changes.set(foe.id, { ...foe, hp: Math.max(0.05, Math.min(foe.hp ?? 1, r.bHp)) });
+  const learn = (c, xp) => { if (!xp) return {}; const g = addXp(c, Math.max(1, Math.round(xp))), up = levelUpMoves(c, g.level); return { xp: g.xp, level: g.level, moves: up.moves, learned: up.learned }; };
+  changes.set(h.id, { ...h, stalk: null, huntRest: null, beatenBy: r.escaped ? (h.beatenBy || []) : remember, hp: Math.max(0.05, Math.min(h.hp ?? 1, r.aHp)), ...learn(h, r.escaped ? 0 : r.aXp) });
+  changes.set(foe.id, { ...foe, hp: Math.max(0.05, Math.min(foe.hp ?? 1, r.bHp)), ...learn(foe, r.escaped ? 0 : r.bXp * (guard ? 2 : 3)) });
   return { changes, killed: null, kind: "huntFailed",
     text: r.escaped ? `${prey.name} got away from ${h.name}!` : guard ? `${guard.name} drove ${h.name} off from ${prey.name}!` : `${prey.name} fought off ${h.name}!` };
 }

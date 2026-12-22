@@ -9,7 +9,7 @@
 //    the soil nearby (and now and then from nowhere in particular).
 //  - Insect-eaters that eat leaf beetles pick them off a Kudzoon when hungry.
 //  - Kudzoon lashes back (Dec 22, Corban): the first time a Ramtarug browses it, they tussle (to half
-//    health, like a food fight, a quarter of a win's experience each). If the Kudzoon wins, the Ramtarug
+//    health, like a food fight, and paid like one: two wins' experience to the winner, one to the loser). If the Kudzoon wins, the Ramtarug
 //    backs off hurt and never browses that one again; if not, it may browse it from then on.
 //  - Browsing and beetles can kill a Kudzoon whose hunger runs all the way out (the usual hunger death).
 // One step for home and away alike (hourly rates), so the simulator sees the same thing.
@@ -66,9 +66,9 @@ export function kudzoonStep(creatures, critters, ms, rng = Math.random) {
       if (k && !(c.browseOk || []).includes(k.id)) {
         // it lashes back
         const r = scuffle(k, c, { giveUpAt: 0.5, maxRounds: 20 });
-        const xp = (who, n) => { const g = addXp(who, Math.max(1, Math.round(n / 4))), up = levelUpMoves(who, g.level); return { xp: g.xp, level: g.level, moves: up.moves, learned: up.learned }; };
-        Object.assign(k, { hp: Math.max(0.05, Math.min(k.hp ?? 1, r.aHp)) }, xp(k, r.aXp));
-        Object.assign(c, { hp: Math.max(0.05, Math.min(c.hp ?? 1, r.bHp)) }, xp(c, r.bXp));
+        const xp = (who, n) => { const g = addXp(who, Math.max(1, Math.round(n))), up = levelUpMoves(who, g.level); return { xp: g.xp, level: g.level, moves: up.moves, learned: up.learned }; };
+        Object.assign(k, { hp: Math.max(0.05, Math.min(k.hp ?? 1, r.aHp)) }, xp(k, r.aXp * (r.winner === "a" ? 2 : 1)));
+        Object.assign(c, { hp: Math.max(0.05, Math.min(c.hp ?? 1, r.bHp)) }, xp(c, r.bXp * (r.winner === "a" ? 1 : 2)));
         if (r.winner === "a") { c.beatenBy = [...(c.beatenBy || []), k.id]; notes.push({ text: `${k.name} lashes ${c.name} with its vines and drives it off`, at: k }); continue; }
         c.browseOk = [...(c.browseOk || []), k.id];
         notes.push({ text: `${c.name} shrugs off ${k.name}'s vines and starts browsing`, at: k });
