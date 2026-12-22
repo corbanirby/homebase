@@ -65,13 +65,28 @@ export function breedStatus(c, all, clock) {
   const st = lifeStage(c).id;
   if (st === "baby" || st === "adolescent") return "Too young to breed";
   if (st === "elder") return "Too old to breed";
-  if (conditionOf(c) < 0.65) return "Needs Good condition to breed";
   if (c.sex === "F" && c.layAt) return "Will lay eggs soon";
   if (c.sex === "F" && c.lastClutch != null && clock - c.lastClutch < breedParams(c.species).restMs)
     return "Resting after laying";
   const mate = c.mateId != null ? all.find(o => o.id === c.mateId) : null;
   if (!mate) return "Ready to breed, no mate yet";
   return "Ready to breed with " + mate.name;
+}
+// ─── Eggs as chances (Dec 22, Corban) ─────────────────────────────────────────
+// Her fertility gene sets how many eggs she can make (her rolls, within her species' range); her life
+// sets how many of them come: each roll is a 90% chance, times her condition (Good or better ×1, Fair
+// ×0.55, Poor or weak from hunger ×0.2), crowding (down to ×0.2 at the most crowded) and, for the four
+// territorial species, ×0.2 without ground of her own; never below 25%. A clutch can come out empty:
+// she just didn't lay this time (and doesn't rest), so the pair courts again.
+export const EGG_FLOOR = 0.25;
+export function eggRolls(f) {
+  const p = breedParams(f.species), fert = Math.max(0, Math.min(1, ((f.dna?.fertility ?? 0.7) - 0.4) / 0.6));
+  return Math.max(1, p.clutch[0] + Math.round((p.clutch[1] - p.clutch[0]) * fert));
+}
+export function eggChance(f, m, crowd) {
+  const v = conditionOf(f), cond = (f.fullness ?? 1) < 0.15 ? 0.2 : v >= 0.65 ? 1 : v >= 0.45 ? 0.55 : 0.2;
+  const terr = isTerritorial(f) && !territoryOk(f, m) ? 0.2 : 1;
+  return Math.max(EGG_FLOOR, 0.9 * cond * (1 - 0.8 * crowd) * terr);
 }
 // Ready to breed, as far as the creature itself goes (wild ones too): an adult in good
 // condition, and a female not resting after a clutch. Kudzoon flowers while this is true.
@@ -80,8 +95,9 @@ export function readyToBloom(c, clock) {
   if (c.sex === "F" && (c.layAt || (c.lastClutch != null && clock - c.lastClutch < breedParams(c.species).restMs))) return false;
   return true;
 }
+// (Dec 22, Corban) Any condition may court now: hard times lower the chance of each egg instead
 function canBreed(c, clock) {
-  if (c.isEgg || c.wild || c.noBreed || !isAdult(c) || conditionOf(c) < 0.65) return false;
+  if (c.isEgg || c.wild || c.noBreed || !isAdult(c)) return false;
   if (c.sex === "F" && (c.layAt || (c.lastClutch != null && clock - c.lastClutch < breedParams(c.species).restMs))) return false;
   return true;
 }
@@ -145,10 +161,10 @@ export function crowding(creatures, land) {
 export function stepBreeding(creatures, land, ms, clock, { away = false, nest = null } = {}) {
   const events = [];
   let list = creatures.map(c => ({ ...c }));
-  const room0 = 1 - crowding(list, land);
+  const crowd0 = crowding(list, land);
   // (Dec 21) territorial species are limited by ground to hold instead of by general crowding
   assignTerritories(list, land);
-  const roomOf = c => isTerritorial(c) ? 1 : room0;
+  const crowdOf = c => isTerritorial(c) ? 0 : crowd0;
   const byId = new Map(list.map(c => [c.id, c]));
   const near = (a, b) => away || Math.hypot(a.col - b.col, a.row - b.row) < 3.5;
   // Unpaired adults find a partner of their own species
@@ -162,16 +178,17 @@ export function stepBreeding(creatures, land, ms, clock, { away = false, nest = 
     if (f.isEgg || f.sex !== "F") continue;
     const m = f.mateId != null ? byId.get(f.mateId) : null;
     // Courting: both ready and close together
-    if (!f.layAt && m && m.mateId === f.id && canBreed(f, clock) && canBreed(m, clock) && near(f, m) && territoryOk(f, m)) {
-      f.court = (f.court || 0) + ms * roomOf(f);
+    if (!f.layAt && m && m.mateId === f.id && canBreed(f, clock) && canBreed(m, clock) && near(f, m)) {
+      f.court = (f.court || 0) + ms;
       if (f.court >= breedParams(f.species).courtMs) { f.court = 0; f.layAt = clock + breedParams(f.species).layDelayMs; f.layFather = m.id; }
     }
     // Laying: a clutch on the nearest ground that suits the species
     if (f.layAt && clock >= f.layAt) {
       const dad = byId.get(f.layFather) || m; f.layAt = null;
       if (!dad) continue;
-      const p = breedParams(f.species), fert = Math.max(0, Math.min(1, ((f.dna.fertility ?? 0.7) - 0.4) / 0.6));
-      const n = Math.max(1, Math.round((p.clutch[0] + (p.clutch[1] - p.clutch[0]) * fert) * (0.4 + 0.6 * roomOf(f)) + (Math.random() - 0.5)));
+      const rolls = eggRolls(f), chance = eggChance(f, dad, crowdOf(f));
+      let n = 0; for (let i = 0; i < rolls; i++) if (Math.random() < chance) n++;
+      if (!n) { events.push({ type: "noEggs", mother: f.name }); continue; }
       // (a Shoalclaw mother carries her eggs under her tail until they hatch: part 8, Dec 7)
       const carry = CARRIES_EGGS[f.species], spot = carry ? { col: f.col, row: f.row } : nest ? nest(f) : { col: f.col, row: f.row };
       for (let i = 0; i < n; i++) {

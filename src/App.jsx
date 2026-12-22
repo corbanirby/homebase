@@ -1184,7 +1184,7 @@ export default function Homebase(){
             const br=stepBreeding(sB.creatures,land,stepMs,sB.clock||0,{nest:nestFinder(land)});
             let fl=sB.floats;
             for(const e of br.events){
-              const text=e.type==="paired"?`♥ ${e.a} and ${e.b} paired up`:e.type==="laid"?`${e.mother} laid ${e.n} ${e.n===1?"egg":"eggs"}!`:`An egg hatched! Meet ${e.name}`;
+              const text=e.type==="paired"?`♥ ${e.a} and ${e.b} paired up`:e.type==="laid"?`${e.mother} laid ${e.n} ${e.n===1?"egg":"eggs"}!`:e.type==="noEggs"?`${e.mother} didn't lay any eggs this time`:`An egg hatched! Meet ${e.name}`;
               fl=[...fl,{id:newId(),col:e.col??sB.player.col,row:(e.row??sB.player.row)-0.5,text,color:e.type==="hatched"?"#fde68a":"#f9a8d4",tick:tickRef.current}];
             }
             stateRef.current={...sB,creatures:br.creatures,floats:fl,

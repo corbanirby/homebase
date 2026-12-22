@@ -110,7 +110,7 @@ export function catchUp(state, land, ms, now = Date.now()) {
     t += slice;
     const b = stepBreeding(creatures, land, slice, t, { away: true, nest });
     creatures = b.creatures;
-    for (const e of b.events) (e.type === "laid" ? laid : e.type === "hatched" ? hatched : e.type === "eggFailed" ? failed : paired).push(e);
+    for (const e of b.events) if (e.type !== "noEggs") (e.type === "laid" ? laid : e.type === "hatched" ? hatched : e.type === "eggFailed" ? failed : paired).push(e);
     // Old age and hunger; remains feed the plants around them and then fade
     const m = stepMortality(creatures, slice);
     const d = applyDeaths({ ...rest, creatures: m.alive }, m.died, t);
