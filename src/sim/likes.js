@@ -123,7 +123,7 @@ export function findSpot(c, land, plants, map, others, critters, ctx, avoid = nu
     let s = likeAt(c, land, plants, cc, r, ctx);
     // (Dec 22) passes over places already taken: others resting there or heading there, more for big ones
     let crowd = 0;
-    for (const o of others) { if (o.id === c.id || o.isEgg || o.air || o.perch) continue; const oc = o.spot ? o.spot.col : o.col - 0.5, orr = o.spot ? o.spot.row : o.row - 0.5; if (Math.abs(oc - cc) <= 1 && Math.abs(orr - r) <= 1) crowd += Math.min(2, bodyRadius(o) / 0.6); }
+    for (const o of others) { if (o.id === c.id || o.isEgg || o.air || o.perch) continue; const w = Math.min(2, bodyRadius(o) / 0.6), near = (x, y) => Math.abs(x - cc) <= 1 && Math.abs(y - r) <= 1; if (o.spot && near(o.spot.col, o.spot.row)) crowd += w; else if (near(Math.floor(o.col), Math.floor(o.row))) crowd += w; /* where it is headed, or where it stands */ }
     s -= crowd * 0.25 + n * 0.006;
     if ((critters?.[k]?.ant || 0) >= 8) s -= 0.5;
     if (mate) s += Math.max(0, 0.1 - Math.hypot(mate.col - cc, mate.row - r) * 0.02);

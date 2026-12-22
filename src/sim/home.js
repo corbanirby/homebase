@@ -14,7 +14,7 @@ import { PREY, HUNT_AT, isHunter, pickPrey, resolveHunt, hasEasyFood, eatGlimmer
 import { eatCritters, countOn, surfaceStep, JAR_MAX, jarCount, critterName } from "./critters.js";
 import { dietOf, SCROUNGE, SCROUNGE_YIELD } from "../creatures/diet.js";
 import { SOILS } from "../world/land.js";
-import { movePlayer, softCollide } from "./movement.js";
+import { movePlayer, softCollide, bodyRadius } from "./movement.js";
 import { likeAt, findSpot, spotContext, pathToSpot } from "./likes.js";
 import { sky } from "../world/sky.js";
 import { perchBird, birdStep } from "./birds.js";
@@ -70,6 +70,32 @@ function findFood(c, plants, map, avoid = null) {
 
 // ─── One step of life at home ─────────────────────────────────────────────────
 // dtMs is how much world time this step stands for (TICK_MS, times the test speed).
+// (Dec 22) Walking somewhere with someone standing in the way: it goes round them, turning
+// toward whichever side is clearer, instead of pushing into them
+function steerRound(c, col, row, mx, my, creatures) {
+  const m = Math.hypot(mx, my); if (m < 1e-6) return [mx, my];
+  const b = bodyInWay(c, col, row, col + mx / m * 3, row + my / m * 3, creatures);
+  if (!b) return [mx, my];
+  const ox = b.o.col - col, oy = b.o.row - row, side = (mx * oy - my * ox) > 0 ? -1 : 1, a = side * 1.2;
+  const ca = Math.cos(a), sa = Math.sin(a);
+  return [mx * ca - my * sa, mx * sa + my * ca];
+}
+
+// (Dec 22) Another creature's body in the way of one walking toward (gx, gy): close ahead of it,
+// and standing still or near the goal itself. Family and mates don't count.
+function bodyInWay(c, col, row, gx, gy, creatures) {
+  const dx = gx - col, dy = gy - row, dg = Math.hypot(dx, dy) || 1, rc = bodyRadius(c);
+  for (const o of creatures) {
+    if (o.id === c.id || o.dead || o.isEgg || o.pupaCell || o.air || o.perch || o.riding != null || o.id === c.mateId || o.motherId === c.id || c.motherId === o.id) continue;
+    const ox = o.col - col, oy = o.row - row, od = Math.hypot(ox, oy), reach = (rc + bodyRadius(o)) * 1.2;
+    if (od > reach || (ox * dx + oy * dy) / (od || 1) / dg < 0.3) continue;
+    const still = Math.abs(o.dcol || 0) + Math.abs(o.drow || 0) < 0.01;
+    const atGoal = Math.hypot(o.col - gx, o.row - gy) < reach;
+    if (still || atGoal) return { o, atGoal };
+  }
+  return null;
+}
+
 export function simulateHome(state, tick, input, map, land, dtMs) {
   let { creatures, floats, events } = state;
   // Food on the ground: plants, plus remains (stage 3, so scavengers can graze them)
@@ -165,18 +191,26 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
       let sh = c.shelter || null, shPath = c.shelterPath || null, noSh = !!c.noShelter;
       if (sh && !shelterOf({ ...c, age })) sh = null;
       if (fg?.why === "guard") { sh = null; noSh = true; } // (sitting on its eggs, it sleeps by them)
-      if (!sh && !noSh) { shPath = null; const taken = new Set(); for (const [id, k] of shelterKeys) if (id !== c.id) taken.add(k); sh = findShelter({ ...c, col, row, age }, map, spot, taken); if (!sh) noSh = true; }
+      if (!sh && !noSh) { shPath = null; const taken = new Set(); for (const [id, k] of shelterKeys) if (id !== c.id) {
+        taken.add(k);
+        // (Dec 22) big bodies need the tiles beside them too
+        const o = byId.get(id); if (o && bodyRadius(o) + bodyRadius(c) > 1) { const [x, y] = k.split(",").map(Number); for (const [ax, ay] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) taken.add((x + ax) + "," + (y + ay)); }
+      } sh = findShelter({ ...c, col, row, age }, map, spot, taken); if (!sh) noSh = true; c = { ...c, shBest: 99, shStall: 0 }; }
       if (sh) {
         const p = shelterPos(sh), d = Math.hypot(p.col - col, p.row - row);
         if (d > 0.12) { // on its way there
           if (!shPath || (!shPath.length && d > 1.2)) shPath = pathToSpot({ col, row }, sh, map) || null;
           if (!shPath && d > 1.2) { sh = null; noSh = true; }
+          // (Dec 22) someone lying in the way near it: it beds down where it is instead of shoving
+          else if (d < 3 && bodyInWay(c, col, row, p.col, p.row, creatures)) { sh = null; noSh = true; }
+          // (and if the crowd keeps it from getting any closer for a few seconds, it gives up and sleeps here)
+          else if ((c.shStall = d > (c.shBest ?? 99) - 0.05 ? (c.shStall || 0) + 1 : 0, c.shBest = Math.min(c.shBest ?? 99, d), c.shStall > 90)) { sh = null; noSh = true; }
           else {
             shPath = shPath || [];
             while (shPath.length && Math.hypot(shPath[0][0] + 0.5 - col, shPath[0][1] + 0.5 - row) < 0.25) shPath = shPath.slice(1);
             const [gx, gy] = shPath.length ? [shPath[0][0] + 0.5, shPath[0][1] + 0.5] : [p.col, p.row], dg = Math.hypot(gx - col, gy - row) || 1;
             const step = Math.min(dg, c.dna.speed * (SPECIES[c.species]?.base?.spd ?? 1) * 0.03 * (STAGE_SPEED[st.id] || 1));
-            const mc = (gx - col) / dg * step, mr = (gy - row) / dg * step;
+            const [mc, mr] = steerRound(c, col, row, (gx - col) / dg * step, (gy - row) / dg * step, creatures);
             return { ...c, col: col + mc, row: row + mr, dcol: mc, drow: mr, lastCol: col, lastRow: row, age, fullness, hp, habitat, stageId, state: cs, spot, ...birdSet, asleep: false, shelter: sh, shelterPath: shPath, noShelter: false, burrowed: false };
           }
         }
@@ -286,15 +320,29 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
         if (d > 1.6) {
           // Heading back to its spot, tile by tile along the way there (it gives up on one it can't reach)
           if (!spotPath || !spotPath.length) spotPath = pathToSpot({ col, row }, spot, map, Math.floor(player.col) + "," + Math.floor(player.row));
-          if (!spotPath) spot = null;
+          // (Dec 22) Someone already standing at its spot, or in its way close to it: it doesn't shove,
+          // it settles where it is if it's near enough, or else looks for another spot
+          const blocker = spotPath && bodyInWay(c, col, row, sx, sy, creatures);
+          let settled = false;
+          if (blocker) { settled = true;
+            if (d < 4) { spot = { col: Math.floor(col), row: Math.floor(row) }; spotPath = null; wanderTimer = 60 + Math.random() * 120; }
+            else if (blocker.atGoal) {
+              const b2 = land && findSpot({ ...c, col, row }, land, plants, map, creatures, critters, likeCtx, spot.col + "," + spot.row);
+              if (b2 && b2.path?.length) { spot = { col: b2.col, row: b2.row }; spotPath = b2.path; settled = false; }
+              else { spot = { col: Math.floor(col), row: Math.floor(row) }; spotPath = null; wanderTimer = 60 + Math.random() * 120; }
+            }
+            else settled = false;
+          }
+          if (settled) { dcol = 0; drow = 0; }
+          else if (!spotPath) spot = null;
           else if (spotStall < 0) spotStall++; // (stepping round something in the way)
-          else if ((spotStall = Math.hypot(col - (c.lastCol ?? -9), row - (c.lastRow ?? -9)) < spd * 0.3 ? spotStall + 1 : 0) > 50) {
+          else if ((spotStall = Math.hypot(col - (c.lastCol ?? -9), row - (c.lastRow ?? -9)) < spd * 0.3 ? spotStall + 1 : 0) > 20) {
             // Blocked (you, or another creature, in the way): step aside a moment, then try again
             const a = Math.random() * Math.PI * 2; dcol = Math.cos(a) * spd; drow = Math.sin(a) * spd; spotStall = -30; spotPath = null;
           } else {
             while (spotPath.length > 1 && Math.hypot(spotPath[0][0] + 0.5 - col, spotPath[0][1] + 0.5 - row) < 0.25) spotPath = spotPath.slice(1);
             const [gx, gy] = spotPath.length ? [spotPath[0][0] + 0.5, spotPath[0][1] + 0.5] : [sx, sy], dg = Math.hypot(gx - col, gy - row) || 1;
-            dcol = (gx - col) / dg * Math.min(spd, dg); drow = (gy - row) / dg * Math.min(spd, dg); wanderTimer = 20;
+            [dcol, drow] = steerRound(c, col, row, (gx - col) / dg * Math.min(spd, dg), (gy - row) / dg * Math.min(spd, dg), creatures); wanderTimer = 20;
           }
         } else if ((spotPath = null), --wanderTimer <= 0) {
           // Resting at its spot: nearly still; it turns to look another way now and then (one
