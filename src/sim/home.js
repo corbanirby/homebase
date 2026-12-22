@@ -390,8 +390,11 @@ const SUN_PER_MS = 0.04 / HOUR;
 export function sunGain(cell, daylight = 1) {
   if (!cell || cell.water || cell.edge || daylight <= 0) return 0;
   const fert = SOILS[cell.soil]?.fert ?? 0.3;
-  return SUN_PER_MS * 2 * daylight * (cell.veg >= 3 ? 0.15 : 0.4 + 0.6 * fert);
+  return SUN_PER_MS * 2 * HOME_SUN * daylight * (cell.veg >= 3 ? 0.15 : 0.4 + 0.6 * fert);
 }
+// (Dec 22, Corban) At home a Kudzoon soaks up the sun twice as fast: about 2 meals a day on poor soil,
+// nearly 4 on rich (out on the vine or basking on a trip is unchanged)
+export const HOME_SUN = 2;
 // (Dec 5) On the vine out in the world, a sun-feeder soaks up light through its pod: a quarter of
 // the home rate (like the vine's quarter hunger) and no soil to root in (counted as middling soil).
 // About even on a winter day, a slow gain in summer, a slow drain at night.
