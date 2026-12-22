@@ -5,6 +5,7 @@
 // pottering a little. When it's hungry it leaves to eat, then goes back. If its spot
 // stops suiting it (planted over, cut, flooded, crowded) it looks for a new one.
 // Out in Atlanta, wild creatures drift toward the land their kind likes.
+import { bodyRadius } from "./movement.js";
 import { COLS, ROWS } from "../config.js";
 import { isPassable } from "../world/tiles.js";
 import { SPECIES, lifeStage } from "../creatures/species.jsx";
@@ -120,8 +121,10 @@ export function findSpot(c, land, plants, map, others, critters, ctx, avoid = nu
   for (let qi = 0; qi < queue.length; qi++) {
     const [cc, r] = queue[qi], k = cc + "," + r, n = steps.get(k);
     let s = likeAt(c, land, plants, cc, r, ctx);
-    const crowd = others.filter(o => o.id !== c.id && o.spot && Math.abs(o.spot.col - cc) <= 1 && Math.abs(o.spot.row - r) <= 1).length;
-    s -= crowd * 0.15 + n * 0.006;
+    // (Dec 22) passes over places already taken: others resting there or heading there, more for big ones
+    let crowd = 0;
+    for (const o of others) { if (o.id === c.id || o.isEgg || o.air || o.perch) continue; const oc = o.spot ? o.spot.col : o.col - 0.5, orr = o.spot ? o.spot.row : o.row - 0.5; if (Math.abs(oc - cc) <= 1 && Math.abs(orr - r) <= 1) crowd += Math.min(2, bodyRadius(o) / 0.6); }
+    s -= crowd * 0.25 + n * 0.006;
     if ((critters?.[k]?.ant || 0) >= 8) s -= 0.5;
     if (mate) s += Math.max(0, 0.1 - Math.hypot(mate.col - cc, mate.row - r) * 0.02);
     for (const k of kin) { const kd = Math.hypot((k.spot ? k.spot.col : k.col) - cc, (k.spot ? k.spot.row : k.row) - r); if (kd < 5) s -= 0.4 * (1 - kd / 5); }

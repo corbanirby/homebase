@@ -1,6 +1,9 @@
 import { PLAYER_SPEED, PATH_SPEED_BONUS } from "../config.js";
-import { isPassable, isWalkable, isFast, isSlow } from "../world/tiles.js";
+import { isPassable, isWalkable, isFast, isSlow, tileAt } from "../world/tiles.js";
+import { SPECIES, lifeStage } from "../creatures/species.jsx";
 
+// How far its body reaches from where it stands, in tiles (the same size it's drawn at)
+export const bodyRadius = c => 50 * (c.dna?.size ?? 1) * (lifeStage(c).scale || 1) * (SPECIES[c.species]?.sizeMul || 1) / 32 * 0.38;
 const DIR8 = ["east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east"];
 // Player movement (each axis separately, so you slide along water and trees)
 // (opts, Dec 17: the grown land passes its own walk/slow checks and size, since it has no tile map)
@@ -46,14 +49,24 @@ export function softCollide(creatures, player, map) {
     }
     return col === c.col && row === c.row ? c : { ...c, col, row };
   });
+  // (Dec 22, Corban: they were piling on top of each other) Each keeps a footprint by its body size on
+  // screen (an adult Ramtarug about half a tile across each way, a baby less, Duskhowl more), and two
+  // keep apart by the sum of theirs, pushed firmly apart. Left alone: a baby by its mother, tiny ones,
+  // and anything in the water next to something on the bank.
+  const R = crowd.map(c => (c.dead || c.isEgg || c.pupaCell || c.air || c.perch || c.riding != null) ? 0 : bodyRadius(c));
+  const wet = crowd.map(c => tileAt(map, c.col, c.row) === "water");
   for (let i = 0; i < crowd.length; i++) for (let j = i + 1; j < crowd.length; j++) {
-    const a = crowd[i], b = crowd[j]; if (a.dead || b.dead || a.isEgg || b.isEgg || a.pupaCell || b.pupaCell || a.air || b.air || a.perch || b.perch || a.riding != null || b.riding != null) continue;
-    const dx = b.col - a.col, dy = b.row - a.row, d = Math.hypot(dx, dy);
-    if (d < 0.5 && d > 0.0001) {
-      const k = (0.5 - d) * 0.25, ux = dx / d * k, uy = dy / d * k;
-      if (isPassable(map, a.col - ux, a.row - uy)) crowd[i] = { ...a, col: a.col - ux, row: a.row - uy };
-      if (isPassable(map, b.col + ux, b.row + uy)) crowd[j] = { ...b, col: b.col + ux, row: b.row + uy };
-    }
+    if (R[i] < 0.12 || R[j] < 0.12 || wet[i] !== wet[j]) continue;
+    const a = crowd[i], b = crowd[j];
+    let dx = b.col - a.col, dy = b.row - a.row, d = Math.hypot(dx, dy);
+    let min = R[i] + R[j];
+    if (a.motherId === b.id || b.motherId === a.id) { if (lifeStage(a).id === "baby" || lifeStage(b).id === "baby") min = Math.min(min, 0.25); }
+    if (d >= min) continue;
+    const k = Math.min(0.12, (min - d) * 0.5);
+    if (d < 0.0001) { const t = Math.random() * Math.PI * 2; dx = Math.cos(t); dy = Math.sin(t); d = 1; }
+    const ux = dx / d * k, uy = dy / d * k;
+    if (isPassable(map, a.col - ux, a.row - uy)) crowd[i] = { ...crowd[i], col: a.col - ux, row: a.row - uy };
+    if (isPassable(map, b.col + ux, b.row + uy)) crowd[j] = { ...crowd[j], col: b.col + ux, row: b.row + uy };
   }
   return crowd;
 }
