@@ -72,11 +72,15 @@ function findFood(c, plants, map, avoid = null) {
 // dtMs is how much world time this step stands for (TICK_MS, times the test speed).
 // (Dec 22) Walking somewhere with someone standing in the way: it goes round them, turning
 // toward whichever side is clearer, instead of pushing into them
+const steerSide = new Map();
 function steerRound(c, col, row, mx, my, creatures) {
   const m = Math.hypot(mx, my); if (m < 1e-6) return [mx, my];
   const b = bodyInWay(c, col, row, col + mx / m * 3, row + my / m * 3, creatures);
   if (!b) return [mx, my];
-  const ox = b.o.col - col, oy = b.o.row - row, side = (mx * oy - my * ox) > 0 ? -1 : 1, a = side * 1.2;
+  // (it keeps to the side it picked for a couple of seconds, so it doesn't swing left-right-left)
+  const ox = b.o.col - col, oy = b.o.row - row, t = Date.now(), kept = steerSide.get(c.id);
+  const side = kept && t < kept.until ? kept.side : (mx * oy - my * ox) > 0 ? -1 : 1, a = side * 1.2;
+  steerSide.set(c.id, { side, until: kept && t < kept.until ? kept.until : t + 2000 });
   const ca = Math.cos(a), sa = Math.sin(a);
   return [mx * ca - my * sa, mx * sa + my * ca];
 }

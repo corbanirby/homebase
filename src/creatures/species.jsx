@@ -375,14 +375,28 @@ export function turnFacing(c,dir=Math.random()<0.5?-1:1){
   const cur=facingById.get(c.id)||"south-east", i=DIRS8.indexOf(cur);
   facingById.set(c.id,DIRS8[((i<0?0:i)+dir+8)%8]);
 }
+// (Dec 22, Corban: they flicked back and forth) A new way to face has to hold a moment before it
+// turns: a quarter of a second for a small turn, longer for a big one, so jostling and stepping
+// round others doesn't make it flip. A turn of one step (south to south-west) also needs the way
+// it's going to be well into the new direction, not just over the line.
+const faceCand=new Map();
+const nowMs=()=>(typeof performance!=="undefined"?performance.now():Date.now());
 export function facingOf(c){
-  const sx=c.dcol, sy=c.drow;
+  const sx=c.dcol, sy=c.drow, cur=facingById.get(c.id);
   if(Math.hypot(sx,sy)>0.004){
-    const a=Math.atan2(sy,sx);
-    const i=((Math.round(a/(Math.PI/4))%8)+8)%8;
-    facingById.set(c.id,DIRS8[i]);
+    const a=Math.atan2(sy,sx), f=a/(Math.PI/4);
+    const i=((Math.round(f)%8)+8)%8, nd=DIRS8[i];
+    if(!cur){ facingById.set(c.id,nd); return nd; }
+    if(nd===cur){ faceCand.delete(c.id); return cur; }
+    const ci=DIRS8.indexOf(cur), steps=Math.min((i-ci+8)%8,(ci-i+8)%8);
+    // (one step over: only once it's clearly past the halfway line between the two)
+    if(steps===1){ const off=Math.abs(((f-ci)%8+12)%8-4); if(off<0.75) { faceCand.delete(c.id); return cur; } }
+    const t=nowMs(), k=faceCand.get(c.id);
+    if(!k||k.dir!==nd){ faceCand.set(c.id,{dir:nd,since:t}); return cur; }
+    if(t-k.since>=(steps<=1?250:steps===2?350:500)){ facingById.set(c.id,nd); faceCand.delete(c.id); return nd; }
+    return cur;
   }
-  return facingById.get(c.id)||"south-east";
+  return cur||"south-east";
 }
 // A plain egg: the same for every species
 export function EggIcon({size=28}){
