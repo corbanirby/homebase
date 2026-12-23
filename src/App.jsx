@@ -1624,9 +1624,14 @@ export default function Homebase(){
             {slotRow("bag")}
             {slotSel&&(()=>{ const ids=slotSel.kind==="vine"?vine:bagIds, id=ids[slotSel.i], c=creatures.find(o=>o.id===id), out=uiState.where==="out";
               return(<div style={{display:"flex",alignItems:"center",gap:8,background:"#141a12",border:"1px solid #2a3a20",borderRadius:10,padding:"8px 10px",marginBottom:10}}>
-                <span style={{flex:1,color:"#c8e6a0",fontSize:12,lineHeight:1.4}}>{c?`${c.isEgg?"Egg":c.name}: tap a creature below to swap it in`:`Tap a creature below to put it in this ${slotSel.kind==="vine"?"vine":"bag"} slot`}</span>
+                <span style={{flex:1,color:"#c8e6a0",fontSize:12,lineHeight:1.4}}>{c&&out&&confirmRelease===c.id?`Release ${c.name} into the wild here?`:c?(out&&!uiState.atSwap?(c.isEgg?"Egg":c.name):`${c.isEgg?"Egg":c.name}: tap a creature below to swap it in`):`Tap a creature below to put it in this ${slotSel.kind==="vine"?"vine":"bag"} slot`}</span>
                 {c&&!c.isEgg&&<button onClick={()=>{setCardId(c.id);setRenaming(null);}} style={{...btnBase,touchAction:"manipulation",height:32,fontSize:12,padding:"0 10px"}}>Card</button>}
-                {c&&<button onClick={()=>{takeOffSlot(slotSel.kind,slotSel.i);setSlotSel(null);}} style={{...btnBase,touchAction:"manipulation",height:32,fontSize:12,padding:"0 10px"}}>{out?(slotSel.kind==="vine"?"To bag":"To vine"):"Take off"}</button>}
+                {/* (Dec 23) out in the world the picked one can be released (asks first); at home it comes off */}
+                {c&&!out&&<button onClick={()=>{takeOffSlot(slotSel.kind,slotSel.i);setSlotSel(null);}} style={{...btnBase,touchAction:"manipulation",height:32,fontSize:12,padding:"0 10px"}}>Take off</button>}
+                {c&&out&&!c.isEgg&&(confirmRelease===c.id
+                  ?<><button onClick={()=>{releaseCreature(c.id);setSlotSel(null);}} style={{...btnBase,touchAction:"manipulation",height:32,fontSize:12,padding:"0 10px",color:"#fca5a5",borderColor:"rgba(252,165,165,0.4)"}}>Let it go</button>
+                    <button onClick={()=>setConfirmRelease(null)} style={{...btnBase,touchAction:"manipulation",height:32,fontSize:12,padding:"0 10px"}}>Keep</button></>
+                  :<button onClick={()=>setConfirmRelease(c.id)} style={{...btnBase,touchAction:"manipulation",height:32,fontSize:12,padding:"0 10px"}}>Release</button>)}
                 <button onClick={()=>setSlotSel(null)} aria-label="Cancel" style={{...btnBase,touchAction:"manipulation",height:32,width:32,fontSize:12}}>✕</button>
               </div>); })()}
             <div style={{color:"#4a5a3a",fontSize:11,lineHeight:1.5,marginBottom:12}}>{uiState.where==="out"
