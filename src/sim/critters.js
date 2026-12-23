@@ -33,6 +33,24 @@ export const CRITTERS = {
              fit: c => bell(c.wet, -0.01, 0.2, 0.5) * ({ sandy: 1, poor: 0.8, mineral: 0.7, rocky: 0.6, rich: 0.4 }[c.soil] ?? 0.5) * (c.veg <= 1 ? 1 : 0.4) },
 };
 export const CRITTER_KINDS = Object.keys(CRITTERS);
+// (Dec 23, Corban) Earthworms and grubs live mostly underground. Only diggers (Clattershell, the
+// armadillo) reach all of them; everyone else gets the share near the surface. Worms come up at
+// night and at dawn (as real ones do); grubs stay down in the roots, a few under the leaf litter.
+export const DEEP = { worm: true, grub: true };
+export const DIGGERS = new Set(["clattershell"]);
+let hourCache = { at: -1e15, h: 12 };
+const homeHour = now => {
+  if (Math.abs(now - hourCache.at) > 60000) hourCache = { at: now, h: +new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }).format(now) };
+  return hourCache.h;
+};
+export function surfaceShare(k, now = Date.now()) {
+  if (!DEEP[k]) return 1;
+  if (k === "grub") return 0.1;
+  const h = homeHour(now);
+  return h >= 20 || h < 5 ? 0.45 : h < 8 ? 0.35 : 0.15;
+}
+// What share of each kind this species can get at: k => 0..1
+export const reachOf = (species, now = Date.now()) => DIGGERS.has(species) ? (() => 1) : (k => surfaceShare(k, now));
 export const critterName = (k, n = 1) => n === 1 ? CRITTERS[k]?.name.toLowerCase() : CRITTERS[k]?.plural;
 const usable = cell => cell && !cell.water && !cell.edge && !cell.mother;
 export const critterFit = (k, cell) => usable(cell) ? Math.max(0, Math.min(1, CRITTERS[k].fit(cell))) : 0;
@@ -122,12 +140,12 @@ export function growCritters(colonies, land, plants, remains, ms) {
 
 // Eat a meal from a tile's colonies: up to what fills it (10 critters = a meal).
 // Takes from the kinds it eats, the most plentiful first.
-export function eatCritters(colonies, key, kinds, fullness, cap = 0.98) {
+export function eatCritters(colonies, key, kinds, fullness, cap = 0.98, reach = () => 1) {
   const col = colonies[key]; if (!col) return { colonies, gained: 0, eaten: 0 };
   let want = Math.floor((cap - fullness) / PER_CRITTER), eaten = 0;
-  const left = { ...col };
-  for (const k of kinds.filter(k => (left[k] || 0) >= 1).sort((a, b) => left[b] - left[a])) {
-    const take = Math.min(want, Math.floor(left[k])); left[k] -= take; want -= take; eaten += take;
+  const left = { ...col }, can = k => Math.floor((left[k] || 0) * reach(k));   // (the ones it can get at)
+  for (const k of kinds.filter(k => can(k) >= 1).sort((a, b) => can(b) - can(a))) {
+    const take = Math.min(want, can(k)); left[k] -= take; want -= take; eaten += take;
     if (left[k] < 0.5) delete left[k];
     if (want <= 0) break;
   }
@@ -136,7 +154,7 @@ export function eatCritters(colonies, key, kinds, fullness, cap = 0.98) {
   return { colonies: next, gained: eaten * PER_CRITTER, eaten };
 }
 // How many of these kinds a tile has
-export const countOn = (colonies, key, kinds) => kinds.reduce((t, k) => t + (colonies?.[key]?.[k] || 0), 0);
+export const countOn = (colonies, key, kinds, reach = () => 1) => kinds.reduce((t, k) => t + Math.floor((colonies?.[key]?.[k] || 0) * reach(k)), 0);
 
 // Surfacing: a few at a time come up where colonies are, wander a little, and go back down.
 // Each lives about 10–20 seconds. `rate` is the chance per critter per second.

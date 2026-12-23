@@ -15,7 +15,7 @@ import { battleStats } from "../battle/engine.js";
 import { levelUpMoves } from "../battle/moves.js";
 import { scuffle } from "./scuffle.js";
 import { PREY, HUNT_AT, isHunter, pickPrey, resolveHunt, hasEasyFood, eatGlimmerwick } from "./hunting.js";
-import { eatCritters, countOn, surfaceStep, JAR_MAX, jarCount, critterName } from "./critters.js";
+import { eatCritters, countOn, surfaceStep, JAR_MAX, jarCount, critterName, reachOf } from "./critters.js";
 import { dietOf, SCROUNGE, SCROUNGE_YIELD } from "../creatures/diet.js";
 import { SOILS } from "../world/land.js";
 import { movePlayer, softCollide, bodyRadius } from "./movement.js";
@@ -37,7 +37,7 @@ const MEAL_TICKS = 60;   // it spends about 3 seconds at a plant, then has eaten
 function feedOn(c, p) {
   if (p.dead || p.stage < 2) return null;
   const d = c._diet || dietOf(c);
-  if (p._critter) return d.critters.reduce((t, k) => t + (p.col_?.[k] || 0), 0) >= 3 ? "critters" : null;
+  if (p._critter) { const reach = reachOf(c.species); return d.critters.reduce((t, k) => t + Math.floor((p.col_?.[k] || 0) * reach(k)), 0) >= 3 ? "critters" : null; }
   if (p.species === "remains") return d.remains && p.energy > 0.2 ? "remains" : null;
   if (d.sap.includes(p.species)) return p.stage === 3 && p.energy > 0.2 ? "sap" : null;
   if (d.nectar.includes(p.species)) return p.stage === 3 && (p.nectar ?? 1) > 0.2 ? "nectar" : null;
@@ -283,7 +283,7 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
         biteTimer = 0;
         if (t._critter) {
           // Insect-eaters: a meal of critters from the colony (10 make a meal)
-          const r = eatCritters(critters, t.key, SPECIES[c.species]?.critters || [], fullness);
+          const r = eatCritters(critters, t.key, SPECIES[c.species]?.critters || [], fullness, 0.98, reachOf(c.species));
           critters = r.colonies; fullness += r.gained; if (canHeal(c)) hp = Math.min(1, hp + r.gained * 0.5);
           plants = plants.map((p, j) => j === i ? { ...p, col_: critters[t.key] || {}, energy: critters[t.key] ? 1 : 0 } : p);
           if (r.eaten) surfacedEaten.add(t.key);

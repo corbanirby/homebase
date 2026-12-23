@@ -1,6 +1,6 @@
 import { MAX_CATCHUP_MS } from "../config.js";
 import { growPlants, eatPlant } from "../plants/plants.js";
-import { growCritters, eatCritters, countOn } from "../sim/critters.js";
+import { growCritters, eatCritters, countOn, reachOf } from "../sim/critters.js";
 import { dietOf, SCROUNGE, SCROUNGE_YIELD } from "../creatures/diet.js";
 import { sunGain } from "../sim/home.js";
 import { homeDayAt } from "../world/sky.js";
@@ -67,10 +67,10 @@ export function catchUp(state, land, ms, now = Date.now()) {
       }
       if (dt.sun && !isPupa(c)) c.fullness = Math.min(1, c.fullness + slice * sunGain(land?.cells[Math.floor(c.row)]?.[Math.floor(c.col)], homeDayAt(now - left + slice / 2)));
       if (!isPupa(c) && c.fullness < HUNGRY_AT && dt.critters.length) {
-        let bk = null, bd = Infinity;
-        for (const key of Object.keys(critters)) { if (countOn(critters, key, dt.critters) < 3) continue; const [x, y] = key.split(",").map(Number), d = Math.hypot(x + 0.5 - c.col, y + 0.5 - c.row); if (d < bd) { bd = d; bk = key; } }
+        let bk = null, bd = Infinity; const reach = reachOf(c.species, now - left + slice / 2);
+        for (const key of Object.keys(critters)) { if (countOn(critters, key, dt.critters, reach) < 3) continue; const [x, y] = key.split(",").map(Number), d = Math.hypot(x + 0.5 - c.col, y + 0.5 - c.row); if (d < bd) { bd = d; bk = key; } }
         if (bk) {
-          const r = eatCritters(critters, bk, dt.critters, c.fullness, 0.97);
+          const r = eatCritters(critters, bk, dt.critters, c.fullness, 0.97, reach);
           if (r.gained > 0) {
             critters = r.colonies; c.fullness += r.gained; if (canHeal(c)) c.hp = Math.min(1, c.hp + r.gained * 0.5); meals++;
             const [x, y] = bk.split(",").map(Number); c.col = x + 0.5; c.row = y + 0.6; c.state = "wander"; c.targetId = null;

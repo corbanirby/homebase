@@ -13,6 +13,7 @@
 //    against the other side: a hunter that wins 3; prey that fights it off 3; a guardian that drives it
 //    off 2; a hunter that loses 1.
 //  - Glimmerwick is toxic: whatever eats one is poisoned (hurt, little food) and never eats one again.
+import { reachOf } from "./critters.js";
 import { SPECIES, lifeStage } from "../creatures/species.jsx";
 import { scuffle } from "./scuffle.js";
 import { addXp } from "../creatures/leveling.js";
@@ -112,7 +113,7 @@ export function hasEasyFood(c, plants, remains, critters) {
   if (plants.some(p => !p.dead && !p._remains && !p._critter && p.stage >= 2 && p.energy > 0.2 && (d.graze.includes(p.species) || d.sap.includes(p.species) || d.nectar.includes(p.species)))) return true;
   if (d.critters.length && critters) {
     for (const [key, col] of Object.entries(critters)) {
-      let n = 0; for (const k of d.critters) n += col[k] || 0;
+      let n = 0; const reach = reachOf(c.species); for (const k of d.critters) n += Math.floor((col[k] || 0) * reach(k));
       if (n < 3) continue;
       const [x, y] = key.split(",").map(Number);
       if (Math.hypot(x + 0.5 - c.col, y + 0.5 - c.row) < 12) return true;
