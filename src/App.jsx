@@ -1414,13 +1414,14 @@ export default function Homebase(){
   const seg=(opts,val,set)=>(<div style={{display:"flex",background:"#0f130e",border:"1px solid #1f2a1a",borderRadius:8,overflow:"hidden"}}>{opts.map(([v,l])=>(
     <button key={v} onClick={()=>set(v)} style={{background:val===v?"rgba(200,230,160,0.16)":"transparent",border:"none",color:val===v?"#e2f0c8":"#6b7a5e",fontFamily:"Georgia,serif",fontSize:12,padding:"6px 10px",cursor:"pointer",touchAction:"manipulation"}}>{l}</button>))}</div>);
   const ageShort=ms=>{ const d=Math.floor((ms||0)/DAY); return d?d+"d":Math.floor((ms||0)/3600000)+"h"; };
-  const statsTable=()=>{ const cols=[["name","Name"],["age","Age"],["hp","HP"],["atk","Atk"],["def","Def"],["ele","Ele"],["res","Res"],["spd","Spd"]];
+  const statsTable=()=>{ const cols=[["name","Name"],["level","Lv"],["age","Age"],["hp","HP"],["atk","Atk"],["def","Def"],["ele","Ele"],["res","Res"],["spd","Spd"]];
     const th={color:"#6b7a5e",fontSize:10,fontWeight:"normal",textAlign:"right",padding:"4px 4px",cursor:"pointer",whiteSpace:"nowrap",letterSpacing:"0.05em"};
     return(<div style={{overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"collapse",fontFamily:"Georgia,serif"}}>
       <thead><tr>{cols.map(([k,l])=><th key={k} onClick={()=>setSortBy(sortBy===k?"default":k)} style={{...th,textAlign:k==="name"?"left":"right",color:sortBy===k?"#e2f0c8":th.color}}>{l}{sortBy===k?" ▾":""}</th>)}</tr></thead>
       <tbody>{shown.map(c=>{ const v=statOf(c), on=vine.includes(c.id)?"#86efac":bagIds.includes(c.id)?"#fbbf24":null;
         return(<tr key={c.id} onClick={()=>rowTap(c)} style={{borderTop:"1px solid #1a2216",cursor:"pointer"}}>
           <td style={{padding:"6px 4px",fontSize:12,color:"#e2e8f0",whiteSpace:"nowrap",maxWidth:110,overflow:"hidden",textOverflow:"ellipsis"}}>{on&&<span style={{color:on}}>● </span>}{c.name} <span style={{color:c.sex==="F"?"#f9a8d4":"#93c5fd"}}>{c.sex==="F"?"♀":"♂"}</span> <span style={{color:"#6b7a5e",fontSize:10}}>{lifeStage(c).label}</span>{listMode==="all"&&<span style={{color:"#4a5a3a",fontSize:10}}> · {speciesName(c.species)}</span>}</td>
+          <td style={{padding:"6px 4px",fontSize:12,color:sortBy==="level"?"#e2f0c8":"#c8d4b8",textAlign:"right",fontVariantNumeric:"tabular-nums"}}>{c.level||1}</td>
           <td style={{padding:"6px 4px",fontSize:11,color:"#8a9a7a",textAlign:"right"}}>{ageShort(c.age)}</td>
           {["hp","atk","def","ele","res","spd"].map(k=><td key={k} style={{padding:"6px 4px",fontSize:12,color:sortBy===k?"#e2f0c8":"#c8d4b8",textAlign:"right",fontVariantNumeric:"tabular-nums"}}>{v[k]}</td>)}
         </tr>); })}</tbody></table></div>); };
