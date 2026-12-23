@@ -1403,7 +1403,8 @@ export default function Homebase(){
       m.set(c.species,g); }
     return [...m.values()].map(g=>({...g,face:g.face||listed.find(c=>c.species===g.id)})).sort((a,b)=>(SPECIES[a.id]?.no??99)-(SPECIES[b.id]?.no??99)); })();
   const statOf=c=>{ try{ const b=battleStats(c); return {hp:b.maxHp,atk:b.atk,def:b.def,ele:b.ele,res:b.res,spd:b.spd}; }catch{ return {hp:0,atk:0,def:0,ele:0,res:0,spd:0}; } };
-  const shown=(()=>{ let l=listMode==="species"&&openSpecies!=null?listed.filter(c=>c.species===openSpecies):listMode==="all"?listed:[];
+  const byKind=listMode==="species"&&uiState.where!=="out";   // (out in the world: just the ones with you, no grouping)
+  const shown=(()=>{ let l=!byKind?listed:openSpecies!=null?listed.filter(c=>c.species===openSpecies):[];
     if(listView==="stats") l=l.filter(c=>!c.isEgg);
     const k=sortBy, num={level:c=>c.level||1,age:c=>c.age||0,cond:c=>conditionOf(c)};
     if(k==="name") return [...l].sort((a,b)=>(a.isEgg-b.isEgg)||String(a.name).localeCompare(String(b.name)));
@@ -1420,9 +1421,9 @@ export default function Homebase(){
       <thead><tr>{cols.map(([k,l])=><th key={k} onClick={()=>setSortBy(sortBy===k?"default":k)} style={{...th,textAlign:k==="name"?"left":"right",color:sortBy===k?"#e2f0c8":th.color}}>{l}{sortBy===k?" ▾":""}</th>)}</tr></thead>
       <tbody>{shown.map(c=>{ const v=statOf(c), on=vine.includes(c.id)?"#86efac":bagIds.includes(c.id)?"#fbbf24":null;
         return(<tr key={c.id} onClick={()=>rowTap(c)} style={{borderTop:"1px solid #1a2216",cursor:"pointer"}}>
-          <td style={{padding:"6px 4px",fontSize:12,color:"#e2e8f0",whiteSpace:"nowrap",maxWidth:110,overflow:"hidden",textOverflow:"ellipsis"}}>{on&&<span style={{color:on}}>● </span>}{c.name} <span style={{color:c.sex==="F"?"#f9a8d4":"#93c5fd"}}>{c.sex==="F"?"♀":"♂"}</span> <span style={{color:"#6b7a5e",fontSize:10}}>{lifeStage(c).label}</span>{listMode==="all"&&<span style={{color:"#4a5a3a",fontSize:10}}> · {speciesName(c.species)}</span>}</td>
-          <td style={{padding:"6px 4px",fontSize:12,color:sortBy==="level"?"#e2f0c8":"#c8d4b8",textAlign:"right",fontVariantNumeric:"tabular-nums"}}>{c.level||1}</td>
-          <td style={{padding:"6px 4px",fontSize:11,color:"#8a9a7a",textAlign:"right"}}>{ageShort(c.age)}</td>
+          <td style={{padding:"12px 4px",fontSize:12,color:"#e2e8f0",whiteSpace:"nowrap",maxWidth:110,overflow:"hidden",textOverflow:"ellipsis"}}>{on&&<span style={{color:on}}>● </span>}{c.name} <span style={{color:c.sex==="F"?"#f9a8d4":"#93c5fd"}}>{c.sex==="F"?"♀":"♂"}</span> <span style={{color:"#6b7a5e",fontSize:10}}>{lifeStage(c).label}</span>{!byKind&&<span style={{color:"#4a5a3a",fontSize:10}}> · {speciesName(c.species)}</span>}</td>
+          <td style={{padding:"12px 4px",fontSize:12,color:sortBy==="level"?"#e2f0c8":"#c8d4b8",textAlign:"right",fontVariantNumeric:"tabular-nums"}}>{c.level||1}</td>
+          <td style={{padding:"12px 4px",fontSize:11,color:"#8a9a7a",textAlign:"right"}}>{ageShort(c.age)}</td>
           {["hp","atk","def","ele","res","spd"].map(k=><td key={k} style={{padding:"6px 4px",fontSize:12,color:sortBy===k?"#e2f0c8":"#c8d4b8",textAlign:"right",fontVariantNumeric:"tabular-nums"}}>{v[k]}</td>)}
         </tr>); })}</tbody></table></div>); };
   const slotRow=kind=>{ const ids=kind==="vine"?vine:bagIds, max=kind==="vine"?VINE_MAX:BAG_MAX, out=uiState.where==="out";
@@ -1445,7 +1446,7 @@ export default function Homebase(){
             <span style={{fontSize:9,color:lead?"#fde68a":"#6b7a5e",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",maxWidth:"100%"}}>{c?(lead?"★ Lead":c.isEgg?"Egg":c.name):""}</span>
           </div>); })}
       </div></>); };
-  const navIds=(listMode==="species"&&openSpecies==null?listed:shown).filter(c=>!c.isEgg).map(c=>c.id);
+  const navIds=(byKind&&openSpecies==null?listed:shown).filter(c=>!c.isEgg).map(c=>c.id);
   const stepCard=d=>{ const i=navIds.indexOf(cardId); if(i<0||navIds.length<2) return; setCardId(navIds[(i+d+navIds.length)%navIds.length]); setRenaming(null); setChoosingMate(false); setConfirmRelease(null); };
   const bar=(v,col)=>(
     <div style={{flex:1,height:6,background:"#1e2618",borderRadius:3,overflow:"hidden"}}>
@@ -1633,11 +1634,11 @@ export default function Homebase(){
               :"Tap a slot, then a creature, to put it there. Your vine and bag come with you through the door."}</div>
             {/* (Dec 23) Species / All, and Care / Stats */}
             <div style={{display:"flex",gap:6,marginBottom:8,alignItems:"center"}}>
-              {seg([["species","Species"],["all","All"]],listMode,v=>{setListMode(v);setOpenSpecies(null);})}
+              {uiState.where!=="out"&&seg([["species","Species"],["all","All"]],listMode,v=>{setListMode(v);setOpenSpecies(null);})}
               <span style={{flex:1}}/>
               {seg([["care","Care"],["stats","Stats"]],listView,v=>{setListView(v);setSortBy("default");})}
             </div>
-            {listMode==="species"&&openSpecies==null?(
+            {byKind&&openSpecies==null?(
               <div style={{display:"flex",flexDirection:"column",gap:6}}>
                 {speciesGroups.map(g=>(
                   <button key={g.id} onClick={()=>{setOpenSpecies(g.id);setSortBy("default");}}
@@ -1653,7 +1654,7 @@ export default function Homebase(){
               </div>
             ):(
               <>
-                {listMode==="species"&&<button onClick={()=>setOpenSpecies(null)} style={{background:"none",border:"none",color:"#c8e6a0",fontFamily:"Georgia,serif",fontSize:14,padding:"2px 0 8px",cursor:"pointer",touchAction:"manipulation"}}>‹ {speciesName(openSpecies)} <span style={{color:"#6b7a5e",fontSize:12}}>{shown.length}</span></button>}
+                {byKind&&<button onClick={()=>setOpenSpecies(null)} style={{background:"none",border:"none",color:"#c8e6a0",fontFamily:"Georgia,serif",fontSize:14,padding:"2px 0 8px",cursor:"pointer",touchAction:"manipulation"}}>‹ {speciesName(openSpecies)} <span style={{color:"#6b7a5e",fontSize:12}}>{shown.length}</span></button>}
                 {listView==="care"&&<div style={{display:"flex",gap:6,marginBottom:8,flexWrap:"wrap"}}>{seg([["default","Vine first"],["level","Level"],["age","Age"],["cond","Condition"],["name","Name"]],sortBy,setSortBy)}</div>}
                 {listView==="care"?(
                   <div style={{display:"flex",flexDirection:"column",gap:6}}>
