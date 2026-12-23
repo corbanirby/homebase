@@ -76,9 +76,10 @@ export function breedStatus(c, all, clock) {
 // Her fertility gene sets how many eggs she can make (her rolls, within her species' range); her life
 // sets how many of them come: each roll is a 90% chance, times her condition (Good or better ×1, Fair
 // ×0.55, Poor or weak from hunger ×0.2), crowding (down to ×0.2 at the most crowded) and, for the four
-// territorial species, ×0.2 without ground of her own; never below 25%. A clutch can come out empty:
+// territorial species, ×0.2 without ground of her own. (Dec 23: the 25% floor is gone; it's never zero, but a
+// poorly fed, crowded or groundless female can drop to a few percent.) A clutch can come out empty:
 // she just didn't lay this time (and doesn't rest), so the pair courts again.
-export const EGG_FLOOR = 0.25;
+export const EGG_FLOOR = 0;
 export function eggRolls(f) {
   const p = breedParams(f.species), fert = Math.max(0, Math.min(1, ((f.dna?.fertility ?? 0.7) - 0.4) / 0.6));
   return Math.max(1, p.clutch[0] + Math.round((p.clutch[1] - p.clutch[0]) * fert));
