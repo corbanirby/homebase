@@ -4,7 +4,7 @@ import { addXp, migrateLeveling, xpToNext, withBonus } from "./creatures/levelin
 import { newId, setNextId } from "./engine/ids.js";
 import { readSave, writeSave, clearSave, timeAgo } from "./engine/save.js";
 import { catchUp, formatDuration } from "./engine/time.js";
-import { makeBattler, executeBattleMove, endOfRound, aiPickMove, leechDrain, typesOf } from "./battle/engine.js";
+import { makeBattler, executeBattleMove, endOfRound, aiPickMove, leechDrain, typesOf, battleStats } from "./battle/engine.js";
 import { isPassable, isCover } from "./world/tiles.js";
 import { makeLand, deriveMap, growLand, trample, timeSpeed, SOILS, ensureLandDoor } from "./world/land.js";
 import { openGrown, newGrown, saveGrown, catchUpGrown, growYears, plantFew, grownForest } from "./grown/grown.js";
@@ -294,6 +294,12 @@ export default function Homebase(){
   const[uiState,setUiState]=useState({creatures:[],plants:0,clock:0,paused:false,vine:[]});
   const[panel,setPanel]=useState(null);   // null | "creatures" | "bag"
   const[cardId,setCardId]=useState(null); // creature whose card is open
+  // (Dec 23) Creatures menu: by species or all, care or stats view, sorting, and a picked vine/bag slot
+  const[listMode,setListMode]=useState("species");   // "species" | "all"
+  const[openSpecies,setOpenSpecies]=useState(null);
+  const[listView,setListView]=useState("care");      // "care" | "stats"
+  const[sortBy,setSortBy]=useState("default");
+  const[slotSel,setSlotSel]=useState(null);          // {kind:"vine"|"bag", i}
   const[renaming,setRenaming]=useState(null); // name being typed, or null
   const[battle,setBattle]=useState(null);
   const[party,setParty]=useState([]);
@@ -957,6 +963,46 @@ export default function Homebase(){
     const next=vine.includes(id)?vine.filter(v=>v!==id):vine.length<VINE_MAX?[...vine,id]:vine;
     stateRef.current={...s,vine:next,pack:next.includes(id)?(s.pack||[]).filter(x=>x!==id):s.pack||[]}; refreshUi(); saveNow();
   };
+  // (Dec 23) Tap a vine or bag slot, then a creature: it goes into that slot. Whoever was there swaps
+  // to where the newcomer came from (or back into the homebase). At home the bag is what you pack for
+  // your next trip; out in the world you can only shuffle at your door, a spring or the shoals.
+  const placeInSlot=(kind,i,id)=>{
+    let s=stateRef.current; if(!s) return false;
+    const out=s.where==="out";
+    if(out&&!atSwapSpot(s)){ addFloat("Move creatures between vine and bag at your door, a spring or the shoals","#facc15"); return false; }
+    const byId=x=>s.creatures.find(o=>o.id===x), c=byId(id); if(!c) return false;
+    if(kind==="vine"&&c.isEgg){ addFloat("Eggs ride in the bag, not on the vine","#facc15"); return false; }
+    const vine=[...(s.vine||[])], bag=[...(out?s.trip?.bag||[]:s.pack||[])];
+    const T=kind==="vine"?vine:bag, max=kind==="vine"?VINE_MAX:BAG_MAX;
+    const from=vine.includes(id)?"vine":bag.includes(id)?"bag":"home"; if(out&&from==="home") return false;
+    const S=from==="vine"?vine:from==="bag"?bag:null, si=S?S.indexOf(id):-1;
+    if(from===kind){ const j=Math.min(i,T.length-1); [T[si],T[j]]=[T[j],T[si]]; }
+    else{
+      const displaced=i<T.length?T[i]:null;
+      if(displaced!=null){
+        if(from==="vine"&&byId(displaced)?.isEgg){ addFloat("Eggs ride in the bag, not on the vine","#facc15"); return false; }
+        S&&S.splice(si,1,displaced); T[i]=id;
+        if(!S&&out) return false;
+      } else {
+        if(T.length>=max){ addFloat(kind==="vine"?"Your vine is full":"Your bag is full","#facc15"); return false; }
+        S&&S.splice(si,1); T.push(id);
+      }
+    }
+    if(out&&!vine.length){ addFloat("You need at least one creature on your vine","#facc15"); return false; }
+    // Every grown one on the vine or in the bag at home needs its own pod
+    let pods=s.pods||[];
+    if(!out) for(const x of [...vine,...bag]){ const o=byId(x); if(!o||o.isEgg||pods.some(p=>p.creatureId===x)) continue;
+      const pod=bestPod(pods,o.species); if(!pod){ addFloat("No empty pod for it. Grow marsh pods to get more.","#facc15"); return false; }
+      pods=pods.map(p=>p.id===pod.id?{...p,creatureId:x}:p); }
+    stateRef.current={...s,pods,vine,...(out?{trip:{...s.trip,bag}}:{pack:bag})}; refreshUi(); saveNow(); return true;
+  };
+  // A picked slot's creature: off the vine or out of the bag (at home), or across between them (out)
+  const takeOffSlot=(kind,i)=>{
+    const s=stateRef.current; if(!s) return;
+    const out=s.where==="out", vine=s.vine||[], bag=out?s.trip?.bag||[]:s.pack||[], id=(kind==="vine"?vine:bag)[i]; if(id==null) return;
+    if(out){ if(kind==="vine"&&bag.length>=BAG_MAX){ addFloat("Your bag is full","#facc15"); return; } placeInSlot(kind==="vine"?"bag":"vine",99,id); return; }
+    stateRef.current=kind==="vine"?{...s,vine:vine.filter(x=>x!==id)}:{...s,pack:bag.filter(x=>x!==id)}; refreshUi(); saveNow();
+  };
   // The first creature on the vine leads into battle (or the first healthy one after it)
   const makeLead=id=>{
     const s=stateRef.current; if(!s||!(s.vine||[]).includes(id)) return;
@@ -1349,7 +1395,56 @@ export default function Homebase(){
   const listed=(()=>{ const rank=c=>{ const i=vine.indexOf(c.id); if(i>=0) return i; const j=(uiState.bag||[]).indexOf(c.id); return j>=0?10+j:100; };
     const list=uiState.where==="out"?creatures.filter(c=>vine.includes(c.id)||(uiState.bag||[]).includes(c.id)):creatures;
     return [...list].sort((a,b)=>rank(a)-rank(b)+(a.isEgg?1000:0)-(b.isEgg?1000:0)); })();
-  const navIds=listed.filter(c=>!c.isEgg).map(c=>c.id);
+  // (Dec 23) what the Creatures menu shows: one species (or all), sorted
+  const bagIds=uiState.where==="out"?(uiState.bag||[]):(uiState.pack||[]);
+  const speciesName=id=>SPECIES[id]?.name||id;
+  const speciesGroups=(()=>{ const m=new Map(); for(const c of listed){ const g=m.get(c.species)||{id:c.species,name:speciesName(c.species),n:0,f:0,m:0,eggs:0,babies:0,hungry:0,starving:0,face:null}; g.n++;
+      if(c.isEgg) g.eggs++; else { c.sex==="F"?g.f++:g.m++; if(lifeStage(c).id==="baby") g.babies++; if((c.starving||0)>0) g.starving++; else if(c.fullness<HUNGRY_AT) g.hungry++; if(!g.face||(lifeStage(g.face).id==="baby"&&lifeStage(c).id!=="baby")) g.face=c; }
+      m.set(c.species,g); }
+    return [...m.values()].map(g=>({...g,face:g.face||listed.find(c=>c.species===g.id)})).sort((a,b)=>(SPECIES[a.id]?.no??99)-(SPECIES[b.id]?.no??99)); })();
+  const statOf=c=>{ try{ const b=battleStats(c); return {hp:b.maxHp,atk:b.atk,def:b.def,ele:b.ele,res:b.res,spd:b.spd}; }catch{ return {hp:0,atk:0,def:0,ele:0,res:0,spd:0}; } };
+  const shown=(()=>{ let l=listMode==="species"&&openSpecies!=null?listed.filter(c=>c.species===openSpecies):listMode==="all"?listed:[];
+    if(listView==="stats") l=l.filter(c=>!c.isEgg);
+    const k=sortBy, num={level:c=>c.level||1,age:c=>c.age||0,cond:c=>conditionOf(c)};
+    if(k==="name") return [...l].sort((a,b)=>(a.isEgg-b.isEgg)||String(a.name).localeCompare(String(b.name)));
+    if(num[k]) return [...l].sort((a,b)=>(a.isEgg-b.isEgg)||num[k](b)-num[k](a));
+    if(["hp","atk","def","ele","res","spd"].includes(k)){ const st=new Map(l.map(c=>[c.id,statOf(c)])); return [...l].sort((a,b)=>st.get(b.id)[k]-st.get(a.id)[k]); }
+    return l; })();
+  const rowTap=c=>{ if(slotSel){ if(placeInSlot(slotSel.kind,slotSel.i,c.id)) setSlotSel(null); return; } setCardId(c.id); setRenaming(null); };
+  const seg=(opts,val,set)=>(<div style={{display:"flex",background:"#0f130e",border:"1px solid #1f2a1a",borderRadius:8,overflow:"hidden"}}>{opts.map(([v,l])=>(
+    <button key={v} onClick={()=>set(v)} style={{background:val===v?"rgba(200,230,160,0.16)":"transparent",border:"none",color:val===v?"#e2f0c8":"#6b7a5e",fontFamily:"Georgia,serif",fontSize:12,padding:"6px 10px",cursor:"pointer",touchAction:"manipulation"}}>{l}</button>))}</div>);
+  const ageShort=ms=>{ const d=Math.floor((ms||0)/DAY); return d?d+"d":Math.floor((ms||0)/3600000)+"h"; };
+  const statsTable=()=>{ const cols=[["name","Name"],["age","Age"],["hp","HP"],["atk","Atk"],["def","Def"],["ele","Ele"],["res","Res"],["spd","Spd"]];
+    const th={color:"#6b7a5e",fontSize:10,fontWeight:"normal",textAlign:"right",padding:"4px 4px",cursor:"pointer",whiteSpace:"nowrap",letterSpacing:"0.05em"};
+    return(<div style={{overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"collapse",fontFamily:"Georgia,serif"}}>
+      <thead><tr>{cols.map(([k,l])=><th key={k} onClick={()=>setSortBy(sortBy===k?"default":k)} style={{...th,textAlign:k==="name"?"left":"right",color:sortBy===k?"#e2f0c8":th.color}}>{l}{sortBy===k?" ▾":""}</th>)}</tr></thead>
+      <tbody>{shown.map(c=>{ const v=statOf(c), on=vine.includes(c.id)?"#86efac":bagIds.includes(c.id)?"#fbbf24":null;
+        return(<tr key={c.id} onClick={()=>rowTap(c)} style={{borderTop:"1px solid #1a2216",cursor:"pointer"}}>
+          <td style={{padding:"6px 4px",fontSize:12,color:"#e2e8f0",whiteSpace:"nowrap",maxWidth:110,overflow:"hidden",textOverflow:"ellipsis"}}>{on&&<span style={{color:on}}>● </span>}{c.name} <span style={{color:c.sex==="F"?"#f9a8d4":"#93c5fd"}}>{c.sex==="F"?"♀":"♂"}</span> <span style={{color:"#6b7a5e",fontSize:10}}>{lifeStage(c).label}</span>{listMode==="all"&&<span style={{color:"#4a5a3a",fontSize:10}}> · {speciesName(c.species)}</span>}</td>
+          <td style={{padding:"6px 4px",fontSize:11,color:"#8a9a7a",textAlign:"right"}}>{ageShort(c.age)}</td>
+          {["hp","atk","def","ele","res","spd"].map(k=><td key={k} style={{padding:"6px 4px",fontSize:12,color:sortBy===k?"#e2f0c8":"#c8d4b8",textAlign:"right",fontVariantNumeric:"tabular-nums"}}>{v[k]}</td>)}
+        </tr>); })}</tbody></table></div>); };
+  const slotRow=kind=>{ const ids=kind==="vine"?vine:bagIds, max=kind==="vine"?VINE_MAX:BAG_MAX, out=uiState.where==="out";
+    return(<>
+      <div style={{color:"#6a7a5a",fontSize:10,letterSpacing:"0.12em",textTransform:"uppercase",marginBottom:6}}>{kind==="vine"?`Your vine · ${ids.length}/${max}`:out?`Your bag · ${ids.length}/${max}`:`Your bag · ${ids.length}/${max} · packed for your next trip`}</div>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(6,1fr)",gap:6,marginBottom:10}}>
+        {Array.from({length:max}).map((_,i)=>{ const c=creatures.find(o=>o.id===ids[i]), sel=slotSel&&slotSel.kind===kind&&slotSel.i===Math.min(i,ids.length);
+          const lead=kind==="vine"&&i===0, isSel=slotSel&&slotSel.kind===kind&&(slotSel.i===i||(i>=ids.length&&slotSel.i>=ids.length&&i===ids.length));
+          return(<div key={i} style={{display:"flex",flexDirection:"column",alignItems:"center",gap:3,minWidth:0}}>
+            <button onClick={()=>{ const j=c?i:ids.length;
+                if(slotSel&&slotSel.kind===kind&&slotSel.i===j){ setSlotSel(null); return; }
+                // a slot already picked with someone in it, then another slot: move that one across
+                const pickedIds=slotSel&&(slotSel.kind==="vine"?vine:bagIds), pid=pickedIds&&pickedIds[slotSel.i];
+                if(pid!=null&&placeInSlot(kind,j,pid)){ setSlotSel(null); return; }
+                setSlotSel({kind,i:j}); }}
+              aria-label={c?(c.isEgg?"Egg":c.name)+(lead?", your lead":kind==="vine"?", on your vine":", in your bag"):"Empty "+kind+" slot"}
+              style={{aspectRatio:"1",width:"100%",padding:0,borderRadius:kind==="vine"?"50%":12,background:c?typeBg(c,0.3):"#121612",border:(isSel?"2.5px solid #fde68a":"2px solid "+(c?(lead?"#fde68a":kind==="vine"?"rgba(134,239,172,0.55)":"rgba(251,191,36,0.5)"):"#1f2a1a")),boxShadow:isSel?"0 0 10px rgba(253,230,138,0.45)":"none",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",touchAction:"manipulation",overflow:"hidden"}}>
+              {c&&<CreatureIcon c={c} size={34}/>}
+            </button>
+            <span style={{fontSize:9,color:lead?"#fde68a":"#6b7a5e",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",maxWidth:"100%"}}>{c?(lead?"★ Lead":c.isEgg?"Egg":c.name):""}</span>
+          </div>); })}
+      </div></>); };
+  const navIds=(listMode==="species"&&openSpecies==null?listed:shown).filter(c=>!c.isEgg).map(c=>c.id);
   const stepCard=d=>{ const i=navIds.indexOf(cardId); if(i<0||navIds.length<2) return; setCardId(navIds[(i+d+navIds.length)%navIds.length]); setRenaming(null); setChoosingMate(false); setConfirmRelease(null); };
   const bar=(v,col)=>(
     <div style={{flex:1,height:6,background:"#1e2618",borderRadius:3,overflow:"hidden"}}>
@@ -1523,29 +1618,47 @@ export default function Homebase(){
             <button onClick={()=>setPanel(null)} aria-label="Close" style={closeBtn}>✕</button>
           </div>
           <div style={column}>
-            <div style={{color:"#6a7a5a",fontSize:10,letterSpacing:"0.12em",textTransform:"uppercase",marginBottom:6}}>Your vine · {vine.length}/{VINE_MAX}</div>
-            <div style={{display:"grid",gridTemplateColumns:"repeat(6,1fr)",gap:6,marginBottom:6}}>
-              {Array.from({length:VINE_MAX}).map((_,i)=>{
-                const c=creatures.find(o=>o.id===vine[i]);
-                return(
-                  <div key={i} style={{display:"flex",flexDirection:"column",alignItems:"center",gap:3,minWidth:0}}>
-                    <button disabled={!c} onClick={()=>c&&(setCardId(c.id),setRenaming(null))} aria-label={c?c.name+(i===0?", your lead":", on your vine"):"Empty vine slot"}
-                      style={{aspectRatio:"1",width:"100%",padding:0,borderRadius:"50%",background:c?typeBg(c,0.3):"#121612",border:"2px solid "+(c?(i===0?"#fde68a":"rgba(134,239,172,0.55)"):"#1f2a1a"),display:"flex",alignItems:"center",justifyContent:"center",cursor:c?"pointer":"default",touchAction:"manipulation"}}>
-                      {c&&<CreatureIcon c={c} size={34}/>}
-                    </button>
-                    <span style={{fontSize:9,color:i===0?"#fde68a":"#6b7a5e",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",maxWidth:"100%"}}>{c?(i===0?"★ Lead":c.name):""}</span>
-                  </div>
-                );
-              })}
+            {slotRow("vine")}
+            {slotRow("bag")}
+            {slotSel&&(()=>{ const ids=slotSel.kind==="vine"?vine:bagIds, id=ids[slotSel.i], c=creatures.find(o=>o.id===id), out=uiState.where==="out";
+              return(<div style={{display:"flex",alignItems:"center",gap:8,background:"#141a12",border:"1px solid #2a3a20",borderRadius:10,padding:"8px 10px",marginBottom:10}}>
+                <span style={{flex:1,color:"#c8e6a0",fontSize:12,lineHeight:1.4}}>{c?`${c.isEgg?"Egg":c.name}: tap a creature below to swap it in`:`Tap a creature below to put it in this ${slotSel.kind==="vine"?"vine":"bag"} slot`}</span>
+                {c&&!c.isEgg&&<button onClick={()=>{setCardId(c.id);setRenaming(null);}} style={{...btnBase,touchAction:"manipulation",height:32,fontSize:12,padding:"0 10px"}}>Card</button>}
+                {c&&<button onClick={()=>{takeOffSlot(slotSel.kind,slotSel.i);setSlotSel(null);}} style={{...btnBase,touchAction:"manipulation",height:32,fontSize:12,padding:"0 10px"}}>{out?(slotSel.kind==="vine"?"To bag":"To vine"):"Take off"}</button>}
+                <button onClick={()=>setSlotSel(null)} aria-label="Cancel" style={{...btnBase,touchAction:"manipulation",height:32,width:32,fontSize:12}}>✕</button>
+              </div>); })()}
+            <div style={{color:"#4a5a3a",fontSize:11,lineHeight:1.5,marginBottom:12}}>{uiState.where==="out"
+              ?(uiState.atSwap?"You're at a resting spot: tap a slot, then a creature, to move it between your vine and your bag.":"You can move creatures between your vine and your bag at your door, a spring or the river shoals.")
+              :"Tap a slot, then a creature, to put it there. Your vine and bag come with you through the door."}</div>
+            {/* (Dec 23) Species / All, and Care / Stats */}
+            <div style={{display:"flex",gap:6,marginBottom:8,alignItems:"center"}}>
+              {seg([["species","Species"],["all","All"]],listMode,v=>{setListMode(v);setOpenSpecies(null);})}
+              <span style={{flex:1}}/>
+              {seg([["care","Care"],["stats","Stats"]],listView,v=>{setListView(v);setSortBy("default");})}
             </div>
-            <div style={{color:"#4a5a3a",fontSize:11,lineHeight:1.5,marginBottom:14}}>{uiState.where==="out"
-              ?(uiState.atSwap?"You're at a resting spot: open a creature's card to move it between your vine and your bag.":"You can move creatures between your vine and your bag at your door, a spring or the river shoals.")
-              :"The creatures on your vine are the ones that will come with you through the door."}</div>
-            <div style={{color:"#6a7a5a",fontSize:10,letterSpacing:"0.12em",textTransform:"uppercase",marginBottom:6}}>{uiState.where==="out"?`With you · bag ${(uiState.bag||[]).length}/${BAG_MAX}`:"Living here"}</div>
-            <div style={{display:"flex",flexDirection:"column",gap:6}}>
-              {listed.map(c=>{
+            {listMode==="species"&&openSpecies==null?(
+              <div style={{display:"flex",flexDirection:"column",gap:6}}>
+                {speciesGroups.map(g=>(
+                  <button key={g.id} onClick={()=>{setOpenSpecies(g.id);setSortBy("default");}}
+                    style={{display:"flex",alignItems:"center",gap:10,background:"#111611",border:"1px solid #1e261a",borderRadius:10,padding:"8px 10px",cursor:"pointer",textAlign:"left",fontFamily:"Georgia,serif",touchAction:"manipulation"}}>
+                    <CreatureIcon c={g.face} size={40}/>
+                    <div style={{flex:1,minWidth:0,display:"flex",flexDirection:"column",gap:3}}>
+                      <div style={{color:"#e2e8f0",fontSize:14}}>{g.name} <span style={{color:"#c8e6a0"}}>{g.n}</span></div>
+                      <div style={{color:"#6b7a5e",fontSize:11}}>{[g.f+"♀ "+g.m+"♂",g.eggs?g.eggs+(g.eggs===1?" egg":" eggs"):null,g.babies?g.babies+(g.babies===1?" baby":" babies"):null].filter(Boolean).join(" · ")}</div>
+                    </div>
+                    <span style={{fontSize:11,whiteSpace:"nowrap",color:g.starving?"#f87171":g.hungry?"#facc15":"#4a5a3a"}}>{g.starving?g.starving+" starving":g.hungry?g.hungry+" hungry":"›"}</span>
+                  </button>
+                ))}
+              </div>
+            ):(
+              <>
+                {listMode==="species"&&<button onClick={()=>setOpenSpecies(null)} style={{background:"none",border:"none",color:"#c8e6a0",fontFamily:"Georgia,serif",fontSize:14,padding:"2px 0 8px",cursor:"pointer",touchAction:"manipulation"}}>‹ {speciesName(openSpecies)} <span style={{color:"#6b7a5e",fontSize:12}}>{shown.length}</span></button>}
+                {listView==="care"&&<div style={{display:"flex",gap:6,marginBottom:8,flexWrap:"wrap"}}>{seg([["default","Vine first"],["level","Level"],["age","Age"],["cond","Condition"],["name","Name"]],sortBy,setSortBy)}</div>}
+                {listView==="care"?(
+                  <div style={{display:"flex",flexDirection:"column",gap:6}}>
+                    {shown.map(c=>{
                 if(c.isEgg) return(
-                  <button key={c.id} onClick={()=>{setCardId(c.id);setRenaming(null);}}
+                  <button key={c.id} onClick={()=>rowTap(c)}
                     style={{display:"flex",alignItems:"center",gap:10,background:"#111611",border:"1px solid #1e261a",borderRadius:10,padding:"8px 10px",cursor:"pointer",textAlign:"left",fontFamily:"Georgia,serif",touchAction:"manipulation"}}>
                     <CreatureIcon c={c} size={40}/>
                     <div style={{flex:1,minWidth:0,display:"flex",flexDirection:"column",gap:3}}>
@@ -1558,7 +1671,7 @@ export default function Homebase(){
                 );
                 const v=conditionOf(c);
                 return(
-                  <button key={c.id} onClick={()=>{setCardId(c.id);setRenaming(null);}}
+                  <button key={c.id} onClick={()=>rowTap(c)}
                     style={{display:"flex",alignItems:"center",gap:10,background:"#111611",border:"1px solid "+(vine.includes(c.id)?"rgba(134,239,172,0.35)":"#1e261a"),borderRadius:10,padding:"8px 10px",cursor:"pointer",textAlign:"left",fontFamily:"Georgia,serif",touchAction:"manipulation"}}>
                     <CreatureIcon c={c} size={40}/>
                     <div style={{flex:1,minWidth:0,display:"flex",flexDirection:"column",gap:3}}>
@@ -1574,7 +1687,10 @@ export default function Homebase(){
                   </button>
                 );
               })}
-            </div>
+                  </div>
+                ):statsTable()}
+              </>
+            )}
             {/* Stored (Dec 21): asleep in their pods on the mother plant */}
             {(uiState.stored||[]).length>0&&(
               <>

@@ -863,6 +863,12 @@ Three layers of food: **plants → critters → creatures** (plus remains and eg
   - On land that doesn't suit it, it fades away over about a week.
   - Beating or catching one of that population takes one away; natives are unaffected.
 
+## Creatures menu (decided and built Dec 23)
+- **Species / All:** the list shows one row per species, with how many, ♀/♂, eggs and babies, and how many are hungry or starving. Tap a species to see all of yours of that kind (‹ back to return). All shows everyone in one list.
+- **Care / Stats:** Care is the fullness and health view. Stats is a table: name, sex, stage, age, then HP, Attack, Defence, Element, Resist and Speed. Tap a heading to sort by it. Care sorts by vine first, level, age, condition or name.
+- **Moving creatures:** the menu shows the vine (6) and the bag (6) as rows of slots. Tap a slot, then a creature, to put it there; whoever was in the slot swaps to where the newcomer came from (or back into the homebase). Tap a slot with someone in it, then another slot, to move it across. A picked slot also offers Card and Take off (out in the world: To bag / To vine).
+- **Where:** at home, anywhere. The bag at home is what you pack for your next trip, now grown creatures as well as eggs; each grown one needs its own pod. Out in the world, only at your door, a spring or the shoals, as before. Eggs ride only in the bag.
+
 ## Kudzoon on the vine (decided and built Dec 5)
 
 - Kudzoon soaks up sunlight through its pod while it's on the vine out in the world, so you can leave it out on a trip and take a break. It feeds at a quarter of its home rate (the vine makes it a quarter as hungry), following Atlanta's real daylight, with no soil bonus (counted as middling soil).
