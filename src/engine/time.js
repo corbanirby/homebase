@@ -1,6 +1,6 @@
 import { MAX_CATCHUP_MS } from "../config.js";
 import { growPlants, eatPlant } from "../plants/plants.js";
-import { growCritters, eatCritters, countOn, reachOf } from "../sim/critters.js";
+import { growCritters, eatCritters, countOn, reachOf, PER_CRITTER } from "../sim/critters.js";
 import { dietOf, SCROUNGE, SCROUNGE_YIELD } from "../creatures/diet.js";
 import { sunGain } from "../sim/home.js";
 import { homeDayAt } from "../world/sky.js";
@@ -66,6 +66,11 @@ export function catchUp(state, land, ms, now = Date.now()) {
         if (best) { c.col = best.col; c.row = best.row; c.state = "wander"; c.targetId = null; c.path = null; c.spot = null; }
       }
       if (dt.sun && !isPupa(c)) c.fullness = Math.min(1, c.fullness + slice * sunGain(land?.cells[Math.floor(c.row)]?.[Math.floor(c.col)], homeDayAt(now - left + slice / 2)));
+      // (Dec 25) beetles on a Kudzoon close by come first, as while you play
+      if (!isPupa(c) && c.fullness < HUNGRY_AT && dt.critters.includes("beetle")) {
+        const k = creatures.filter(o => o.species === "kudzoon" && !o.isEgg && !o.diedOf && (o.beetles || 0) >= 3 && Math.hypot(o.col - c.col, o.row - c.row) < 10).sort((a, b) => Math.hypot(a.col - c.col, a.row - c.row) - Math.hypot(b.col - c.col, b.row - c.row))[0];
+        if (k) { const n = Math.min(Math.floor(k.beetles), Math.floor((0.97 - c.fullness) / PER_CRITTER)); if (n > 0) { k.beetles -= n; c.fullness += n * PER_CRITTER; if (canHeal(c)) c.hp = Math.min(1, c.hp + n * PER_CRITTER * 0.5); meals++; } }
+      }
       if (!isPupa(c) && c.fullness < HUNGRY_AT && dt.critters.length) {
         let bk = null, bd = Infinity; const reach = reachOf(c.species, now - left + slice / 2);
         for (const key of Object.keys(critters)) { if (countOn(critters, key, dt.critters, reach) < 3) continue; const [x, y] = key.split(",").map(Number), d = Math.hypot(x + 0.5 - c.col, y + 0.5 - c.row); if (d < bd) { bd = d; bk = key; } }

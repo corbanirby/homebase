@@ -39,6 +39,7 @@ import { tickStatuses, restoreStamina, statusSummary, staminaWord, TURN_MS, STAT
 import { bondOf, heartsOf, withBond, caughtBond, addBond, LOST_DAY } from "./creatures/bond.js";
 import { territoryWords } from "./sim/territory.js";
 import { kudzoonStep, pickBeetles } from "./sim/kudzoon.js";
+import { bodyRadius } from "./sim/movement.js";
 import { JAR_MAX as JAR_ROOM, jarCount as jarN } from "./sim/critters.js";
 import { storeCreature, takeOut, stepStored, isVeryOld } from "./creatures/storage.js";
 import { loseCreature, findLost, stepLost, huntLost, huntLostAway, lostNear, answersCall } from "./sim/lost.js";
@@ -457,6 +458,8 @@ export default function Homebase(){
       const tp=s.trip.player, l=lostNear(s,tp.col,tp.row); if(l) return {kind:"lost",label:`Bring ${l.c.name} back`,id:l.id};
       const dis=s.trip.distract, fp=s.trip.followPos, fc=s.trip.follow&&s.creatures.find(c=>c.id===s.trip.follow.id);
       if(dis&&fp&&fc&&Math.hypot(fp.col-tp.col,fp.row-tp.row)<1.8) return {kind:"call",label:`Call ${fc.name}`,id:fc.id};
+      // (Dec 25) the Kudzoon following you has leaf beetles: pick them off (before battles and the rest)
+      if(fc&&fp&&fc.species==="kudzoon"&&!dis&&(fc.beetles||0)>=1&&Math.hypot(fp.col-tp.col,fp.row-tp.row)<2.2&&jarN(s.jar||{})<JAR_ROOM) return {kind:"beetles",label:`Pick beetles off ${fc.name}`,id:fc.id};
       const oa=outsideAct(s); if(oa) return oa;
       // (Dec 20) nothing else to do here and one of yours is lost: call out for it
       if((s.lost||[]).some(e=>e.phase==="hide")) return {kind:"callLost",label:"Call out"};
@@ -467,7 +470,7 @@ export default function Homebase(){
     const c=nearestCreature();
     const look=c&&(c.isEgg?{kind:"pet",label:"Look at egg",id:c.id}:c.perch?{kind:"pet",label:"Call "+c.name+" down",id:c.id}:{kind:"pet",label:"Pet "+c.name,id:c.id});
     // (Dec 21) a Kudzoon with leaf beetles on it, close by: pick them off into the jar
-    { const kz=s.creatures.find(k=>k.species==="kudzoon"&&(k.beetles||0)>=1&&Math.hypot(k.col-s.player.col,k.row-s.player.row)<1.2);
+    { const kz=s.creatures.find(k=>k.species==="kudzoon"&&!k.isEgg&&(k.beetles||0)>=1&&Math.hypot(k.col-s.player.col,k.row-s.player.row)<1.0+bodyRadius(k));   // (Dec 25: from its edge; a big one keeps you at arm's length)
       if(kz&&jarN(s.jar||{})<JAR_ROOM) return {kind:"beetles",label:`Pick beetles off ${kz.name}`,id:kz.id}; }
     // (Dec 20) a critter right at your feet: scoop it into the jar
     const cr=critterAtFeet(s); if(cr) return {kind:"scoop",label:`Scoop up ${critterName(cr.kind)}`};
@@ -503,6 +506,9 @@ export default function Homebase(){
       }
       if(hint.kind==="lost"){ const e=(s0.lost||[]).find(l=>l.id===hint.id); stateRef.current=findLost(s0,hint.id); addFloat(`Found ${e?.c.name}! Back with you`,"#86efac",s0.trip.player); refreshUi(); saveNow(); return; }
       if(hint.kind==="battle"){ startBattle(hint.wild,"approach"); return; }
+      if(hint.kind==="beetles"){ const room=JAR_ROOM-jarN(s0.jar||{}), r=pickBeetles(s0.creatures,hint.id,room);
+        if(r.n){ stateRef.current={...s0,creatures:r.creatures,jar:{...(s0.jar||{}),beetle:((s0.jar||{}).beetle||0)+r.n}}; addFloat(`Picked ${r.n} leaf ${r.n===1?"beetle":"beetles"} off ${s0.creatures.find(c=>c.id===hint.id)?.name} (jar ${jarN(stateRef.current.jar)}/${JAR_ROOM})`,"#d9f99d",s0.trip.player); refreshUi(); saveNow(); }
+        return; }
       // A creature asleep in its burrow: one of yours that knows Dig digs it out (and leads the battle)
       if(hint.kind==="dig"){ startBattle(hint.wild,"dug",hint.digger); return; }
       if(hint.kind==="burrow"){ addFloat("Something's asleep down there. A creature that knows Dig could reach it.","#e2e8f0",s0.trip.player); return; }
@@ -1273,7 +1279,10 @@ export default function Homebase(){
         // The one following you walks a step behind, off to the side
         const fol=sO.trip.follow, fc=fol&&sO.creatures.find(c=>c.id===fol.id), extra=[];
         if(fc&&(sO.vine||[]).includes(fc.id)){
-          const p=sO.trip.player, [fx,fy]={up:[0,1],down:[0,-1],left:[1,0],right:[-1,0]}[p.facing]||[0,-1];
+          // (Dec 25) it takes its place behind you only while you walk: turn to face it standing still and it stays put
+          const p=sO.trip.player, lp=sO.trip.lastP, walked=!lp||Math.hypot(lp.col-p.col,lp.row-p.row)>0.001;
+          if(walked||!sO.trip.followFace) sO.trip.followFace=p.facing; sO.trip.lastP={col:p.col,row:p.row};
+          const [fx,fy]={up:[0,1],down:[0,-1],left:[1,0],right:[-1,0]}[sO.trip.followFace]||[0,-1];
           const dis=sO.trip.distract, dw=dis?.wildId!=null?sO.trip.wilds.find(x=>x.id===dis.wildId):null;
           const fp=sO.trip.followPos||{col:p.col,row:p.row};
           // (distracted: it runs ahead to whatever caught its attention, and stays there)

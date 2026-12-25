@@ -15,7 +15,7 @@ import { battleStats } from "../battle/engine.js";
 import { levelUpMoves } from "../battle/moves.js";
 import { scuffle } from "./scuffle.js";
 import { PREY, HUNT_AT, isHunter, pickPrey, resolveHunt, hasEasyFood, eatGlimmerwick } from "./hunting.js";
-import { eatCritters, countOn, surfaceStep, JAR_MAX, jarCount, critterName, reachOf } from "./critters.js";
+import { eatCritters, countOn, surfaceStep, JAR_MAX, jarCount, critterName, reachOf, PER_CRITTER } from "./critters.js";
 import { dietOf, SCROUNGE, SCROUNGE_YIELD } from "../creatures/diet.js";
 import { SOILS } from "../world/land.js";
 import { movePlayer, softCollide, bodyRadius } from "./movement.js";
@@ -37,6 +37,7 @@ const MEAL_TICKS = 60;   // it spends about 3 seconds at a plant, then has eaten
 function feedOn(c, p) {
   if (p.dead || p.stage < 2) return null;
   const d = c._diet || dietOf(c);
+  if (p._beetles) return d.critters.includes("beetle") && p.n >= 3 ? "beetles" : null;
   if (p._critter) { const reach = reachOf(c.species); return d.critters.reduce((t, k) => t + Math.floor((p.col_?.[k] || 0) * reach(k)), 0) >= 3 ? "critters" : null; }
   if (p.species === "remains") return d.remains && p.energy > 0.2 ? "remains" : null;
   if (d.sap.includes(p.species)) return p.stage === 3 && p.energy > 0.2 ? "sap" : null;
@@ -49,6 +50,11 @@ const edible = (c, p) => !!feedOn(c, p);
 
 // Nearest plant it can actually walk to, and the tiles to walk through (breadth-first over the grid)
 function findFood(c, plants, map, avoid = null) {
+  // (Dec 25) beetles on a Kudzoon close by come first: they're the easiest meal
+  if (!c._beetlesOnly && plants.some(p => p._beetles && Math.hypot(p.col - c.col, p.row - c.row) < 10 && edible(c, p))) {
+    const b = findFood({ ...c, _beetlesOnly: true }, plants.filter(p => p._beetles), map, avoid);
+    if (b && b.path.length <= 12) return b;
+  }
   const food = new Map();
   for (const p of plants) if (edible(c, p) && !(c.backOff && c.backOff.id === p.id && c.backOff.until > (c._clock ?? 0))) { const k = Math.floor(p.col) + "," + Math.floor(p.row); if (!food.has(k)) food.set(k, p); }
   if (!food.size) return null;
@@ -110,7 +116,10 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
   let critters = state.critters || {};
   let plants = [...state.plants, ...(state.remains || []).map(r => ({ ...r, species: "remains", stage: 3, _remains: true })),
     // Critter colonies, as food for insect-eaters
-    ...Object.entries(critters).map(([key, col]) => { const [c, r] = key.split(",").map(Number); return { id: "cr:" + key, key, col_: col, _critter: true, species: "critters", col: c + 0.5, row: r + 0.6, stage: 3, energy: 1 }; })];
+    ...Object.entries(critters).map(([key, col]) => { const [c, r] = key.split(",").map(Number); return { id: "cr:" + key, key, col_: col, _critter: true, species: "critters", col: c + 0.5, row: r + 0.6, stage: 3, energy: 1 }; }),
+    // (Dec 25, Corban) Leaf beetles on a Kudzoon, as a meal for insect-eaters that eat beetles
+    ...creatures.filter(k => k.species === "kudzoon" && !k.isEgg && !k.diedOf && (k.beetles || 0) >= 3).map(k => ({ id: "kb:" + k.id, kid: k.id, n: k.beetles, _critter: true, _beetles: true, species: "beetles", col: k.col, row: k.row, stage: 3, energy: 1 }))];
+  const beetlesEaten = new Map();   // Kudzoon id -> beetles eaten off it this tick
   let newFloats = floats.filter(f => tick - f.tick < 45);
   const newEvents = [];
   const player = movePlayer(state.player, input, creatures, map);
@@ -126,7 +135,8 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
   // (shelters already taken, so two creatures don't sleep in the same one)
   const shelterKeys = creatures.filter(o => o.shelter).map(o => [o.id, o.shelter.col + "," + o.shelter.row]);
   const shallows = land && creatures.some(wades) ? shallowSet(land) : null;
-  const moved = creatures.map(c => { swimming(SWIMMERS.has(c.species)); wading(shallows && wades(c) ? shallows : null); try { return moveOne(c); } finally { swimming(false); wading(null); } });
+  const moved = creatures.map(c => { swimming(SWIMMERS.has(c.species)); wading(shallows && wades(c) ? shallows : null); try { return moveOne(c); } finally { swimming(false); wading(null); } })
+    .map(c => beetlesEaten.has(c.id) ? { ...c, beetles: Math.max(0, (c.beetles || 0) - beetlesEaten.get(c.id)) } : c);   // (Dec 25) beetles picked off Kudzoon
   function moveOne(c) {
     if (c.isEgg) return c; // eggs sit where they were laid
     let { col, row, dcol, drow, age, fullness, hp, habitat, wanderTimer, state: cs, targetId, biteTimer, stageId, path, stall = 0 } = c;
@@ -270,7 +280,7 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
         while (path && path.length > 1 && Math.hypot(path[0][0] + 0.5 - col, path[0][1] + 0.5 - row) < 0.2) path = path.slice(1);
         const [gx, gy] = path && path.length > 1 ? [path[0][0] + 0.5, path[0][1] + 0.5] : [t.col, t.row];
         const d = Math.hypot(t.col - col, t.row - row), dg = Math.hypot(gx - col, gy - row);
-        if (d < 0.45) { cs = "eat"; biteTimer = 0; dcol = 0; drow = 0; path = null; }
+        if (d < (t._beetles ? 1.6 : 0.45)) { cs = "eat"; biteTimer = 0; dcol = 0; drow = 0; path = null; }   // (beetles: from beside the Kudzoon, not on top of it)
         else if (dg > 0.0001) { const k = Math.min(spd, dg); dcol = (gx - col) / dg * k; drow = (gy - row) / dg * k; }
       }
     }
@@ -281,7 +291,12 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
       else if (++biteTimer >= MEAL_TICKS) {
         // A whole meal at once: as much of the plant as it needs (grazers eat the leafy top)
         biteTimer = 0;
-        if (t._critter) {
+        if (t._beetles) {
+          // (Dec 25) picking leaf beetles off a Kudzoon's leaves
+          const n = Math.min(Math.floor(t.n), Math.floor((0.98 - fullness) / PER_CRITTER));
+          if (n > 0) { fullness += n * PER_CRITTER; if (canHeal(c)) hp = Math.min(1, hp + n * PER_CRITTER * 0.5); beetlesEaten.set(t.kid, (beetlesEaten.get(t.kid) || 0) + n); }
+          plants = plants.map((p, j) => j === i ? { ...p, n: t.n - n, energy: t.n - n >= 3 ? 1 : 0 } : p);
+        } else if (t._critter) {
           // Insect-eaters: a meal of critters from the colony (10 make a meal)
           const r = eatCritters(critters, t.key, SPECIES[c.species]?.critters || [], fullness, 0.98, reachOf(c.species));
           critters = r.colonies; fullness += r.gained; if (canHeal(c)) hp = Math.min(1, hp + r.gained * 0.5);
