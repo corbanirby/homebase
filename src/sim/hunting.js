@@ -109,7 +109,8 @@ export function eatGlimmerwick(eater) {
 // Easy food first: remains, plants it eats, critters nearby
 export function hasEasyFood(c, plants, remains, critters) {
   const d = dietOf(c);
-  if (d.remains && (remains || []).some(r => (r.energy ?? 1) > 0.2)) return true;
+  // (Dec 26: only remains close by, about 12 tiles; before, a body anywhere in the homebase stopped every hunt)
+  if (d.remains && (remains || []).some(r => (r.energy ?? 1) > 0.2 && Math.hypot(r.col - c.col, r.row - c.row) < 12)) return true;
   if (plants.some(p => !p.dead && !p._remains && !p._critter && p.stage >= 2 && p.energy > 0.2 && (d.graze.includes(p.species) || d.sap.includes(p.species) || d.nectar.includes(p.species)))) return true;
   if (d.critters.length && critters) {
     for (const [key, col] of Object.entries(critters)) {

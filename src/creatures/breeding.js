@@ -165,7 +165,8 @@ export function stepBreeding(creatures, land, ms, clock, { away = false, nest = 
   const crowd0 = crowding(list, land);
   // (Dec 21) territorial species are limited by ground to hold instead of by general crowding
   assignTerritories(list, land);
-  const crowdOf = c => isTerritorial(c) ? 0 : crowd0;
+  // (Dec 26, Corban: crowding counts for territorial species too, on top of territory)
+  const crowdOf = () => crowd0;
   const byId = new Map(list.map(c => [c.id, c]));
   const near = (a, b) => away || Math.hypot(a.col - b.col, a.row - b.row) < 3.5;
   // Unpaired adults find a partner of their own species
