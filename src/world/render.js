@@ -286,7 +286,8 @@ export function drawWorld(ctx, W, H, state, map, ground, tick, overlay = null, l
     // tree is drawn straight on, clipped out of that square. Before, every tree in front of you cost a
     // whole-screen layer, eight of them a frame in a busy homebase)
     const real = ctx, T = real.getTransform();
-    const X0 = Math.floor(T.a * (hx - HOLE_R) + T.e), Y0 = Math.floor(T.d * (hy - HOLE_R) + T.f), X1 = Math.ceil(T.a * (hx + HOLE_R) + T.e), Y1 = Math.ceil(T.d * (hy + HOLE_R) + T.f);
+    // (Dec 26: a fixed-size square, so walking doesn't resize the layer canvas every frame, which is slow on phones)
+    const SZ = Math.ceil(2 * HOLE_R * T.a) + 2, X0 = Math.floor(T.a * (hx - HOLE_R) + T.e), Y0 = Math.floor(T.d * (hy - HOLE_R) + T.f), X1 = X0 + SZ, Y1 = Y0 + SZ;
     real.save(); real.setTransform(1, 0, 0, 1, 0, 0); real.beginPath(); real.rect(-1e5, -1e5, 2e5, 2e5); real.rect(X0, Y0, X1 - X0, Y1 - Y0); real.clip("evenodd"); real.setTransform(T);
     try { it.draw(); } catch (e) { drawFailed(e); } finally { real.restore(); }
     if (!layerCv) layerCv = document.createElement("canvas");
@@ -512,7 +513,7 @@ const tileHash = (c, r, k) => { let h = (c * 374761393 + r * 668265263 + k * 214
 // (the window layer has its own canvas: a tree's own drawing uses holeCv, and sharing it made a tree
 // resize and clear the very layer it was being drawn into, Dec 20)
 let layerCv = null;
-let holeCv = null; const HOLE_R = 100; // (the window cut through a tree you're behind)
+const holeCvs = new Map(); const HOLE_R = 100; // (the window cut through a tree you're behind)
 function drawTreeAt(ctx, kind, shape, flip, x, y, player, cam, tint = 0, size = 1) {
   const img = treeImage(kind, shape, flip, tint); if (!img) return false;
   const cv = { width: Math.round(img.width * size), height: Math.round(img.height * size) };
@@ -529,9 +530,11 @@ function drawTreeAt(ctx, kind, shape, flip, x, y, player, cam, tint = 0, size = 
   }
   ctx.globalAlpha = 0.22; ctx.fillStyle = "#000"; ctx.beginPath(); ctx.ellipse(x, y - 2, cv.width * 0.22, 6, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
   if (!hole) { ctx.drawImage(img, left, top, cv.width, cv.height); return true; }
-  if (!holeCv) holeCv = document.createElement("canvas");
-  holeCv.width = cv.width; holeCv.height = cv.height;
-  const g = holeCv.getContext("2d"); g.imageSmoothingEnabled = false; g.drawImage(img, 0, 0, cv.width, cv.height);
+  // (Dec 26: one scratch canvas per tree size, so it isn't reallocated every frame)
+  const hk = cv.width + "x" + cv.height; let hc = holeCvs.get(hk);
+  if (!hc) { hc = document.createElement("canvas"); hc.width = cv.width; hc.height = cv.height; holeCvs.set(hk, hc); }
+  const holeCv = hc, g = holeCv.getContext("2d"); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "source-over"; g.clearRect(0, 0, cv.width, cv.height);
+  g.imageSmoothingEnabled = false; g.drawImage(img, 0, 0, cv.width, cv.height);
   g.globalCompositeOperation = "destination-out"; g.fillStyle = "#000";
   // (Dec 17, Corban: larger, with a gradient) clear in the middle, fading back to the tree toward the edge
   const R = HOLE_R, gr = g.createRadialGradient(hole.x, hole.y, 0, hole.x, hole.y, R);
