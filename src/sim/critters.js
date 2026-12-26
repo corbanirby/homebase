@@ -50,7 +50,11 @@ export function surfaceShare(k, now = Date.now()) {
   return h >= 20 || h < 5 ? 0.45 : h < 8 ? 0.35 : 0.15;
 }
 // What share of each kind this species can get at: k => 0..1
-export const reachOf = (species, now = Date.now()) => DIGGERS.has(species) ? (() => 1) : (k => surfaceShare(k, now));
+// (Dec 26, Corban) Where a Clattershell has just dug, worms and grubs stay turned up for two hours
+// (most of them in reach of everyone). Kept only while the game runs.
+export const DUG = new Map();   // "col,row" -> until (real ms)
+export const DUG_MS = 2 * 3600000;
+export const reachOf = (species, now = Date.now()) => DIGGERS.has(species) ? (() => 1) : ((k, key) => { const s = surfaceShare(k, now); return DEEP[k] && key != null && (DUG.get(key) || 0) > now ? Math.max(s, 0.8) : s; });
 export const critterName = (k, n = 1) => n === 1 ? CRITTERS[k]?.name.toLowerCase() : CRITTERS[k]?.plural;
 const usable = cell => cell && !cell.water && !cell.edge && !cell.mother;
 export const critterFit = (k, cell) => usable(cell) ? Math.max(0, Math.min(1, CRITTERS[k].fit(cell))) : 0;
@@ -143,7 +147,7 @@ export function growCritters(colonies, land, plants, remains, ms) {
 export function eatCritters(colonies, key, kinds, fullness, cap = 0.98, reach = () => 1) {
   const col = colonies[key]; if (!col) return { colonies, gained: 0, eaten: 0 };
   let want = Math.floor((cap - fullness) / PER_CRITTER), eaten = 0;
-  const left = { ...col }, can = k => Math.floor((left[k] || 0) * reach(k));   // (the ones it can get at)
+  const left = { ...col }, can = k => Math.floor((left[k] || 0) * reach(k, key));   // (the ones it can get at)
   for (const k of kinds.filter(k => can(k) >= 1).sort((a, b) => can(b) - can(a))) {
     const take = Math.min(want, can(k)); left[k] -= take; want -= take; eaten += take;
     if (left[k] < 0.5) delete left[k];
@@ -154,7 +158,7 @@ export function eatCritters(colonies, key, kinds, fullness, cap = 0.98, reach = 
   return { colonies: next, gained: eaten * PER_CRITTER, eaten };
 }
 // How many of these kinds a tile has
-export const countOn = (colonies, key, kinds, reach = () => 1) => kinds.reduce((t, k) => t + Math.floor((colonies?.[key]?.[k] || 0) * reach(k)), 0);
+export const countOn = (colonies, key, kinds, reach = () => 1) => kinds.reduce((t, k) => t + Math.floor((colonies?.[key]?.[k] || 0) * reach(k, key)), 0);
 
 // Surfacing: a few at a time come up where colonies are, wander a little, and go back down.
 // Each lives about 10–20 seconds. `rate` is the chance per critter per second.

@@ -38,6 +38,7 @@ import { ensureParts, shownParts, hiddenParts, partName } from "./creatures/part
 import { tickStatuses, restoreStamina, statusSummary, staminaWord, TURN_MS, STATUS } from "./battle/statuses.js";
 import { bondOf, heartsOf, withBond, caughtBond, addBond, LOST_DAY } from "./creatures/bond.js";
 import { territoryWords } from "./sim/territory.js";
+import { tieWords } from "./sim/together.js";
 import { kudzoonStep, pickBeetles } from "./sim/kudzoon.js";
 import { bodyRadius } from "./sim/movement.js";
 import { JAR_MAX as JAR_ROOM, jarCount as jarN } from "./sim/critters.js";
@@ -1951,6 +1952,10 @@ export default function Homebase(){
                     )}
                 <div style={{color:"#8a9a7a",fontSize:11}}><span style={{color:"#6a7a5a",letterSpacing:"0.12em",textTransform:"uppercase",fontSize:10}}>Eats </span>{dietWords(c)}</div>
                 {territoryWords(c)&&<div style={{color:"#8a9a7a",fontSize:11}}><span style={{color:"#6a7a5a",letterSpacing:"0.12em",textTransform:"uppercase",fontSize:10}}>Ground </span>{territoryWords(c)}</div>}
+                {(()=>{ const tw=tieWords(c,creatures); return(<>
+                  {tw.friends.length>0&&<div style={{color:"#8a9a7a",fontSize:11}}><span style={{color:"#6a7a5a",letterSpacing:"0.12em",textTransform:"uppercase",fontSize:10}}>Friends </span>{tw.friends.join(", ")}</div>}
+                  {tw.rivals.length>0&&<div style={{color:"#8a9a7a",fontSize:11}}><span style={{color:"#6a7a5a",letterSpacing:"0.12em",textTransform:"uppercase",fontSize:10}}>Rivals </span>{tw.rivals.join(", ")}</div>}
+                </>); })()}
                 {c.species==="kudzoon"&&<div style={{color:(c.beetles||0)>=10?"#fca5a5":"#8a9a7a",fontSize:11}}><span style={{color:"#6a7a5a",letterSpacing:"0.12em",textTransform:"uppercase",fontSize:10}}>Leaf beetles </span>{Math.floor(c.beetles||0)||"none"}{(c.beetles||0)>=10?" (an outbreak: pick them off, or let insect-eaters at them)":""}</div>}
                 {(c.starving||0)>0&&(
                   <div style={{background:"rgba(248,113,113,0.12)",border:"1px solid rgba(248,113,113,0.5)",borderRadius:8,padding:"6px 10px",color:"#fca5a5",fontSize:12,lineHeight:1.5}}>

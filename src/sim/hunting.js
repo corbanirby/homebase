@@ -14,6 +14,7 @@
 //    off 2; a hunter that loses 1.
 //  - Glimmerwick is toxic: whatever eats one is poisoned (hurt, little food) and never eats one again.
 import { reachOf } from "./critters.js";
+import { guardedSleep, isFriend } from "./together.js";
 import { SPECIES, lifeStage } from "../creatures/species.jsx";
 import { scuffle } from "./scuffle.js";
 import { makeBattler, typesOf, typeMultiplier } from "../battle/engine.js";
@@ -41,6 +42,14 @@ const isOld = c => lifeStage(c).id === "elder";
 
 // Its guardian, if it's young and a grown one of its kind is within 4 tiles (the strongest-looking)
 export function guardianOf(prey, creatures) {
+  // (Dec 26) a grown friend within 3 tiles steps in, whatever its kind or the prey's age
+  { let best = null, bs = 0;
+    for (const o of creatures) {
+      if (o.id === prey.id || o.isEgg || isYoung(o) || o.diedOf || (o.hp ?? 1) < 0.3 || o.asleep || !isFriend(prey, o)) continue;
+      if (Math.hypot(o.col - prey.col, o.row - prey.row) > 3) continue;
+      const s = bodySize(o) * (o.hp ?? 1); if (s > bs) { bs = s; best = o; }
+    }
+    if (best) return best; }
   if (!GUARDS.has(prey.species) || !isYoung(prey)) return null;
   let best = null, bs = 0;
   for (const o of creatures) {
@@ -54,7 +63,7 @@ export function guardianOf(prey, creatures) {
 // How easy prey looks to this hunter (0: not prey at all)
 // In the water (Dec 21): safe from land hunters; in the shallows only a Possumbra reaches it (at the edge)
 const inWater = (land, o) => land?.cells?.[Math.floor(o.row)]?.[Math.floor(o.col)];
-export function easeOf(h, o, creatures, land = null) {
+export function easeOf(h, o, creatures, land = null, clock = null) {
   const want = PREY[h.species]?.prey?.[o.species];
   if (!want || o.isEgg || o.diedOf || o.riding != null || o.carriedBy != null) return 0;
   if (o.perch && !FLYERS.has(h.species)) return 0;
@@ -72,7 +81,8 @@ export function easeOf(h, o, creatures, land = null) {
     const near = creatures.some(p => (p.id === o.motherId || p.id === o.fatherId || p.id === o.fosterId) && !p.isEgg && !p.diedOf && Math.hypot(p.col - o.col, p.row - o.row) < 4);
     if (!near) e *= 1.6;
   } else if (isYoung(o)) e *= 1.5; else if (isOld(o)) e *= 1.4;
-  if (o.asleep) e *= 1.5;
+  if (o.asleep) e *= 1.5 * guardedSleep(o, creatures);          // (Dec 26: a herd's lookout)
+  if (clock != null && (o.alertUntil ?? 0) > clock) e *= 0.4;    // (Dec 26: on alert after a Scuffinch's alarm)
   const g = guardianOf(o, creatures); if (g) { if ((h.beatenBy || []).includes(g.id)) return 0; e *= 0.15; }
   e /= 1 + Math.hypot(o.col - h.col, o.row - h.row) / 8;          // close by
   return Math.max(0, e);
@@ -84,9 +94,9 @@ export function canHurt(h, prey) {
   const types = typesOf(prey);
   return moves.some(m => { const mv = typeof m === "string" ? moveById(m) : (m.power != null ? m : moveById(m.id) || m); return mv && (mv.power || 0) > 0 && typeMultiplier(mv.type, types) > 0; });
 }
-export function pickPrey(h, creatures, land = null) {
+export function pickPrey(h, creatures, land = null, clock = null) {
   let best = null, be = 0; const hurts = new Map();
-  for (const o of creatures) { if (o.id === h.id) continue; const e = easeOf(h, o, creatures, land); if (e <= be) continue;
+  for (const o of creatures) { if (o.id === h.id) continue; const e = easeOf(h, o, creatures, land, clock); if (e <= be) continue;
     if (!hurts.has(o.species)) hurts.set(o.species, canHurt(h, o)); if (!hurts.get(o.species)) continue;
     be = e; best = o; }
   return best;
@@ -109,7 +119,7 @@ export function resolveHunt(h, prey, creatures) {
   const changes = new Map();
   const guard = guardianOf(prey, creatures);
   const foe = guard || prey;
-  const r = scuffle(h, foe, { giveUpAt: 0, maxRounds: 40, escape: guard ? null : (A, B, n) => n < 2 && Math.random() < (B.spd > A.spd ? 0.2 : 0.05) });   // (it can only slip away at the start; once caught, it's a fight)
+  const r = scuffle(h, foe, { giveUpAt: 0, maxRounds: 40, escape: guard ? null : (A, B, n) => n < 2 && Math.random() < (prey.alert ? 0.5 : B.spd > A.spd ? 0.2 : 0.05) });   // (Dec 26: on alert after a Scuffinch's alarm it slips away half the time)   // (it can only slip away at the start; once caught, it's a fight)
   if (r.winner === "a") {
     const g = addXp(h, r.aXp * 3), up = levelUpMoves(h, g.level);
     let hunter = { ...h, stalk: null, hp: Math.max(0.05, Math.min(h.hp ?? 1, r.aHp)), xp: g.xp, level: g.level, moves: up.moves, learned: up.learned, state: "wander", targetId: null };
@@ -142,7 +152,7 @@ export function hasEasyFood(c, plants, remains, critters) {
   if (plants.some(p => !p.dead && !p._remains && !p._critter && p.stage >= 2 && p.energy > 0.2 && (d.graze.includes(p.species) || d.sap.includes(p.species) || d.nectar.includes(p.species)))) return true;
   if (d.critters.length && critters) {
     for (const [key, col] of Object.entries(critters)) {
-      let n = 0; const reach = reachOf(c.species); for (const k of d.critters) n += Math.floor((col[k] || 0) * reach(k));
+      let n = 0; const reach = reachOf(c.species); for (const k of d.critters) n += Math.floor((col[k] || 0) * reach(k, key));
       if (n < 3) continue;
       const [x, y] = key.split(",").map(Number);
       if (Math.hypot(x + 0.5 - c.col, y + 0.5 - c.row) < 12) return true;

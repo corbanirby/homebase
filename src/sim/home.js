@@ -15,7 +15,7 @@ import { battleStats } from "../battle/engine.js";
 import { levelUpMoves } from "../battle/moves.js";
 import { scuffle } from "./scuffle.js";
 import { PREY, HUNT_AT, isHunter, pickPrey, resolveHunt, hasEasyFood, eatGlimmerwick, resolveEggRaid } from "./hunting.js";
-import { eatCritters, countOn, surfaceStep, JAR_MAX, jarCount, critterName, reachOf, PER_CRITTER } from "./critters.js";
+import { eatCritters, countOn, surfaceStep, JAR_MAX, jarCount, critterName, reachOf, PER_CRITTER, DIGGERS, DUG, DUG_MS } from "./critters.js";
 import { dietOf, SCROUNGE, SCROUNGE_YIELD } from "../creatures/diet.js";
 import { SOILS } from "../world/land.js";
 import { movePlayer, softCollide, bodyRadius } from "./movement.js";
@@ -24,6 +24,7 @@ import { sky } from "../world/sky.js";
 import { perchBird, birdStep } from "./birds.js";
 import { shelterOf, findShelter, shelterPos } from "./shelter.js";
 import { habitStep } from "./habits.js";
+import { stepTies, stepPlay, stepLookouts, playMove, isLookout, isFriend, isRival, addTie, soundAlarm } from "./together.js";
 import { rideMother, familyGoal, familyStep, waitsToBeFed, guardSpot, eggGuarded, eggGuardOf, adoptOrphans } from "./family.js";
 import { tickStatuses, restoreStamina, canHeal } from "../battle/statuses.js";
 
@@ -38,7 +39,8 @@ function feedOn(c, p) {
   if (p.dead || p.stage < 2) return null;
   const d = c._diet || dietOf(c);
   if (p._beetles) return d.critters.includes("beetle") && p.n >= 3 ? "beetles" : null;
-  if (p._critter) { const reach = reachOf(c.species); return d.critters.reduce((t, k) => t + Math.floor((p.col_?.[k] || 0) * reach(k)), 0) >= 3 ? "critters" : null; }
+  if (p._flush) return c.species === "scuffinch" ? "flush" : null;
+  if (p._critter) { const reach = reachOf(c.species); return d.critters.reduce((t, k) => t + Math.floor((p.col_?.[k] || 0) * reach(k, p.key)), 0) >= 3 ? "critters" : null; }
   if (p.species === "remains") return d.remains && p.energy > 0.2 ? "remains" : null;
   if (d.sap.includes(p.species)) return p.stage === 3 && p.energy > 0.2 ? "sap" : null;
   if (d.nectar.includes(p.species)) return p.stage === 3 && (p.nectar ?? 1) > 0.2 ? "nectar" : null;
@@ -51,8 +53,8 @@ const edible = (c, p) => !!feedOn(c, p);
 // Nearest plant it can actually walk to, and the tiles to walk through (breadth-first over the grid)
 function findFood(c, plants, map, avoid = null) {
   // (Dec 25) beetles on a Kudzoon close by come first: they're the easiest meal
-  if (!c._beetlesOnly && plants.some(p => p._beetles && Math.hypot(p.col - c.col, p.row - c.row) < 10 && edible(c, p))) {
-    const b = findFood({ ...c, _beetlesOnly: true }, plants.filter(p => p._beetles), map, avoid);
+  if (!c._beetlesOnly && plants.some(p => (p._beetles || p._flush) && Math.hypot(p.col - c.col, p.row - c.row) < 10 && edible(c, p))) {
+    const b = findFood({ ...c, _beetlesOnly: true }, plants.filter(p => p._beetles || p._flush), map, avoid);
     if (b && b.path.length <= 12) return b;
   }
   const food = new Map();
@@ -120,6 +122,11 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
     // (Dec 25, Corban) Leaf beetles on a Kudzoon, as a meal for insect-eaters that eat beetles
     ...creatures.filter(k => k.species === "kudzoon" && !k.isEgg && !k.diedOf && (k.beetles || 0) >= 3).map(k => ({ id: "kb:" + k.id, kid: k.id, n: k.beetles, _critter: true, _beetles: true, species: "beetles", col: k.col, row: k.row, stage: 3, energy: 1 }))];
   const beetlesEaten = new Map();   // Kudzoon id -> beetles eaten off it this tick
+  // (Dec 26, Corban) A grazing Ramtarug stirs up crickets and beetles: a Scuffinch by it eats them, and picks
+  // pests off the Ramtarug while it's there (a little health back), like cattle egrets and oxpeckers
+  for (const r of creatures) if (r.species === "ramtarug" && r.state === "eat" && !r.isEgg && !r.diedOf && !r.asleep)
+    plants.push({ id: "fl:" + r.id, rid: r.id, _critter: true, _flush: true, species: "flushed bugs", col: r.col, row: r.row, stage: 3, energy: 1 });
+  const pestsPicked = new Set();
   let newFloats = floats.filter(f => tick - f.tick < 45);
   const newEvents = [];
   const player = movePlayer(state.player, input, creatures, map);
@@ -136,7 +143,8 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
   const shelterKeys = creatures.filter(o => o.shelter).map(o => [o.id, o.shelter.col + "," + o.shelter.row]);
   const shallows = land && creatures.some(wades) ? shallowSet(land) : null;
   const moved = creatures.map(c => { swimming(SWIMMERS.has(c.species)); wading(shallows && wades(c) ? shallows : null); try { return moveOne(c); } finally { swimming(false); wading(null); } })
-    .map(c => beetlesEaten.has(c.id) ? { ...c, beetles: Math.max(0, (c.beetles || 0) - beetlesEaten.get(c.id)) } : c);   // (Dec 25) beetles picked off Kudzoon
+    .map(c => beetlesEaten.has(c.id) ? { ...c, beetles: Math.max(0, (c.beetles || 0) - beetlesEaten.get(c.id)) } : c)   // (Dec 25) beetles picked off Kudzoon
+    .map(c => pestsPicked.has(c.id) ? { ...c, hp: Math.min(1, (c.hp ?? 1) + 0.01) } : c);   // (Dec 26) pests picked off a Ramtarug
   function moveOne(c) {
     if (c.isEgg) return c; // eggs sit where they were laid
     let { col, row, dcol, drow, age, fullness, hp, habitat, wanderTimer, state: cs, targetId, biteTimer, stageId, path, stall = 0 } = c;
@@ -202,11 +210,17 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
       }
       if (b) birdSet = b.out;
     }
+    // (Dec 26) Playing: chasing its playmate round (together.js)
+    if (c.playUntil > clock && !pupa && cs === "wander") {
+      const pm = playMove({ ...c, col, row }, byId.get(c.playWith), clock, c.dna.speed * (SPECIES[c.species]?.base?.spd ?? 1) * 0.03 * (STAGE_SPEED[st.id] || 1));
+      if (pm) { const [mc, mr] = pm, ok = isPassable(map, col + mc, row + mr);
+        return { ...c, col: ok ? col + mc : col, row: ok ? row + mr : row, dcol: mc, drow: mr, lastCol: col, lastRow: row, age, fullness, hp, habitat, stageId, state: cs, spot: null, spotPath: null, asleep: false }; }
+    }
     // Asleep in its rest time, by its kind's daily rhythm (decided Dec 6): it settles where it is,
     // stays still, and is half as hungry. It wakes when its time comes round, when it gets
     // hungry, or for a while after you pet it.
     // First it goes to its shelter (part 3, Dec 7: shelter.js), if there's one within 8 tiles.
-    if (!pupa && cs === "wander" && fullness >= HUNGRY_AT && !awakeTime(c, homeDay) && (c.wakeUntil ?? 0) <= clock && !c.air && !c.perch) {
+    if (!pupa && cs === "wander" && fullness >= HUNGRY_AT && !awakeTime(c, homeDay) && (c.wakeUntil ?? 0) <= clock && !c.air && !c.perch && !isLookout(c)) {   // (Dec 26: a herd's lookout stays awake)
       let sh = c.shelter || null, shPath = c.shelterPath || null, noSh = !!c.noShelter;
       if (sh && !shelterOf({ ...c, age })) sh = null;
       if (fg?.why === "guard") { sh = null; noSh = true; } // (sitting on its eggs, it sleeps by them)
@@ -280,7 +294,7 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
         while (path && path.length > 1 && Math.hypot(path[0][0] + 0.5 - col, path[0][1] + 0.5 - row) < 0.2) path = path.slice(1);
         const [gx, gy] = path && path.length > 1 ? [path[0][0] + 0.5, path[0][1] + 0.5] : [t.col, t.row];
         const d = Math.hypot(t.col - col, t.row - row), dg = Math.hypot(gx - col, gy - row);
-        if (d < (t._beetles ? 1.6 : 0.45)) { cs = "eat"; biteTimer = 0; dcol = 0; drow = 0; path = null; }   // (beetles: from beside the Kudzoon, not on top of it)
+        if (d < (t._beetles || t._flush ? 1.6 : 0.45)) { cs = "eat"; biteTimer = 0; dcol = 0; drow = 0; path = null; }   // (beetles: from beside the Kudzoon, not on top of it)
         else if (dg > 0.0001) { const k = Math.min(spd, dg); dcol = (gx - col) / dg * k; drow = (gy - row) / dg * k; }
       }
     }
@@ -291,14 +305,18 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
       else if (++biteTimer >= MEAL_TICKS) {
         // A whole meal at once: as much of the plant as it needs (grazers eat the leafy top)
         biteTimer = 0;
-        if (t._beetles) {
+        if (t._flush) {
+          // (Dec 26) bugs stirred up by a grazing Ramtarug: a few a bite, and it picks pests off the Ramtarug
+          const n = Math.min(4, Math.floor((0.98 - fullness) / PER_CRITTER));
+          if (n > 0) { fullness += n * PER_CRITTER; pestsPicked.add(t.rid); }
+        } else         if (t._beetles) {
           // (Dec 25) picking leaf beetles off a Kudzoon's leaves
           const n = Math.min(Math.floor(t.n), Math.floor((0.98 - fullness) / PER_CRITTER));
           if (n > 0) { fullness += n * PER_CRITTER; if (canHeal(c)) hp = Math.min(1, hp + n * PER_CRITTER * 0.5); beetlesEaten.set(t.kid, (beetlesEaten.get(t.kid) || 0) + n); }
           plants = plants.map((p, j) => j === i ? { ...p, n: t.n - n, energy: t.n - n >= 3 ? 1 : 0 } : p);
         } else if (t._critter) {
           // Insect-eaters: a meal of critters from the colony (10 make a meal)
-          const r = eatCritters(critters, t.key, SPECIES[c.species]?.critters || [], fullness, 0.98, reachOf(c.species));
+          const r = eatCritters(critters, t.key, SPECIES[c.species]?.critters || [], fullness, 0.98, reachOf(c.species)); if (DIGGERS.has(c.species) && r.eaten) DUG.set(t.key, Date.now() + DUG_MS);   // (Dec 26: it turned the ground over)
           critters = r.colonies; fullness += r.gained; if (canHeal(c)) hp = Math.min(1, hp + r.gained * 0.5);
           plants = plants.map((p, j) => j === i ? { ...p, col_: critters[t.key] || {}, energy: critters[t.key] ? 1 : 0 } : p);
           if (r.eaten) surfacedEaten.add(t.key);
@@ -425,6 +443,8 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
   // Riders onto their mothers, carried eggs with theirs, and food brought to the young (part 8)
   let fam = familyStep(moved, creatures, clock, tick, newFloats);
   // (Dec 26) orphaned babies are taken in by a grown one of their kind (checked now and then)
+  // (Dec 26) friends and rivals, play, and the herd's lookout (together.js)
+  fam = stepTies(fam, clock); fam = stepPlay(fam, clock, tick, newFloats); stepLookouts(fam, clock);
   if (tick % 60 === 0) { const [f2, adopted] = adoptOrphans(fam); fam = f2; for (const a of adopted) newFloats.push({ id: newId(), col: a.c.col, row: a.c.row - 0.6, text: a.text, color: "#fde68a", tick }); }
   // Kudzoons slowly smother the plants right next to them (trees much more slowly)
   const kz = fam.filter(c => !c.isEgg && dietOf(c).sun);
@@ -502,8 +522,11 @@ function foodFights(creatures, plants, clock, tick, floats, events) {
     const plant = plants.find(p => p.id === pid); if (!plant) continue;
     const y = PLANT_SPECIES[plant.species]?.food ?? 0.5;
     const [a0, b0] = list, a = cur(a0), b = cur(b0);
+    // (Dec 26) friends share; rivals always fight
+    if (isFriend(a, b)) continue;
+    const rivals = isRival(a, b);
     // Enough for both: they share
-    if (plant.energy * y >= (0.98 - a.fullness) + (0.98 - b.fullness) * 0.8) continue;
+    if (!rivals && plant.energy * y >= (0.98 - a.fullness) + (0.98 - b.fullness) * 0.8) continue;
     const backOff = (loser, winner, fight) => {
       changed.set(loser.id, { ...loser, state: "wander", targetId: null, wanderTimer: 20, backOff: { id: pid, until: clock + HOUR } });
       if (!fight) changed.set(winner.id, { ...winner, dominates: { ...(winner.dominates || {}), [loser.id]: clock + DAY_MS } });
@@ -511,7 +534,7 @@ function foodFights(creatures, plants, clock, tick, floats, events) {
     if ((a.dominates?.[b.id] ?? 0) > clock) { backOff(b, a); continue; }
     if ((b.dominates?.[a.id] ?? 0) > clock) { backOff(a, b); continue; }
     const ta = a.dna?.aggression ?? 0.5, tb = b.dna?.aggression ?? 0.5;
-    if (Math.max(ta, tb) < FIGHT_TEMPER) { if (ta <= tb) backOff(a, b); else backOff(b, a); continue; }
+    if (!rivals && Math.max(ta, tb) < FIGHT_TEMPER) { if (ta <= tb) backOff(a, b); else backOff(b, a); continue; }
     // Scuffle
     const r = scuffle(a, b);
     const win = r.winner === "a" ? a : b, lose = r.winner === "a" ? b : a;
@@ -524,8 +547,9 @@ function foodFights(creatures, plants, clock, tick, floats, events) {
     };
     const w = give(win, r.winner === "a" ? r.aHp : r.bHp, (r.winner === "a" ? r.aXp : r.bXp) * 2);
     const l = give(lose, r.winner === "a" ? r.bHp : r.aHp, r.winner === "a" ? r.bXp : r.aXp);
-    changed.set(w.id, { ...w, dominates: { ...(w.dominates || {}), [l.id]: clock + DAY_MS } });
-    changed.set(l.id, { ...l, state: "wander", targetId: null, wanderTimer: 20, biteTimer: 0, backOff: { id: pid, until: clock + HOUR } });
+    // (Dec 26) every fight pushes the two toward being rivals
+    changed.set(w.id, { ...addTie(w, l.id, -3), dominates: { ...(w.dominates || {}), [l.id]: clock + DAY_MS } });
+    changed.set(l.id, { ...addTie(l, w.id, -3), state: "wander", targetId: null, wanderTimer: 20, biteTimer: 0, backOff: { id: pid, until: clock + HOUR } });
     const what = (PLANT_SPECIES[plant.species]?.name || "food").toLowerCase();
     const text = `${a.name} and ${b.name} fought over the ${what}: ${w.name} won`;
     floats.push({ id: newId(), col: w.col, row: w.row - 0.6, text, color: "#fca5a5", tick });
@@ -565,9 +589,13 @@ export function predation(creatures, plants, remains, clock, tick, floats, event
       prey = nearEgg
         || live.find(o => canReachPupa(c, o) && !(c.avoid || []).includes(o.species))
         || (eggEater ? live.filter(eggOk).sort((a, b) => dist(a) - dist(b))[0] : null)
-        || (hunts ? pickPrey(c, live, land) : null);
+        || (hunts ? pickPrey(c, live, land, clock) : null);
       if (!prey) continue;
       changed.set(c.id, { ...c, stalk: { id: prey.id, at: clock } });
+      // (Dec 26) a Scuffinch nearby scolds: everything round the prey is on alert for a while
+      if (!prey.isEgg && !isPupa(prey)) { const al = soundAlarm(c, prey, creatures.map(cur), clock);
+        if (al) { for (const id of al.ids) { const o = cur(creatures.find(x => x.id === id)); if (o) changed.set(id, { ...o, alertUntil: al.until }); }
+          floats.push({ id: newId(), col: al.by.col, row: al.by.row - 0.7, text: `${al.by.name} sounds the alarm!`, color: "#fde68a", tick }); } }
       continue;
     }
     if (clock - c.stalk.at < (prey.isEgg ? EGG_STALK_MS : STALK_MS)) continue;
@@ -599,7 +627,7 @@ export function predation(creatures, plants, remains, clock, tick, floats, event
       floats.push({ id: newId(), col: prey.col, row: prey.row - 0.6, text, color: "#fca5a5", tick }); events.push({ type: "eggEaten", text, tick });
       continue;
     }
-    const r = resolveHunt(c, prey, creatures.map(cur));
+    const r = resolveHunt(c, { ...prey, alert: (prey.alertUntil ?? 0) > clock }, creatures.map(cur));
     for (const [id, v] of r.changes) changed.set(id, v);
     if (r.killed) gone.add(r.killed); else changed.set(c.id, { ...changed.get(c.id), huntRest: clock + HUNT_REST });
     floats.push({ id: newId(), col: prey.col, row: prey.row - 0.6, text: r.text, color: r.killed ? "#f87171" : "#fde68a", tick }); events.push({ type: r.kind, text: r.text, tick });
