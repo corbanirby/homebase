@@ -393,7 +393,9 @@ export default function Homebase(){
     const sp0=PLANT_SPECIES[id], podSize=sp0?.pod, seedPod=podSize?(s.pods||[]).find(p=>p.creatureId==null):null;
     if(podSize?!seedPod:!(s.food?.[id]>0)) { addFloat(podSize?"No empty pod of that kind":"None left to plant","#f87171"); return; }
     const cell=land.cells[t.r]?.[t.c];
-    if(!cell||cell.water||cell.edge||cell.mother||!isPassable(mapRef.current,t.c+0.5,t.r+0.5)) { addFloat("Can't plant there","#f87171"); return; }
+    // (Dec 26, Corban) algae goes into the shallows (water next to land), planted from the bank
+    const inWater=id==="algae"&&cell?.water;
+    if(!cell||(cell.water&&!inWater)||cell.edge||cell.mother||(!inWater&&!isPassable(mapRef.current,t.c+0.5,t.r+0.5))) { addFloat("Can't plant there","#f87171"); return; }
     if(s.plants.find(pl=>plantKey(pl)===t.c+","+t.r)) { addFloat("Already planted","#facc15"); return; }
     const f=fitOf(id,cell);
     if(f<=0) { addFloat(fitWord(f,cell,id),"#f87171"); return; }
