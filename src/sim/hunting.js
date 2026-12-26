@@ -16,6 +16,8 @@
 import { reachOf } from "./critters.js";
 import { SPECIES, lifeStage } from "../creatures/species.jsx";
 import { scuffle } from "./scuffle.js";
+import { makeBattler, typesOf, typeMultiplier } from "../battle/engine.js";
+import { moveById } from "../battle/moves.js";
 import { addXp } from "../creatures/leveling.js";
 import { levelUpMoves } from "../battle/moves.js";
 import { dietOf } from "../creatures/diet.js";
@@ -70,9 +72,18 @@ export function easeOf(h, o, creatures, land = null) {
   e /= 1 + Math.hypot(o.col - h.col, o.row - h.row) / 8;          // close by
   return Math.max(0, e);
 }
+// (Dec 26, Corban) A hunter only goes after prey it can hurt with a move it knows: a young Duskhowl
+// (Bite and Hamstring are Normal) leaves Possumbra alone until it learns Dusk Howl
+export function canHurt(h, prey) {
+  let moves; try { moves = makeBattler(h).moves || []; } catch { return true; }
+  const types = typesOf(prey);
+  return moves.some(m => { const mv = typeof m === "string" ? moveById(m) : (m.power != null ? m : moveById(m.id) || m); return mv && (mv.power || 0) > 0 && typeMultiplier(mv.type, types) > 0; });
+}
 export function pickPrey(h, creatures, land = null) {
-  let best = null, be = 0;
-  for (const o of creatures) { if (o.id === h.id) continue; const e = easeOf(h, o, creatures, land); if (e > be) { be = e; best = o; } }
+  let best = null, be = 0; const hurts = new Map();
+  for (const o of creatures) { if (o.id === h.id) continue; const e = easeOf(h, o, creatures, land); if (e <= be) continue;
+    if (!hurts.has(o.species)) hurts.set(o.species, canHurt(h, o)); if (!hurts.get(o.species)) continue;
+    be = e; best = o; }
   return best;
 }
 
