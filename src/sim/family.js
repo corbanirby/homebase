@@ -24,7 +24,7 @@ import { HUNGRY_AT } from "../creatures/resident.js";
 // Group displays (one starts, the rest join) are in habits.js and render.js.
 export const RIDES = { possumbra: 1, shoalclaw: 0.5 };          // share of the baby stage it rides
 export const GUARDS = { scuffinch: "both", duskhowl: "mother" };
-export const CARRIES_EGGS = { shoalclaw: true };
+export const CARRIES_EGGS = {};   // (Dec 26, Corban: Shoalclaw now leave their eggs in a burrow at the water's edge; was { shoalclaw: true })
 export const FEEDS = { scuffinch: true, duskhowl: true };
 const TURN_MS = 2 * 3600000, GIVE = 0.3, WAIT_FED = 0.2;
 
@@ -34,7 +34,9 @@ export const parentOf = (c, byId) => {
   const m = c.motherId != null ? byId.get(c.motherId) : null;
   if (m && !m.isEgg && !m.diedOf) return m;
   const f = c.fatherId != null ? byId.get(c.fatherId) : null;
-  return f && !f.isEgg && !f.diedOf ? f : null;
+  if (f && !f.isEgg && !f.diedOf) return f;
+  const o = c.fosterId != null ? byId.get(c.fosterId) : null;   // (Dec 26: an orphan's foster parent)
+  return o && !o.isEgg && !o.diedOf ? o : null;
 };
 // Share of the way through its baby stage (0..1), or null once it's past it
 function babyShare(c) {
@@ -46,7 +48,8 @@ function babyShare(c) {
 export function rideMother(c, byId) {
   const k = RIDES[c.species]; if (!k || c.isEgg) return null;
   const b = babyShare(c); if (b == null || b >= k) return null;
-  const m = c.motherId != null ? byId.get(c.motherId) : null;
+  let m = c.motherId != null ? byId.get(c.motherId) : null;
+  if ((!m || m.isEgg || m.diedOf) && c.fosterId != null) m = byId.get(c.fosterId);   // (an orphan rides its foster mother)
   if (!m || m.isEgg || m.diedOf || !onGround(m)) return null;
   if (c.riding === m.id) return (c.fullness ?? 1) < 0.3 ? null : m;      // hungry: climbs off to eat
   return (c.fullness ?? 1) >= HUNGRY_AT && Math.hypot(m.col - c.col, m.row - c.row) < 1 ? m : null; // climbs back on
@@ -70,7 +73,7 @@ export function guardSpot(c, all, byId, clock) {
 export function waitsToBeFed(c, all, byId, clock) {
   if (c.isEgg || (c.fullness ?? 1) < WAIT_FED) return false;
   if (lifeStage(c).id === "baby" && FEEDS[c.species]) {
-    const p = [c.motherId, c.fatherId].map(id => byId.get(id)).find(p => p && !p.isEgg && !p.diedOf && !isYoung(p));
+    const p = [c.motherId, c.fatherId, c.fosterId].map(id => byId.get(id)).find(p => p && !p.isEgg && !p.diedOf && !isYoung(p));
     return !!p;
   }
   if (c.species === "duskhowl" && guardSpot(c, all, byId, clock)) {
@@ -161,7 +164,7 @@ export function familyStep(creatures, before, clock, tick, floats) {
       continue;
     }
     if ((tick + (Number(c.id) || 0)) % 20 !== 0 || c.fullness < 0.6 || c.state !== "wander") continue;
-    const kids = creatures.filter(o => !o.isEgg && (o.motherId === c.id || o.fatherId === c.id) && lifeStage(o).id === "baby" && o.riding == null && (o.fullness ?? 1) < HUNGRY_AT);
+    const kids = creatures.filter(o => !o.isEgg && (o.motherId === c.id || o.fatherId === c.id || o.fosterId === c.id) && lifeStage(o).id === "baby" && o.riding == null && (o.fullness ?? 1) < HUNGRY_AT);
     const mate = c.mateId != null ? byId.get(c.mateId) : null;
     if (c.species === "duskhowl" && mate && !mate.isEgg && (mate.fullness ?? 1) < HUNGRY_AT && guardSpot(mate, creatures, byId, clock)) kids.push(mate);
     const d = kids.sort((a, b) => a.fullness - b.fullness)[0];
@@ -171,7 +174,38 @@ export function familyStep(creatures, before, clock, tick, floats) {
 }
 
 // Is an egg safe from raiders? (carried, or a parent right next to it)
-export function eggGuarded(egg, creatures) {
-  if (egg.carriedBy != null) return true;
-  return creatures.some(o => !o.isEgg && (o.id === egg.motherId || o.id === egg.fatherId) && !o.air && !o.perch && Math.hypot(o.col - egg.col, o.row - egg.row) < 2);
+export function eggGuarded(egg, creatures) { return !!eggGuardOf(egg, creatures); }
+// (Dec 26, Corban) Who stands guard over an egg: a parent within 2 tiles, or for Ramtarug any grown one of
+// the herd within 4. A guard doesn't make it safe: a raider has to beat it first (see predation)
+export function eggGuardOf(egg, creatures) {
+  if (egg.carriedBy != null) return creatures.find(o => o.id === egg.carriedBy) || null;
+  let best = null, bs = 0;
+  for (const o of creatures) {
+    if (o.isEgg || o.air || o.perch || o.diedOf || isYoung(o) || (o.hp ?? 1) < 0.2) continue;
+    const d = Math.hypot(o.col - egg.col, o.row - egg.row);
+    const ok = ((o.id === egg.motherId || o.id === egg.fatherId) && d < 2) || (egg.species === "ramtarug" && o.species === "ramtarug" && d < 4);
+    if (ok && (o.hp ?? 1) > bs) { bs = o.hp ?? 1; best = o; }
+  }
+  return best;
+}
+// (Dec 26, Corban) Orphans: a baby Ramtarug, Duskhowl or Possumbra whose parents are both gone is taken in
+// by a grown one of its kind (a female first, the nearest). Returns [creatures, texts]
+export const ADOPTS = new Set(["ramtarug", "duskhowl", "possumbra"]);
+export function adoptOrphans(creatures) {
+  const byId = new Map(creatures.map(c => [c.id, c])), alive = id => { const o = id != null ? byId.get(id) : null; return o && !o.isEgg && !o.diedOf ? o : null; };
+  let changed = null; const texts = [];
+  for (const c of creatures) {
+    if (!ADOPTS.has(c.species) || c.isEgg || c.diedOf || lifeStage(c).id !== "baby") continue;
+    if (alive(c.motherId) || alive(c.fatherId) || alive(c.fosterId)) continue;
+    let best = null, bs = Infinity;
+    for (const o of creatures) {
+      if (o.species !== c.species || o.isEgg || o.diedOf || isYoung(o)) continue;
+      const s = Math.hypot(o.col - c.col, o.row - c.row) + (o.sex === "F" ? 0 : 20);
+      if (s < bs) { bs = s; best = o; }
+    }
+    if (!best) continue;
+    (changed ||= new Map()).set(c.id, { ...c, fosterId: best.id, riding: null });
+    texts.push({ c, by: best, text: `${best.name} took in ${c.name}, an orphan` });
+  }
+  return [changed ? creatures.map(c => changed.get(c.id) || c) : creatures, texts];
 }

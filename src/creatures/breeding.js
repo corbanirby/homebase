@@ -104,7 +104,7 @@ function canBreed(c, clock) {
 }
 
 // A plain egg: every species' egg looks the same
-function makeEgg(mom, dad, col, row, clock) {
+export function makeEgg(mom, dad, col, row, clock) {
   const pick = c => (c.moves || [])[Math.floor(Math.random() * (c.moves || []).length)];
   const moves = [];
   for (const m of [pick(mom), pick(dad)]) if (m && !moves.some(x => x.id === m.id)) moves.push(m);
@@ -226,10 +226,13 @@ export function nestFinder(land) {
     if (!land) return { col: f.col, row: f.row };
     let best = null, bs = -1;
     const c0 = Math.floor(f.col), r0 = Math.floor(f.row);
-    for (let r = r0 - 4; r <= r0 + 4; r++) for (let c = c0 - 4; c <= c0 + 4; c++) {
+    const R = f.species === "shoalclaw" ? 8 : 4;
+    for (let r = r0 - R; r <= r0 + R; r++) for (let c = c0 - R; c <= c0 + R; c++) {
       const cell = land.cells[r]?.[c];
       if (!cell || cell.water || cell.edge || cell.mother || cell.veg >= 3) continue;
-      const fit = habitatFit(f, cell); if (fit < 0.45) continue;
+      // (Dec 26, Corban) a Shoalclaw lays in a burrow at the water's edge: land next to water
+      if (f.species === "shoalclaw" && ![[1,0],[-1,0],[0,1],[0,-1]].some(([dx, dy]) => land.cells[r + dy]?.[c + dx]?.water)) continue;
+      const fit = habitatFit(f, cell); if (fit < 0.45 && f.species !== "shoalclaw") continue;
       const score = fit + (cell.veg === 2 ? 0.3 : 0) - Math.hypot(c + 0.5 - f.col, r + 0.5 - f.row) * 0.05;
       if (score > bs) { bs = score; best = { col: c + 0.5, row: r + 0.5 }; }
     }

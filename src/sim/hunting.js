@@ -66,7 +66,12 @@ export function easeOf(h, o, creatures, land = null) {
   if (ratio > 1.15) return 0;                                      // too big to take on
   let e = (typeof want === "number" ? want : 1) * (1.4 - ratio);
   e *= 1 + (1 - (o.hp ?? 1));                                      // hurt
-  if (isYoung(o)) e *= 1.5; else if (isOld(o)) e *= 1.4;
+  // (Dec 26, Corban) a baby looks much easier, and more so with no parent (or foster) close by
+  if (lifeStage(o).id === "baby") {
+    e *= 2.5;
+    const near = creatures.some(p => (p.id === o.motherId || p.id === o.fatherId || p.id === o.fosterId) && !p.isEgg && !p.diedOf && Math.hypot(p.col - o.col, p.row - o.row) < 4);
+    if (!near) e *= 1.6;
+  } else if (isYoung(o)) e *= 1.5; else if (isOld(o)) e *= 1.4;
   if (o.asleep) e *= 1.5;
   const g = guardianOf(o, creatures); if (g) { if ((h.beatenBy || []).includes(g.id)) return 0; e *= 0.15; }
   e /= 1 + Math.hypot(o.col - h.col, o.row - h.row) / 8;          // close by
@@ -85,6 +90,18 @@ export function pickPrey(h, creatures, land = null) {
     if (!hurts.has(o.species)) hurts.set(o.species, canHurt(h, o)); if (!hurts.get(o.species)) continue;
     be = e; best = o; }
   return best;
+}
+
+// (Dec 26, Corban) A raider going for a guarded egg has to get past the guard first: a scuffle until
+// one side gives up at half health (nobody dies). Win and it eats the egg; lose and it backs off and never
+// tries that guard again. Experience as for fights at home: the winner 2 wins' worth, the loser 1.
+export function resolveEggRaid(raider, guard) {
+  const r = scuffle(raider, guard, { giveUpAt: 0.5, maxRounds: 30 });
+  const learn = (c, xp) => { if (!xp) return {}; const g = addXp(c, Math.max(1, Math.round(xp))), up = levelUpMoves(c, g.level); return { xp: g.xp, level: g.level, moves: up.moves, learned: up.learned }; };
+  const won = r.winner === "a";
+  const a = { ...raider, stalk: null, hp: Math.max(0.05, Math.min(raider.hp ?? 1, r.aHp)), ...learn(raider, r.aXp * (won ? 2 : 1)), ...(won ? {} : { beatenBy: [...new Set([...(raider.beatenBy || []), guard.id])], huntRest: null }) };
+  const b = { ...guard, hp: Math.max(0.05, Math.min(guard.hp ?? 1, r.bHp)), ...learn(guard, r.bXp * (won ? 1 : 2)) };
+  return { raider: a, guard: b, won };
 }
 
 // The hunt itself. Returns { changes: Map(id -> creature), killed: id|null, text, kind }

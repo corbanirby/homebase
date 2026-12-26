@@ -773,6 +773,12 @@ Already decided before this stage: predation at home (Nov 23: only when nearly s
 2. **Hunting at home.** When a hunter hunts (only when starving, as now, or whenever it's hungry?), how it picks prey, how often, the warning you get, whether your own creatures hunt each other, and whether that can kill a favourite.
 3. **How prey stays alive.** Alarm calls that warn others, herding together, running for cover or a shelter, playing dead, outrunning, parents and groups defending, being too big or too tough to bother with.
 4. **Eggs and young.** Egg raiding, nest guarding, how exposed young ones are, what happens to orphans.
+   **Decided and built Dec 26 (Corban):**
+   - **Raiders take eggs whenever they're hungry.** Possumbra and Clattershell go for eggs below 60% full, easy food or not, eggs within about 8 tiles first (before, they only raided below half full with no bugs about, so almost never). Also while you're away.
+   - **A guarded egg isn't safe, just harder.** A guard is a parent within 2 tiles or, for Ramtarug, any grown one of the herd within 4. The raider has to beat the guard in a scuffle to half health (nobody dies; Corban asked whether it should be to the death — scuffle for now, open to change). Win and it eats the egg; lose and it backs off and never tries that guard again. Winner 2 wins' experience, loser 1.
+   - **Shoalclaw lay in a burrow at the water's edge** (land next to water, within about 8 tiles) instead of carrying their eggs, so a Possumbra can raid them. Eggs already carried in old saves stay carried until they hatch.
+   - **Orphans:** a baby Ramtarug, Duskhowl or Possumbra with both parents gone is taken in by a grown one of its kind (a female first, the nearest): it follows, rides (Possumbra) and is fed and guarded by its foster parent. Other species fend for themselves.
+   - **Babies look much easier to hunters:** ×2.5 (adolescents stay ×1.5), and ×1.6 more with no parent or foster parent within 4 tiles.
 5. **Competing.** Food fights (already in), a pecking order that lasts, territory (a favourite spot defended), what crowding does to tempers.
 6. **Living together.** Groups and herds at home, mixed-species partners (one eats the other's ticks, one warns the other), friends and rivals between particular creatures, play.
 7. **Scavenging and remains.** Who eats remains and in what order, fights at a carcass.

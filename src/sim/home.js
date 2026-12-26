@@ -14,7 +14,7 @@ import { addXp, strengthOf } from "../creatures/leveling.js";
 import { battleStats } from "../battle/engine.js";
 import { levelUpMoves } from "../battle/moves.js";
 import { scuffle } from "./scuffle.js";
-import { PREY, HUNT_AT, isHunter, pickPrey, resolveHunt, hasEasyFood, eatGlimmerwick } from "./hunting.js";
+import { PREY, HUNT_AT, isHunter, pickPrey, resolveHunt, hasEasyFood, eatGlimmerwick, resolveEggRaid } from "./hunting.js";
 import { eatCritters, countOn, surfaceStep, JAR_MAX, jarCount, critterName, reachOf, PER_CRITTER } from "./critters.js";
 import { dietOf, SCROUNGE, SCROUNGE_YIELD } from "../creatures/diet.js";
 import { SOILS } from "../world/land.js";
@@ -24,7 +24,7 @@ import { sky } from "../world/sky.js";
 import { perchBird, birdStep } from "./birds.js";
 import { shelterOf, findShelter, shelterPos } from "./shelter.js";
 import { habitStep } from "./habits.js";
-import { rideMother, familyGoal, familyStep, waitsToBeFed, guardSpot, eggGuarded } from "./family.js";
+import { rideMother, familyGoal, familyStep, waitsToBeFed, guardSpot, eggGuarded, eggGuardOf, adoptOrphans } from "./family.js";
 import { tickStatuses, restoreStamina, canHeal } from "../battle/statuses.js";
 
 const STAGE_SPEED = { baby: 0.6, adolescent: 0.85, adult: 1, elder: 0.7 };
@@ -423,7 +423,9 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
   }
 
   // Riders onto their mothers, carried eggs with theirs, and food brought to the young (part 8)
-  const fam = familyStep(moved, creatures, clock, tick, newFloats);
+  let fam = familyStep(moved, creatures, clock, tick, newFloats);
+  // (Dec 26) orphaned babies are taken in by a grown one of their kind (checked now and then)
+  if (tick % 60 === 0) { const [f2, adopted] = adoptOrphans(fam); fam = f2; for (const a of adopted) newFloats.push({ id: newId(), col: a.c.col, row: a.c.row - 0.6, text: a.text, color: "#fde68a", tick }); }
   // Kudzoons slowly smother the plants right next to them (trees much more slowly)
   const kz = fam.filter(c => !c.isEgg && dietOf(c).sun);
   // (marked here; the plants' own growth does the smothering, as next to grown kudzu)
@@ -539,7 +541,7 @@ function foodFights(creatures, plants, clock, tick, floats, events) {
 // retreats hurt, won't hunt for a couple of hours, and never goes after that one again.
 // Egg raiders (Possumbra, Clattershell) take an unguarded egg; bug-eaters can dig up a pupa they can
 // reach, but a Glimmerwick pupa is toxic: the eater is poisoned and never eats one again.
-const STALK_MS = 10 * 60000, HUNT_REST = 2 * HOUR;
+const STALK_MS = 10 * 60000, EGG_STALK_MS = 2 * 60000, HUNT_REST = 2 * HOUR;
 export function predation(creatures, plants, remains, clock, tick, floats, events, critters = null, land = null) {
   const changed = new Map(), gone = new Set();
   const cur = c => changed.get(c.id) || c;
@@ -547,21 +549,28 @@ export function predation(creatures, plants, remains, clock, tick, floats, event
     if (c0.isEgg || gone.has(c0.id)) continue;
     const c = cur(c0), hunts = isHunter(c), eggEater = !!PREY[c.species]?.eggs, bugs = eatsBugs(c);
     if (!hunts && !eggEater && !bugs) continue;
-    if (c.fullness >= HUNT_AT || (c.huntRest || 0) > clock || c.diedOf) { if (c.stalk) changed.set(c.id, { ...c, stalk: null }); continue; }
+    // (Dec 26, Corban) an egg raider takes eggs whenever it's hungry (below 60%), easy food or not
+    const eggHungry = eggEater && c.fullness < HUNGRY_AT;
+    if ((c.fullness >= HUNT_AT && !eggHungry) || (c.huntRest || 0) > clock || c.diedOf) { if (c.stalk) changed.set(c.id, { ...c, stalk: null }); continue; }
     if ((tick + c.id) % 40 !== 0 && !c.stalk) continue;          // looks around now and then
-    if (hasEasyFood(c, plants, remains, critters)) { if (c.stalk) changed.set(c.id, { ...c, stalk: null }); continue; }
+    const dist = o => Math.hypot(o.col - c.col, o.row - c.row);
+    const eggOk = o => o.isEgg && !gone.has(o.id) && !(c.beatenBy || []).includes(eggGuardOf(o, creatures.map(cur))?.id ?? -1);
+    // (eggs within about 8 tiles come first)
+    const nearEgg = eggHungry && !c.stalk ? creatures.map(cur).filter(o => eggOk(o) && dist(o) < 8).sort((a, b) => dist(a) - dist(b))[0] : null;
+    const onEgg = c.stalk && creatures.some(o => o.id === c.stalk.id && o.isEgg);   // (already after an egg: keeps at it)
+    if (!nearEgg && !onEgg && (c.fullness >= HUNT_AT || hasEasyFood(c, plants, remains, critters))) { if (c.stalk) changed.set(c.id, { ...c, stalk: null }); continue; }
     let prey = c.stalk ? creatures.map(cur).find(o => o.id === c.stalk.id && !gone.has(o.id) && !o.diedOf) : null;
     if (!prey) {
       const live = creatures.map(cur).filter(o => o.id !== c.id && !gone.has(o.id) && !o.diedOf);
-      const dist = o => Math.hypot(o.col - c.col, o.row - c.row);
-      prey = live.find(o => canReachPupa(c, o) && !(c.avoid || []).includes(o.species))
-        || (eggEater ? live.filter(o => o.isEgg && !eggGuarded(o, creatures)).sort((a, b) => dist(a) - dist(b))[0] : null)
+      prey = nearEgg
+        || live.find(o => canReachPupa(c, o) && !(c.avoid || []).includes(o.species))
+        || (eggEater ? live.filter(eggOk).sort((a, b) => dist(a) - dist(b))[0] : null)
         || (hunts ? pickPrey(c, live, land) : null);
       if (!prey) continue;
       changed.set(c.id, { ...c, stalk: { id: prey.id, at: clock } });
       continue;
     }
-    if (clock - c.stalk.at < STALK_MS) continue;
+    if (clock - c.stalk.at < (prey.isEgg ? EGG_STALK_MS : STALK_MS)) continue;
     if (isPupa(prey)) {
       // A pupa can't run or fight back: if the hunter can still reach it, it's eaten
       if (!canReachPupa(c, prey)) { changed.set(c.id, { ...c, stalk: null }); continue; }
@@ -574,10 +583,19 @@ export function predation(creatures, plants, remains, clock, tick, floats, event
       continue;
     }
     if (prey.isEgg) {
-      if (eggGuarded(prey, creatures)) { changed.set(c.id, { ...c, stalk: null }); continue; } // (a parent's by it now)
+      // (Dec 26) a guard by the egg: the raider has to beat it first
+      const guard = eggGuardOf(prey, creatures.map(cur));
+      if (guard) {
+        const r = resolveEggRaid(c, guard); changed.set(guard.id, r.guard);
+        if (!r.won) { changed.set(c.id, { ...r.raider, state: "wander", targetId: null, huntRest: clock + HUNT_REST });
+          const text = `${guard.name} drove ${c.name} away from the eggs`;
+          floats.push({ id: newId(), col: prey.col, row: prey.row - 0.6, text, color: "#fde68a", tick }); events.push({ type: "eggDefended", text, tick }); continue; }
+        changed.set(c.id, r.raider);
+      }
+      const c2 = cur(c);
       gone.add(prey.id);
-      changed.set(c.id, { ...c, stalk: null, fullness: Math.min(1, c.fullness + 0.5), state: "wander", targetId: null });
-      const text = `${c.name} ate an egg`;
+      changed.set(c.id, { ...c2, stalk: null, fullness: Math.min(1, c2.fullness + 0.5), state: "wander", targetId: null });
+      const text = guard ? `${c.name} got past ${guard.name} and ate an egg` : `${c.name} ate an egg`;
       floats.push({ id: newId(), col: prey.col, row: prey.row - 0.6, text, color: "#fca5a5", tick }); events.push({ type: "eggEaten", text, tick });
       continue;
     }

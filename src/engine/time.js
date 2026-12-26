@@ -9,7 +9,25 @@ import { pupaCellAt } from "../sim/pupa.js";
 import { HOUR, HUNGRY_AT, WEAK_AT, habitatFit, hungerRate } from "../creatures/resident.js";
 import { stepBreeding, nestFinder } from "../creatures/breeding.js";
 import { stepMortality, applyDeaths, stepRemains } from "../creatures/death.js";
-import { awayHunts } from "../sim/hunting.js";
+import { awayHunts, PREY, resolveEggRaid } from "../sim/hunting.js";
+import { eggGuardOf, adoptOrphans } from "../sim/family.js";
+// Egg raiders below 60% full find an egg within about 8 tiles now and then (about once an hour)
+function awayEggRaids(creatures, sliceMs) {
+  let list = creatures; const lines = [], chance = Math.min(1, sliceMs / 3600000);
+  for (const r0 of creatures) {
+    const c = list.find(o => o.id === r0.id);
+    if (!c || c.isEgg || c.diedOf || !PREY[c.species]?.eggs || (c.fullness ?? 1) >= HUNGRY_AT || (c.hp ?? 1) < 0.3 || Math.random() > chance) continue;
+    const egg = list.filter(o => o.isEgg && Math.hypot(o.col - c.col, o.row - c.row) < 8 && !(c.beatenBy || []).includes(eggGuardOf(o, list)?.id ?? -1))
+      .sort((a, b) => Math.hypot(a.col - c.col, a.row - c.row) - Math.hypot(b.col - c.col, b.row - c.row))[0];
+    if (!egg) continue;
+    const guard = eggGuardOf(egg, list); let raider = c;
+    if (guard) { const r = resolveEggRaid(c, guard); list = list.map(o => o.id === guard.id ? r.guard : o.id === c.id ? r.raider : o);
+      if (!r.won) { lines.push(`${guard.name} drove ${c.name} away from the eggs`); continue; } raider = r.raider; }
+    list = list.filter(o => o.id !== egg.id).map(o => o.id === c.id ? { ...raider, fullness: Math.min(1, (raider.fullness ?? 0) + 0.5) } : o);
+    lines.push(guard ? `${c.name} got past ${guard.name} and ate an egg` : `${c.name} ate an egg`);
+  }
+  return { creatures: list, lines };
+}
 import { kudzoonStep } from "../sim/kudzoon.js";
 import { tickStatuses, restoreStamina, canHeal } from "../battle/statuses.js";
 
@@ -109,6 +127,9 @@ export function catchUp(state, land, ms, now = Date.now()) {
     }
     // Hunting (stage 15): hungry hunters with no easy food may hunt, the same as while you play
     { const h = awayHunts(creatures, plants, rest.remains, critters, slice, land); creatures = h.creatures; hunts.push(...h.lines); }
+    // (Dec 26) egg raiders take eggs while you're away too, past a guard only if they win; orphans are taken in
+    { const r = awayEggRaids(creatures, slice); creatures = r.creatures; hunts.push(...r.lines); }
+    { const [c2, adopted] = adoptOrphans(creatures); creatures = c2; hunts.push(...adopted.map(a => a.text)); }
     // Kudzoon: browsing and leaf beetles
     creatures = kudzoonStep(creatures, critters, slice).creatures;
     // Pairs court, lay and eggs hatch
