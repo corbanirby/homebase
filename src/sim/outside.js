@@ -558,7 +558,7 @@ export function wildPlants(world, now = Date.now()) {
 }
 export function nearWildPlant(state, now = Date.now()) {
   const p = state.trip.player;
-  return wildPlants(state.world, now).map(pl => ({ pl, d: Math.hypot(pl.col - p.col, pl.row - p.row) })).filter(x => x.d < (x.pl.inWater ? 1.5 : 1.1))   // (algae in the water: reached from the bank).sort((a, b) => a.d - b.d)[0]?.pl || null;
+  return wildPlants(state.world, now).map(pl => ({ pl, d: Math.hypot(pl.col - p.col, pl.row - p.row) })).filter(x => x.d < (x.pl.inWater ? 1.5 : 1.1)).sort((a, b) => a.d - b.d)[0]?.pl || null;   // (algae in the water: reached from the bank)
 }
 // Picking a wild plant: food plants give 2–3, pod plants 1–3 pods. It regrows in a few days.
 export function pickWild(world, pl, speed = 1, now = Date.now()) {
