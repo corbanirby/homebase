@@ -164,7 +164,10 @@ export function familyStep(creatures, before, clock, tick, floats) {
       continue;
     }
     if ((tick + (Number(c.id) || 0)) % 20 !== 0 || c.fullness < 0.6 || c.state !== "wander") continue;
-    const kids = creatures.filter(o => !o.isEgg && (o.motherId === c.id || o.fatherId === c.id || o.fosterId === c.id) && lifeStage(o).id === "baby" && o.riding == null && (o.fullness ?? 1) < HUNGRY_AT);
+    const kids = creatures.filter(o => !o.isEgg && o.riding == null && (o.fullness ?? 1) < HUNGRY_AT && (
+      ((o.motherId === c.id || o.fatherId === c.id || o.fosterId === c.id) && lifeStage(o).id === "baby")
+      // (Dec 26, Corban) the pack brings food to hungry adolescent Duskhowl too, any of them within 12 tiles
+      || (c.species === "duskhowl" && o.species === "duskhowl" && lifeStage(o).id === "adolescent" && Math.hypot(o.col - c.col, o.row - c.row) < 12)));
     const mate = c.mateId != null ? byId.get(c.mateId) : null;
     if (c.species === "duskhowl" && mate && !mate.isEgg && (mate.fullness ?? 1) < HUNGRY_AT && guardSpot(mate, creatures, byId, clock)) kids.push(mate);
     const d = kids.sort((a, b) => a.fullness - b.fullness)[0];

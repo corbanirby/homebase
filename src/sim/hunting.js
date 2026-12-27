@@ -34,7 +34,9 @@ export const PREY = {
 };
 export const GUARDS = new Set(["ramtarug", "possumbra", "duskhowl"]);
 const FLYERS = new Set(["scuffinch"]);
-export const isHunter = c => !!PREY[c.species] && !c.isEgg && !isYoung(c);
+// (Dec 26, Corban) Adolescents hunt too, but only small prey (real coyote pups start on mice and bugs)
+export const YOUNG_PREY = { duskhowl: ["scuffinch", "flintback"] };
+export const isHunter = c => !!PREY[c.species] && !c.isEgg && (!isYoung(c) || (lifeStage(c).id === "adolescent" && !!YOUNG_PREY[c.species]));
 const PREY_MEALS = { small: 2, medium: 4, large: 6 };   // meals a kill is worth, by the prey's appetite
 const bodySize = c => (SPECIES[c.species]?.sizeMul || 1) * (c.dna?.size || 1) * (lifeStage(c).scale || 1);
 const isYoung = c => ["baby", "adolescent"].includes(lifeStage(c).id);
@@ -70,6 +72,7 @@ export function easeOf(h, o, creatures, land = null, clock = null) {
   const wc = inWater(land, o); if (wc?.water && !(wc.shallow && h.species === "possumbra")) return 0;                // up a tree: only a bird can get at it
   if ((h.beatenBy || []).includes(o.id) || (h.avoid || []).includes(o.species)) return 0;
   if (want === "young" && !isYoung(o)) return 0;
+  if (isYoung(h) && !(YOUNG_PREY[h.species] || []).includes(o.species)) return 0;   // (an adolescent: small prey only)
   if (want === "grown" && isYoung(o)) return 0;
   const ratio = bodySize(o) / Math.max(0.05, bodySize(h));
   if (ratio > 1.15) return 0;                                      // too big to take on
