@@ -92,7 +92,9 @@ export const areaLevel = (world, k) => world?.lv?.[k] ?? Math.max(1, areaPotenti
 // The level where you are (Dec 9): zone levels blended over the tiles within 6 of the spot, nearer
 // ones counting more, so levels ramp across a border over about a dozen tiles instead of jumping.
 // Deep inside a zone it's just that zone's level.
-const BLEND_R = 6;
+// (Dec 26, Corban: levels jumped 30-40 across a border when one zone was hunted down and the next
+// wasn't) Blended over 14 tiles now, so the change is spread over about 28 tiles of walking.
+const BLEND_R = 14;
 export function levelAt(world, col, row) {
   const c0 = Math.floor(col), r0 = Math.floor(row); let sum = 0, wsum = 0;
   for (let dr = -BLEND_R; dr <= BLEND_R; dr++) for (let dc = -BLEND_R; dc <= BLEND_R; dc++) {
@@ -104,7 +106,10 @@ export function levelAt(world, col, row) {
 // A battle won or a creature caught here: the strong are thinned out and young ones fill in
 export function disturbArea(world, col, row) {
   const k = zoneKey(col, row), L = areaLevel(world, k);
-  return { ...world, lv: { ...(world.lv || {}), [k]: Math.max(1, L - (1 + 0.03 * L)) } };
+  const drop = 1 + 0.03 * L, lv = { ...(world.lv || {}), [k]: Math.max(1, L - drop) };
+  // (Dec 26) the neighbouring zones feel it too: a third as much (the strong ones roam across)
+  for (const nk of zoneOf(k)?.nb || []) lv[nk] = Math.max(1, areaLevel(world, nk) - drop / 3);
+  return { ...world, lv };
 }
 // ─── Creatures you release, and the populations they start (decided Dec 4) ───
 // A released creature lives on in the zone where you let it go, as itself. Each time a
@@ -162,6 +167,14 @@ export function regrowPops(world, now = Date.now(), speed = 1) {
   for (let t = Math.min(days, 60); t > 0; t -= 0.25) intro = stepIntro(intro, Math.min(0.25, t));
   const lv = {};
   for (const z of zones().list) lv[z.key] = growLevel(areaLevel(world, z.key), areaPotential(z.key), days);
+  // (Dec 26, Corban) Creatures wander between neighbouring zones, so levels even out across borders:
+  // each day a zone moves about a quarter of the way toward the average of its neighbours
+  for (let t = Math.min(days, 30); t > 0; t -= 0.25) {
+    const k = 0.25 * Math.min(0.25, t), next = {};
+    for (const z of zones().list) { const nb = (z.nb || []).filter(n => lv[n] != null); if (!nb.length) { next[z.key] = lv[z.key]; continue; }
+      const avg = nb.reduce((a, n) => a + lv[n], 0) / nb.length; next[z.key] = Math.max(1, lv[z.key] + (avg - lv[z.key]) * k); }
+    Object.assign(lv, next);
+  }
   const gone = [], released = [];
   for (const r0 of world.released || []) {
     const age = r0.age + days * DAY; if (age >= r0.maxAge) { gone.push({ id: r0.id, cause: "old age" }); continue; }
