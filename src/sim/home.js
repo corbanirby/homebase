@@ -286,6 +286,12 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
       if (f) { cs = "seek"; targetId = f.plant.id; path = f.path; }
       else if (cs === "seek") { cs = "wander"; targetId = null; path = null; }
     }
+    // (Dec 26, Corban) a scavenger that comes across remains within about 6 tiles eats whenever it's below 90%
+    else if (!pupa && cs === "wander" && fullness < 0.9 && dietOf(c).remains && !c.asleep && (tick + c.id) % 30 === 0
+      && plants.some(p => p._remains && p.energy > 0.2 && Math.hypot(p.col - col, p.row - row) < 6)) {
+      const f = findFood({ ...c, col, row, _clock: clock, _diet: { remains: true } }, plants.filter(p => p._remains && Math.hypot(p.col - col, p.row - row) < 6), map, Math.floor(player.col) + "," + Math.floor(player.row));
+      if (f && f.path.length <= 10) { cs = "seek"; targetId = f.plant.id; path = f.path; }
+    }
     if (cs === "seek") {
       const t = plants.find(p => p.id === targetId);
       if (!t || !(edible(c, t) || edible({ ...c, _scrounge: true }, t))) { cs = "wander"; targetId = null; path = null; wanderTimer = 0; }

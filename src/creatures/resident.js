@@ -11,7 +11,8 @@ export const HOUR = 60 * 60 * 1000, DAY = 24 * HOUR;
 export const STARVE_MS = 48 * HOUR;   // full to empty for a medium eater with average metabolism (one meal a day)
 // Appetite: meals a day by the species' size (a meal fills half the stomach)
 // gorger (Duskhowl, Nov 29): feasts then fasts, like a real coyote: slow to get hungry, and a kill fills it
-export const APPETITE = { small: 0.6, medium: 1, large: 1.5, gorger: 0.5 };
+// (Dec 26, Corban: gorger 0.5 -> 0.8, full to empty in about 2.5 days, so a grown Duskhowl hunts about once a day)
+export const APPETITE = { small: 0.6, medium: 1, large: 1.5, gorger: 0.8 };
 // How fast it gets hungry: fullness lost per ms
 // Saves from before Nov 23: the metabolism gene ran 0.4–1.6; squeeze it into 0.75–1.25
 const squeezeMeta = v => (v == null ? v : 1 + (v - 1) * (0.25 / 0.6));
