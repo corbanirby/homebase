@@ -15,7 +15,7 @@ import { battleStats } from "../battle/engine.js";
 import { levelUpMoves } from "../battle/moves.js";
 import { scuffle } from "./scuffle.js";
 import { PREY, HUNT_AT, isHunter, pickPrey, resolveHunt, hasEasyFood, eatGlimmerwick, resolveEggRaid } from "./hunting.js";
-import { eatCritters, countOn, surfaceStep, JAR_MAX, jarCount, critterName, reachOf, PER_CRITTER, DIGGERS, DUG, DUG_MS } from "./critters.js";
+import { eatCritters, countOn, surfaceStep, JAR_MAX, jarCount, critterName, reachOf, PER_CRITTER, DIGGERS, DUG, DUG_MS, surfaceShare } from "./critters.js";
 import { dietOf, SCROUNGE, SCROUNGE_YIELD } from "../creatures/diet.js";
 import { SOILS } from "../world/land.js";
 import { movePlayer, softCollide, bodyRadius } from "./movement.js";
@@ -85,6 +85,9 @@ function findFood(c, plants, map, avoid = null) {
 // dtMs is how much world time this step stands for (TICK_MS, times the test speed).
 // (Dec 22) Walking somewhere with someone standing in the way: it goes round them, turning
 // toward whichever side is clearer, instead of pushing into them
+// Stirred up by a grazing Ramtarug: the bugs that live in the grass (Dec 28)
+const FLUSH_KINDS = ["cricket", "beetle", "worm", "grub"];
+const flushKeys = r => { const out = [], c0 = Math.floor(r.col), r0 = Math.floor(r.row); for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) out.push((c0 + dc) + "," + (r0 + dr)); return out; };
 const steerSide = new Map();
 function steerRound(c, col, row, mx, my, creatures) {
   const m = Math.hypot(mx, my); if (m < 1e-6) return [mx, my];
@@ -125,8 +128,12 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
   const beetlesEaten = new Map();   // Kudzoon id -> beetles eaten off it this tick
   // (Dec 26, Corban) A grazing Ramtarug stirs up crickets and beetles: a Scuffinch by it eats them, and picks
   // pests off the Ramtarug while it's there (a little health back), like cattle egrets and oxpeckers
-  for (const r of creatures) if (r.species === "ramtarug" && r.state === "eat" && !r.isEgg && !r.diedOf && !r.asleep)
-    plants.push({ id: "fl:" + r.id, rid: r.id, _critter: true, _flush: true, species: "flushed bugs", col: r.col, row: r.row, stage: 3, energy: 1 });
+  // (Dec 28, Corban) The bugs it stirs up are the real ones living under and around it (its tile and the 8
+  // next to it): a grazing Ramtarug makes them easy to find in one place, but ground eaten bare has none
+  for (const r of creatures) if (r.species === "ramtarug" && r.state === "eat" && !r.isEgg && !r.diedOf && !r.asleep) {
+    const keys = flushKeys(r), n = keys.reduce((t, k) => t + FLUSH_KINDS.reduce((a, kind) => a + Math.floor((critters[k]?.[kind] || 0) * surfaceShare(kind)), 0), 0);
+    if (n >= 3) plants.push({ id: "fl:" + r.id, rid: r.id, keys, n, _critter: true, _flush: true, species: "flushed bugs", col: r.col, row: r.row, stage: 3, energy: 1 });
+  }
   // (Dec 28) the land's own grown trees give sap too, when anyone here drinks it
   if (land && creatures.some(c => !c.isEgg && dietOf(c).sap.length)) plants.push(...treeSapPlants(land));
   const pestsPicked = new Set();
@@ -316,8 +323,12 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
         biteTimer = 0;
         if (t._flush) {
           // (Dec 26) bugs stirred up by a grazing Ramtarug: a few a bite, and it picks pests off the Ramtarug
-          const n = Math.min(4, Math.floor((0.98 - fullness) / PER_CRITTER));
-          if (n > 0) { fullness += n * PER_CRITTER; pestsPicked.add(t.rid); }
+          // (Dec 28) taken from the colonies round the Ramtarug, up to 4 a bite
+          let want = Math.min(4, Math.floor((0.98 - fullness) / PER_CRITTER)), got = 0;
+          for (const k of t.keys) { if (want <= 0) break; const r = eatCritters(critters, k, FLUSH_KINDS.filter(x => (SPECIES[c.species]?.critters || []).includes(x)), 0.98 - want * PER_CRITTER, 0.98, reachOf(c.species));
+            critters = r.colonies; got += r.eaten; want -= r.eaten; if (r.eaten) surfacedEaten.add(k); }
+          if (got > 0) { fullness += got * PER_CRITTER; pestsPicked.add(t.rid); }
+          plants = plants.map((p, j) => j === i ? { ...p, n: (t.n || 0) - got, energy: (t.n || 0) - got >= 3 && got > 0 ? 1 : 0 } : p);
         } else         if (t._beetles) {
           // (Dec 25) picking leaf beetles off a Kudzoon's leaves
           const n = Math.min(Math.floor(t.n), Math.floor((0.98 - fullness) / PER_CRITTER));
