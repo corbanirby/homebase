@@ -1,10 +1,19 @@
 // (Dec 28, Corban) Thrummet drink sap from any grown tree in the homebase, not only the oaks and pines
 // you planted: the trees that grow up on the land itself (a tree tile) count too. Pine on sandy ground,
 // oak elsewhere. Each tree's sap refills over a day, like a planted tree's. How much is left in each
-// is kept while the game runs (a reload starts them full).
+// is saved with the game (state.treeSap; Dec 28, Corban), so a reload doesn't refill them.
 import { PLANT_SPECIES } from "./plants.js";
 const H = 3600000;
 const SAP = new Map();   // "col,row" -> { e, at }
+let loaded = false;
+// Pick up what the save had, once (before the first use after loading)
+export function loadTreeSap(saved) { if (loaded) return; loaded = true; for (const [k, v] of Object.entries(saved || {})) if (v && v.e < 1) SAP.set(k, v); }
+// For the save: only trees that aren't full
+export function savedTreeSap(now = Date.now()) {
+  const out = {};
+  for (const [k, v] of SAP) { const e = Math.min(1, v.e + (now - v.at) / (24 * H)); if (e < 0.999) out[k] = { e: +e.toFixed(3), at: now }; }
+  return out;
+}
 
 const isTreeCell = cell => cell && !cell.water && !cell.edge && !cell.mother && !cell.landDoor && cell.veg >= 3 && cell.wet < 0.72 && !(cell.soil === "rocky" && cell.veg <= 1);
 

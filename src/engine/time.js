@@ -1,7 +1,7 @@
 import { reserveNames } from "../creatures/resident.js";
 import { MAX_CATCHUP_MS } from "../config.js";
 import { growPlants, eatPlant } from "../plants/plants.js";
-import { treeSapPlants, keepTreeSap } from "../plants/treesap.js";
+import { treeSapPlants, keepTreeSap, loadTreeSap, savedTreeSap } from "../plants/treesap.js";
 import { growCritters, eatCritters, countOn, reachOf, PER_CRITTER, DIGGERS, DUG, DUG_MS } from "../sim/critters.js";
 import { dietOf, SCROUNGE, SCROUNGE_YIELD } from "../creatures/diet.js";
 import { sunGain } from "../sim/home.js";
@@ -47,7 +47,7 @@ export function catchUp(state, land, ms, now = Date.now()) {
   if (ms < 1000) return { state, report: null, plantStats };
 
   let plants = state.plants, critters = state.critters || {};
-  const treesFor = at => state.creatures.some(c => !c.isEgg && dietOf(c).sap.length) ? treeSapPlants(land, at) : [];   // (Dec 28: land trees give sap too)
+  const treesFor = at => (loadTreeSap(state.treeSap), 0) || state.creatures.some(c => !c.isEgg && dietOf(c).sap.length) ? treeSapPlants(land, at) : [];   // (Dec 28: land trees give sap too)
   const grew = [], weakNow = new Set();
   let meals = 0;
   let creatures = state.creatures.map(c => ({ ...c }));
@@ -167,7 +167,7 @@ export function catchUp(state, land, ms, now = Date.now()) {
   const byStage = {};
   for (const g of grew) { const m = g.match(/^(.*) grew into (an? .*)$/); if (m) (byStage[m[2]] = byStage[m[2]] || []).push(m[1]); }
   for (const [st, names] of Object.entries(byStage)) lines.push(`${listNames(names)} grew into ${names.length === 1 ? st : st.replace(/^an? /, "") + "s"}`);
-  return { state: { ...state, ...rest, plants, critters, surfaced: [], creatures, clock: (state.clock || 0) + ms }, report: { awayMs: ms, lines }, plantStats };
+  return { state: { ...state, ...rest, plants, critters, surfaced: [], creatures, clock: (state.clock || 0) + ms, treeSap: savedTreeSap(now) }, report: { awayMs: ms, lines }, plantStats };
 }
 
 // "A", "A and B", "A, B and C"

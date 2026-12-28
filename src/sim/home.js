@@ -24,7 +24,7 @@ import { sky } from "../world/sky.js";
 import { perchBird, birdStep } from "./birds.js";
 import { shelterOf, findShelter, shelterPos } from "./shelter.js";
 import { habitStep } from "./habits.js";
-import { treeSapPlants, keepTreeSap } from "../plants/treesap.js";
+import { treeSapPlants, keepTreeSap, loadTreeSap, savedTreeSap } from "../plants/treesap.js";
 import { stepTies, stepPlay, stepLookouts, playMove, isLookout, isFriend, isRival, addTie, soundAlarm } from "./together.js";
 import { rideMother, familyGoal, familyStep, waitsToBeFed, guardSpot, eggGuarded, eggGuardOf, adoptOrphans } from "./family.js";
 import { tickStatuses, restoreStamina, canHeal } from "../battle/statuses.js";
@@ -135,7 +135,7 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
     if (n >= 3) plants.push({ id: "fl:" + r.id, rid: r.id, keys, n, _critter: true, _flush: true, species: "flushed bugs", col: r.col, row: r.row, stage: 3, energy: 1 });
   }
   // (Dec 28) the land's own grown trees give sap too, when anyone here drinks it
-  if (land && creatures.some(c => !c.isEgg && dietOf(c).sap.length)) plants.push(...treeSapPlants(land));
+  if (land && creatures.some(c => !c.isEgg && dietOf(c).sap.length)) { loadTreeSap(state.treeSap); plants.push(...treeSapPlants(land)); }
   const pestsPicked = new Set();
   let newFloats = floats.filter(f => tick - f.tick < 45);
   const newEvents = [];
@@ -487,7 +487,7 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
 
   return {
     ...state, clock, player,
-    plants: (keepTreeSap(plants), plants.filter(p => !p._remains && !p._critter && !p._treeSap)), critters, surfaced, jar,
+    plants: (keepTreeSap(plants), plants.filter(p => !p._remains && !p._critter && !p._treeSap)), treeSap: tick % 60 === 0 ? savedTreeSap() : state.treeSap, critters, surfaced, jar,
     remains: (state.remains || []).map(r => { const f = plants.find(p => p._remains && p.id === r.id); return f ? { ...r, energy: f.energy < r.energy ? 0 : r.energy } : r; }), // one meal: eaten from once, they're gone
     creatures: softCollide(fought, player, map), props,
     floats: newFloats, events: [...events.slice(-30), ...newEvents], tick,
