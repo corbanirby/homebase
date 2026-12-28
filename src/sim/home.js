@@ -41,7 +41,10 @@ function feedOn(c, p) {
   const d = c._diet || dietOf(c);
   if (p._beetles) return d.critters.includes("beetle") && p.n >= 3 ? "beetles" : null;
   if (p._flush) return c.species === "scuffinch" ? "flush" : null;
-  if (p._critter) { const reach = reachOf(c.species); return d.critters.reduce((t, k) => t + Math.floor((p.col_?.[k] || 0) * reach(k, p.key)), 0) >= 3 ? "critters" : null; }
+  if (p._critter) {
+    // (Dec 28, Corban) bugs in the ground: only where it remembers finding some, or right under it; one is enough
+    if (c._knownBugs && !c._knownBugs.has(p.key)) return null;
+    const reach = reachOf(c.species); return d.critters.reduce((t, k) => t + Math.floor((p.col_?.[k] || 0) * reach(k, p.key)), 0) >= 1 ? "critters" : null; }
   if (p.species === "remains") return d.remains && p.energy > 0.2 ? "remains" : null;
   if (d.sap.includes(p.species)) return p.stage === 3 && p.energy > 0.2 ? "sap" : null;
   if (d.nectar.includes(p.species)) return p.stage === 3 && (p.nectar ?? 1) > 0.2 ? "nectar" : null;
@@ -88,6 +91,29 @@ function findFood(c, plants, map, avoid = null) {
 // Stirred up by a grazing Ramtarug: the bugs that live in the grass (Dec 28)
 const FLUSH_KINDS = ["cricket", "beetle", "worm", "grub"];
 const flushKeys = r => { const out = [], c0 = Math.floor(r.col), r0 = Math.floor(r.row); for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) out.push((c0 + dc) + "," + (r0 + dr)); return out; };
+// ─── Remembered feeding spots (Dec 28, Corban) ────────────────────────────────────────────────────────
+// A bug-eater has no sense of bugs far off: it learns the ground it walks over and keeps its 8 best spots
+// (tile, how many it could get, when). Old memories count for less and fade out after two days; a tile it
+// finds bare is forgotten. Hungry, it heads for what it knows (or forages).
+const BUG_SPOTS = 8, BUG_FORGET = 2 * 24 * 3600000;
+function noteBugs(c, col, row, critters, clock) {
+  const key = Math.floor(col) + "," + Math.floor(row), kinds = dietOf(c).critters, reach = reachOf(c.species);
+  const n = kinds.reduce((t, k) => t + Math.floor((critters?.[key]?.[k] || 0) * reach(k, key)), 0);
+  let list = (c.bugSpots || []).filter(s => s.k !== key && clock - s.at < BUG_FORGET);
+  if (n >= 1) { list.push({ k: key, n, at: clock }); list.sort((a, b) => b.n * fade(b, clock) - a.n * fade(a, clock)); list = list.slice(0, BUG_SPOTS); }
+  return list;
+}
+const fade = (s, clock) => Math.max(0.1, 1 - (clock - s.at) / BUG_FORGET);
+function knownBugs(c, col, row, clock) {
+  const set = new Set((c.bugSpots || []).filter(s => clock - s.at < BUG_FORGET).map(s => s.k));
+  set.add(Math.floor(col) + "," + Math.floor(row));
+  return set;
+}
+function forageTile(col, row, map) {
+  for (let i = 0; i < 8; i++) { const a = Math.random() * Math.PI * 2, d = 3 + Math.random() * 4, c = Math.floor(col + Math.cos(a) * d), r = Math.floor(row + Math.sin(a) * d);
+    if (isPassable(map, c + 0.5, r + 0.5)) return { col: c, row: r }; }
+  return null;
+}
 const steerSide = new Map();
 function steerRound(c, col, row, mx, my, creatures) {
   const m = Math.hypot(mx, my); if (m < 1e-6) return [mx, my];
@@ -284,17 +310,24 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
     const spd = c.dna.speed * (SPECIES[c.species]?.base?.spd ?? 1) * 0.03 * (STAGE_SPEED[st.id] || 1) * (weak ? 0.4 : 1);
     // Notice when it's trying to walk but not getting anywhere (being nudged aside by you undoes each step)
     stall = cs === "seek" && Math.hypot(col - (c.lastCol ?? -9), row - (c.lastRow ?? -9)) < spd * 0.3 ? stall + 1 : 0;
+    // (Dec 28, Corban) it learns the ground it walks over: how many bugs it could get on this tile
+    if ((tick + c.id) % 6 === 0 && !pupa && !c.air && !c.perch && dietOf(c).critters.length) c = { ...c, bugSpots: noteBugs({ ...c, bugSpots: c.bugSpots ?? byId.get(c.motherId)?.bugSpots }, col, row, critters, clock) };   // (a youngster starts from its mother's spots)
     const lastCol = col, lastRow = row;
 
     // Hungry: find the nearest plant it eats that it can walk to (looked up again every few seconds)
     // (It walks around the patch you're standing on, and plans again if it gets stuck.)
     if (!pupa && cs !== "eat" && fullness < HUNGRY_AT && (cs !== "seek" || stall > 15 || (tick + c.id) % 100 === 0) && !waitsToBeFed({ ...c, fullness, age }, creatures, byId, clock)) {
       stall = 0;
-      const me = { ...c, col, row, _clock: clock, _diet: dietOf(c) }, avoid = Math.floor(player.col) + "," + Math.floor(player.row);
+      const me = { ...c, col, row, _clock: clock, _diet: dietOf(c), _knownBugs: knownBugs(c, col, row, clock) }, avoid = Math.floor(player.col) + "," + Math.floor(player.row);
       // (hunters only scrounge when nearly starving: hunger is what sends them hunting)
       const f = me._diet.sun ? null : findFood(me, plants, map, avoid) || ((!me._diet.hunts || fullness < 0.1) ? findFood({ ...me, _scrounge: true }, plants, map, avoid) : null);
       if (f) { cs = "seek"; targetId = f.plant.id; path = f.path; }
-      else if (cs === "seek") { cs = "wander"; targetId = null; path = null; }
+      else {
+        if (cs === "seek") { cs = "wander"; targetId = null; path = null; }
+        // (Dec 28) a hungry bug-eater with nowhere it knows of goes foraging: off to somewhere a few tiles away,
+        // checking the ground as it goes
+        if (me._diet.critters.length && !me._diet.hunts && !c.air && !c.perch) { const t = forageTile(col, row, map); if (t) { spot = t; spotPath = null; } }
+      }
     }
     // (Dec 26, Corban) a scavenger that comes across remains within about 6 tiles eats whenever it's below 90%
     else if (!pupa && cs === "wander" && fullness < 0.9 && dietOf(c).remains && !c.asleep && (tick + c.id) % 30 === 0

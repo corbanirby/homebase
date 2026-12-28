@@ -96,12 +96,16 @@ export function catchUp(state, land, ms, now = Date.now()) {
       }
       if (!isPupa(c) && c.fullness < HUNGRY_AT && dt.critters.length) {
         let bk = null, bd = Infinity; const reach = reachOf(c.species, now - left + slice / 2);
-        for (const key of Object.keys(critters)) { if (countOn(critters, key, dt.critters, reach) < 3) continue; const [x, y] = key.split(",").map(Number), d = Math.hypot(x + 0.5 - c.col, y + 0.5 - c.row); if (d < bd) { bd = d; bk = key; } }
+        // (Dec 28, Corban) only spots it remembers, or ground close by that it forages over (within 6 tiles); one bug is enough
+        const known = new Set((c.bugSpots || []).map(sp => sp.k));
+        for (const key of Object.keys(critters)) { if (countOn(critters, key, dt.critters, reach) < 1) continue;
+          if (!known.has(key)) { const [x0, y0] = key.split(",").map(Number); if (Math.hypot(x0 + 0.5 - c.col, y0 + 0.5 - c.row) > 6) continue; } const [x, y] = key.split(",").map(Number), d = Math.hypot(x + 0.5 - c.col, y + 0.5 - c.row); if (d < bd) { bd = d; bk = key; } }
         if (bk) {
           const r = eatCritters(critters, bk, dt.critters, c.fullness, 0.97, reach); if (DIGGERS.has(c.species) && r.eaten) DUG.set(bk, Date.now() + DUG_MS);
           if (r.gained > 0) {
             critters = r.colonies; c.fullness += r.gained; if (canHeal(c)) c.hp = Math.min(1, c.hp + r.gained * 0.5); meals++;
             const [x, y] = bk.split(",").map(Number); c.col = x + 0.5; c.row = y + 0.6; c.state = "wander"; c.targetId = null;
+            { const left2 = countOn(critters, bk, dt.critters, reach), at = (state.clock || 0) + (ms - left); let list = (c.bugSpots || []).filter(sp => sp.k !== bk); if (left2 >= 1) list.push({ k: bk, n: left2, at }); c.bugSpots = list.sort((a, b) => b.n - a.n).slice(0, 8); }
           }
         }
       }
