@@ -64,7 +64,12 @@ function hintName(dna, taken) {
   const free = best.list.filter(n => !taken.includes(n));
   return free.length ? free[Math.floor(Math.random() * free.length)] : numbered(best.list[Math.floor(Math.random() * best.list.length)], taken);
 }
-export function pickName(taken = [], parentNames = [], dna = null) {
+// (Dec 28, Corban: three catches in a row got the same name) Names held by creatures that aren't in
+// the homebase list right now (lost out in the world, stored on the mother plant) count as taken too
+let RESERVED = [];
+export const reserveNames = names => { RESERVED = names.filter(Boolean); };
+export function pickName(taken0 = [], parentNames = [], dna = null) {
+  const taken = [...taken0, ...RESERVED];
   const ps = parentNames.filter(Boolean);
   if (ps.length && Math.random() < AFTER_PARENT) return numbered(baseName(ps[Math.floor(Math.random() * ps.length)]), taken);
   const hint = hintName(dna, taken); if (hint) return hint;

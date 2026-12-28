@@ -17,7 +17,7 @@ import { likeAt, likeWord, likesOf } from "./sim/likes.js";
 import { buildGround, drawWorld, cameraFor, isMessage, SOIL_COLORS, PET_LIGHT_MS, PLAYER_LOOKS, setPlayerLook } from "./world/render.js";
 import { typeBg, typeEdge } from "./creatures/typeTint.js";
 import { makePlayer } from "./creatures/factory.js";
-import { makeResident, pickName, uniqueNames, migrateDiet, raiseToLevel, STARTER_LEVEL, DAY, VINE_MAX, HUNGRY_AT, WEAK_AT, conditionOf, conditionWord, fullnessWord, habitatWord, nextStageIn } from "./creatures/resident.js";
+import { makeResident, pickName, reserveNames, uniqueNames, migrateDiet, raiseToLevel, STARTER_LEVEL, DAY, VINE_MAX, HUNGRY_AT, WEAK_AT, conditionOf, conditionWord, fullnessWord, habitatWord, nextStageIn } from "./creatures/resident.js";
 import { PLANT_SPECIES, fitOf, fitWord, makeSeedling, plantKey, startingPlants, plantEffects, growPlants } from "./plants/plants.js";
 import { speciesOf, lifeStage, CreatureIcon, SPECIES, setBloomTest, stageEnds } from "./creatures/species.jsx";
 import { stepBreeding, nestFinder, breedStatus, ensureGenome, breedParams, eggClimate, readyToBloom } from "./creatures/breeding.js";
@@ -130,7 +130,7 @@ function settleLost(state, wild, events = [], home = [], homeAt = null) {
   // (Dec 20) one that found its own way back to your door: home again, by the mother plant
   for (const e of home) {
     const at = homeAt || st.player || { col: 0, row: 0 };
-    st = { ...st, lost: (st.lost || []).filter(l => l.id !== e.id), creatures: [...st.creatures, { ...e.c, col: at.col + (Math.random() - 0.5), row: at.row, dcol: 0, drow: 0, state: "wander", targetId: null, path: null, hp: Math.max(0.05, e.c.hp ?? 0.05) }] };
+    st = { ...st, lost: (st.lost || []).filter(l => l.id !== e.id), creatures: uniqueNames([...st.creatures, { ...e.c, col: at.col + (Math.random() - 0.5), row: at.row, dcol: 0, drow: 0, state: "wander", targetId: null, path: null, hp: Math.max(0.05, e.c.hp ?? 0.05) }]) };
     lines.push(`${e.c.name} found its own way back to your door and is home again`);
   }
   for (const e of wild) {
@@ -856,6 +856,7 @@ export default function Homebase(){
     const s=stateRef.current;
     // One you released before comes back as itself
     const back=!!caught.released;
+    reserveNames([...(s.lost||[]).map(l=>l.c?.name),...(s.stored||[]).map(c=>c.name)]);
     const name=back?caught.name:pickName(s.creatures.map(c=>c.name),[],caught.dna);
     const pet={...caught,bond:caught.bond??caughtBond(caught),wild:false,released:undefined,riders:undefined,group:undefined,groupKind:undefined,tailDropped:undefined,startFx:undefined,stalked:undefined,air:null,perch:null,asleep:false,burrowed:false,shelter:null,homeCol:undefined,homeRow:undefined,releasedAt:undefined,greeted:undefined,name,mood:null,state:"wander",targetId:null,path:null,dcol:0,drow:0,battleHp:null,maxHp:undefined,
       moves:caught.moves||deriveMoves(caught.dna,speciesOf(caught).types),habitat:1,petAt:0};
@@ -1236,6 +1237,7 @@ export default function Homebase(){
             if(st.grew||st.thinned||st.pathsFaded||tickRef.current%200===0) landDirtyRef.current=true;
             // Pairs court, mothers lay, eggs incubate and hatch
             const sB=stateRef.current;
+            reserveNames([...(sB.lost||[]).map(l=>l.c?.name),...(sB.stored||[]).map(c=>c.name)]);   // (Dec 28: hatchlings don't take a lost or stored one's name)
             const br=stepBreeding(sB.creatures,land,stepMs,sB.clock||0,{nest:nestFinder(land)});
             let fl=sB.floats;
             for(const e of br.events){

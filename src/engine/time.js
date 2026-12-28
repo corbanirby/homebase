@@ -1,3 +1,4 @@
+import { reserveNames } from "../creatures/resident.js";
 import { MAX_CATCHUP_MS } from "../config.js";
 import { growPlants, eatPlant } from "../plants/plants.js";
 import { growCritters, eatCritters, countOn, reachOf, PER_CRITTER, DIGGERS, DUG, DUG_MS } from "../sim/critters.js";
@@ -134,6 +135,7 @@ export function catchUp(state, land, ms, now = Date.now()) {
     creatures = kudzoonStep(creatures, critters, slice).creatures;
     // Pairs court, lay and eggs hatch
     t += slice;
+    reserveNames([...(state.lost || []).map(l => l.c?.name), ...(state.stored || []).map(c => c.name)]);
     const b = stepBreeding(creatures, land, slice, t, { away: true, nest });
     creatures = b.creatures;
     for (const e of b.events) if (e.type !== "noEggs") (e.type === "laid" ? laid : e.type === "hatched" ? hatched : e.type === "eggFailed" ? failed : paired).push(e);

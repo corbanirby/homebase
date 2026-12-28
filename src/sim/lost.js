@@ -1,3 +1,4 @@
+import { uniqueNames } from "../creatures/resident.js";
 import { newId } from "../engine/ids.js";
 import { isPassable, isCover } from "../world/tiles.js";
 import { dietOf } from "../creatures/diet.js";
@@ -63,7 +64,7 @@ export function findLost(state, id) {
   const e = (state.lost || []).find(l => l.id === id); if (!e) return state;
   const c = { ...e.c, col: e.col, row: e.row, dcol: 0, drow: 0, hp: Math.max(0.05, e.c.hp ?? 0.05) };
   const toVine = (state.vine || []).length < 6;
-  return { ...state, lost: state.lost.filter(l => l.id !== id), creatures: [...state.creatures, c],
+  return { ...state, lost: state.lost.filter(l => l.id !== id), creatures: uniqueNames([...state.creatures, c]),   // (Dec 28: if its name was given out meanwhile, it gets a number)
     vine: toVine ? [...(state.vine || []), id] : state.vine,
     trip: state.trip && !toVine ? { ...state.trip, bag: [...(state.trip.bag || []), id] } : state.trip };
 }

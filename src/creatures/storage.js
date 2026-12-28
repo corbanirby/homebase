@@ -2,6 +2,7 @@
 // Safe from hunters, fights and weather, and not simulated or drawn on the land. It still ages (and
 // grows up), heals slowly, but doesn't eat, get hungry or breed, and its bond stays as it is. It can die
 // of old age in its pod. The mother plant holds any number. Stored creatures live in state.stored.
+import { uniqueNames } from "./resident.js";
 import { stepMortality, applyDeaths, OLD_AGE_FROM } from "./death.js";
 import { lifeStage } from "./species.jsx";
 import { canHeal } from "../battle/statuses.js";
@@ -28,7 +29,7 @@ export function takeOut(state, id, at) {
   const c = (state.stored || []).find(x => x.id === id);
   if (!c) return state;
   const { storedAt, ...back } = c;
-  return { ...state, stored: state.stored.filter(x => x.id !== id), creatures: [...state.creatures, { ...back, col: at.col + (Math.random() - 0.5) * 0.8, row: at.row, dcol: 0, drow: 1, targetId: null, path: null, state: "wander" }] };
+  return { ...state, stored: state.stored.filter(x => x.id !== id), creatures: uniqueNames([...state.creatures, { ...back, col: at.col + (Math.random() - 0.5) * 0.8, row: at.row, dcol: 0, drow: 1, targetId: null, path: null, state: "wander" }]) };
 }
 
 // Time passing for the stored: ageing, slow healing, dying of old age. Returns { state, lines }.
