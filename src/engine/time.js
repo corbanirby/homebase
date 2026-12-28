@@ -1,6 +1,7 @@
 import { reserveNames } from "../creatures/resident.js";
 import { MAX_CATCHUP_MS } from "../config.js";
 import { growPlants, eatPlant } from "../plants/plants.js";
+import { treeSapPlants, keepTreeSap } from "../plants/treesap.js";
 import { growCritters, eatCritters, countOn, reachOf, PER_CRITTER, DIGGERS, DUG, DUG_MS } from "../sim/critters.js";
 import { dietOf, SCROUNGE, SCROUNGE_YIELD } from "../creatures/diet.js";
 import { sunGain } from "../sim/home.js";
@@ -46,6 +47,7 @@ export function catchUp(state, land, ms, now = Date.now()) {
   if (ms < 1000) return { state, report: null, plantStats };
 
   let plants = state.plants, critters = state.critters || {};
+  const treesFor = at => state.creatures.some(c => !c.isEgg && dietOf(c).sap.length) ? treeSapPlants(land, at) : [];   // (Dec 28: land trees give sap too)
   const grew = [], weakNow = new Set();
   let meals = 0;
   let creatures = state.creatures.map(c => ({ ...c }));
@@ -58,6 +60,8 @@ export function catchUp(state, land, ms, now = Date.now()) {
     const g = growPlants(plants, land, slice); plants = g.plants;
     const gc = growCritters(critters, land, plants, rest.remains, slice); critters = gc.colonies; plants = gc.plants;
     for (const k in plantStats) plantStats[k] += g.stats[k];
+    const sliceNow = now - left + slice / 2;
+    plants = [...plants, ...treesFor(sliceNow)];   // (Dec 28: the land's trees, for sap drinkers)
     for (const c of creatures) {
       if (c.isEgg) continue;
       c.age += slice;
@@ -127,6 +131,7 @@ export function catchUp(state, land, ms, now = Date.now()) {
       c.habitat = habitatFit(c, cell) * 0.5 + (c.habitat ?? 1) * 0.5;
     }
     // Hunting (stage 15): hungry hunters with no easy food may hunt, the same as while you play
+    keepTreeSap(plants, sliceNow); plants = plants.filter(p => !p._treeSap);
     { const h = awayHunts(creatures, plants, rest.remains, critters, slice, land); creatures = h.creatures; hunts.push(...h.lines); }
     // (Dec 26) egg raiders take eggs while you're away too, past a guard only if they win; orphans are taken in
     { const r = awayEggRaids(creatures, slice); creatures = r.creatures; hunts.push(...r.lines); }

@@ -24,6 +24,7 @@ import { sky } from "../world/sky.js";
 import { perchBird, birdStep } from "./birds.js";
 import { shelterOf, findShelter, shelterPos } from "./shelter.js";
 import { habitStep } from "./habits.js";
+import { treeSapPlants, keepTreeSap } from "../plants/treesap.js";
 import { stepTies, stepPlay, stepLookouts, playMove, isLookout, isFriend, isRival, addTie, soundAlarm } from "./together.js";
 import { rideMother, familyGoal, familyStep, waitsToBeFed, guardSpot, eggGuarded, eggGuardOf, adoptOrphans } from "./family.js";
 import { tickStatuses, restoreStamina, canHeal } from "../battle/statuses.js";
@@ -126,6 +127,8 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
   // pests off the Ramtarug while it's there (a little health back), like cattle egrets and oxpeckers
   for (const r of creatures) if (r.species === "ramtarug" && r.state === "eat" && !r.isEgg && !r.diedOf && !r.asleep)
     plants.push({ id: "fl:" + r.id, rid: r.id, _critter: true, _flush: true, species: "flushed bugs", col: r.col, row: r.row, stage: 3, energy: 1 });
+  // (Dec 28) the land's own grown trees give sap too, when anyone here drinks it
+  if (land && creatures.some(c => !c.isEgg && dietOf(c).sap.length)) plants.push(...treeSapPlants(land));
   const pestsPicked = new Set();
   let newFloats = floats.filter(f => tick - f.tick < 45);
   const newEvents = [];
@@ -456,7 +459,7 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
   const kz = fam.filter(c => !c.isEgg && dietOf(c).sun);
   // (marked here; the plants' own growth does the smothering, as next to grown kudzu)
   plants = plants.map(p => {
-    if (p._remains || p._critter || p.dead) return p;
+    if (p._remains || p._critter || p._treeSap || p.dead) return p;
     const near = kz.some(k => Math.abs(Math.floor(k.col) - Math.floor(p.col)) <= 1 && Math.abs(Math.floor(k.row) - Math.floor(p.row)) <= 1);
     return near === !!p.kzSmother ? p : { ...p, kzSmother: near };
   });
@@ -473,7 +476,7 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
 
   return {
     ...state, clock, player,
-    plants: plants.filter(p => !p._remains && !p._critter), critters, surfaced, jar,
+    plants: (keepTreeSap(plants), plants.filter(p => !p._remains && !p._critter && !p._treeSap)), critters, surfaced, jar,
     remains: (state.remains || []).map(r => { const f = plants.find(p => p._remains && p.id === r.id); return f ? { ...r, energy: f.energy < r.energy ? 0 : r.energy } : r; }), // one meal: eaten from once, they're gone
     creatures: softCollide(fought, player, map), props,
     floats: newFloats, events: [...events.slice(-30), ...newEvents], tick,

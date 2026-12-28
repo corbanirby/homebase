@@ -18,7 +18,7 @@ const D = {
   scuffinch:    { critters: ["worm", "beetle", "cricket", "grub"], graze: ["wildflower"] }, // and seeds
   flintback:    { critters: ["beetle", "cricket", "ant"] },
   shoalclaw:    { graze: ["algae"], critters: ["snail"], remains: true },
-  glimmerwick:  { nectar: ["wildflower"], baby: { critters: ["snail"] } }, // larvae hunt snails; adults sip nectar
+  glimmerwick:  { nectar: ["wildflower"], baby: { critters: ["snail", "worm"] } }, // larvae hunt snails and earthworms (Dec 28); adults sip nectar
   possumbra:    { graze: ["bogmoss", "cattail", "kudzu", "wildflower"], critters: ["worm", "beetle", "snail", "grub"], remains: true },
   clattershell: { critters: ["worm", "grub", "ant"], graze: ["cattail"] },  // and roots
   duskhowl:     { remains: true, hunts: true },                  // hunting comes in part 5

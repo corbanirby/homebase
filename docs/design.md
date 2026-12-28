@@ -879,6 +879,34 @@ Three layers of food: **plants → critters → creatures** (plus remains and eg
   - On land that doesn't suit it, it fades away over about a week.
   - Beating or catching one of that population takes one away; natives are unaffected.
 
+## Food chart (Dec 28; keep this up to date when food rules change)
+Times at average metabolism (the gene makes it up to 25% faster or slower). "Empty" is starving; from then it loses health and dies after the fast time. Everyone goes looking for food at 60% full. A stomach is 1.0; a "meal" is half of one.
+
+| Species | Eats | Full → empty | Empty → dies | Empty → full takes about |
+|---|---|---|---|---|
+| Ramtarug | moss, cattail, kudzu, wildflowers, algae; Kudzoon leaves | 48 h | 24 h | 2 moss patches (or 1⅓ cattail, 2 kudzu, 2½ algae, 3⅓ wildflower) |
+| Kudzoon | sun and soil | 48 h (+ beetle drain) | 96 h | ~7 h full sun on rich soil; ~16 h poor soil; never under cover |
+| Thrummet | oak or pine sap (any grown tree, planted or the land's own) | 80 h | 12 h | sap of 1⅔ oaks or 2 pines |
+| Scuffinch | worms, beetles, crickets, grubs; wildflowers | 48 h | 24 h | 20 bugs, or 3⅓ wildflowers |
+| Flintback | beetles, crickets, ants | 48 h | 36 h | 20 bugs |
+| Shoalclaw | algae, snails, remains | 80 h | 24 h | 2½ algae, 20 snails, or 2 remains |
+| Glimmerwick | adults nectar; larvae snails and earthworms | 80 h | 12 h | nectar of 3⅓ wildflowers; larvae 20 bugs |
+| Possumbra | moss, cattail, kudzu, wildflowers; worms, beetles, snails, grubs; remains; eggs | 48 h | 48 h | 2 moss, 20 bugs, 2 remains or 2 eggs |
+| Clattershell | worms, grubs, ants (digs: reaches all); cattail; eggs | 32 h | 48 h | 20 bugs, or 1⅓ cattail |
+| Duskhowl | prey, remains | 60 h | 72 h | 1 kill (any size fills it), or 2 remains |
+
+| Food | One gives | Comes back |
+|---|---|---|
+| Bog moss / cattail / kudzu / algae / wildflower (grazed) | 0.5 / 0.75 / 0.5 / 0.4 / 0.3 | regrows in 48 / 72 / 24 / 36 / 48 h |
+| Wildflower nectar | 0.3 | refills in 24 h (flower stays) |
+| Oak / pine sap | 0.6 / 0.5 | refills in 24 h (tree stays) |
+| A bug | 0.05 | colonies up to 20 of a kind a tile; at half full a tile regrows about 6 crickets or ants, 5 beetles, 4 worms or snails, 3 grubs a day; Kudzoon leaf beetles 12%/h up to 40 |
+| Remains / egg | 0.5 | when something dies (rots in 2 days) / lays |
+| Kudzoon sun | up to 0.16/h (rich soil, full sun, at home) | daylight |
+Worms and grubs are mostly underground: non-diggers reach 15% of worms by day, 35% at dawn, 45% at night, 10% of grubs (80% where a Clattershell just dug).
+
+**Changes Dec 28 (Corban):** Scuffinch now empties in 48 h (was 80; a small songbird burns through food fast). Glimmerwick larvae eat earthworms too (real firefly larvae do). Thrummet drink from any grown tree in the homebase, including the land's own trees (a tree tile: pine on sandy ground, oak elsewhere; each refills in a day, kept while the game runs). Out in the world, pod plants are about a tenth as common, and wild plants take longer to come back after picking: food plants 4 days (was 2), pod plants 7 days (was 3).
+
 ## Creatures menu (decided and built Dec 23)
 - **Species / All:** the list shows one row per species, with how many, ♀/♂, eggs and babies, and how many are hungry or starving. Tap a species to see all of yours of that kind (‹ back to return). All shows everyone in one list. Out in the world there's no grouping: the list is just the ones with you.
 - **Care / Stats:** Care is the fullness and health view. Stats is a table: name, sex, stage, level, age, then HP, Attack, Defence, Element, Resist and Speed. Tap a heading to sort by it. Care sorts by vine first, level, age, condition or name.

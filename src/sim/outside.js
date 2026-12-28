@@ -531,7 +531,8 @@ export function simulateOutside(state, tick, input, dtMs) {
 // river; forest, pine and stone pods grow in their own land. Their spots are fixed
 // (same map every trip). Picking one takes it, and it grows back after a few days,
 // the way the creature numbers recover. state.world.picked holds when each regrows.
-const WILD_REGROW_MS = { food: 2 * DAY, pod: 3 * DAY };
+// (Dec 28, Corban: wild plants came back too often) was food 2 days, pod 3 days
+const WILD_REGROW_MS = { food: 4 * DAY, pod: 7 * DAY };
 function h2(x, y, s) { let h = (x * 374761393 + y * 668265263 + s * 982451653) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967295; }
 let wildSpots = null;
 export function wildPlantSpots() {
@@ -552,11 +553,12 @@ export function wildPlantSpots() {
     for (let dr = -1; dr <= 1 && !bank; dr++) for (let dc = -1; dc <= 1; dc++) if (WET.has(w.tiles[r + dr][c + dc])) { bank = true; break; }
     const h = h2(c, r, 41), z = h2(c, r, 43), size = z < 0.55 ? "small" : z < 0.85 ? "medium" : "large";
     let species = null;
-    if (bank) species = h < 0.09 ? "bogmoss" : h < 0.15 ? "cattail" : h < 0.19 ? "pod" : h < 0.23 ? "algae" : null;
-    else if (b === "forest") species = h < 0.018 ? "pod" : h < 0.035 ? "oak" : null;
-    else if (b === "pine") species = h < 0.02 ? "pod" : h < 0.035 ? "pine" : null;
-    else if (b === "clay") species = h < 0.02 ? "pod" : null;
-    else if (b === "granite") species = h < 0.04 ? "pod" : null;
+    // (Dec 28, Corban: about a tenth as many pod plants as before)
+    if (bank) species = h < 0.09 ? "bogmoss" : h < 0.15 ? "cattail" : h < 0.154 ? "pod" : h < 0.194 ? "algae" : null;
+    else if (b === "forest") species = h < 0.0018 ? "pod" : h < 0.0188 ? "oak" : null;
+    else if (b === "pine") species = h < 0.002 ? "pod" : h < 0.017 ? "pine" : null;
+    else if (b === "clay") species = h < 0.002 ? "pod" : null;
+    else if (b === "granite") species = h < 0.004 ? "pod" : null;
     else if (b === "meadow") species = h < 0.02 ? "wildflower" : null;
     else if (b === "kudzu") species = h < 0.045 ? "kudzu" : null;
     if (species) out.push({ key: c + "," + r, species, col: c + 0.5, row: r + 0.5, stage: 3, energy: 1, health: 1, wild: true });
