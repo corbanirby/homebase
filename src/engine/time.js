@@ -107,6 +107,11 @@ export function catchUp(state, land, ms, now = Date.now()) {
             const [x, y] = bk.split(",").map(Number); c.col = x + 0.5; c.row = y + 0.6; c.state = "wander"; c.targetId = null;
             { const left2 = countOn(critters, bk, dt.critters, reach), at = (state.clock || 0) + (ms - left); let list = (c.bugSpots || []).filter(sp => sp.k !== bk); if (left2 >= 1) list.push({ k: bk, n: left2, at }); c.bugSpots = list.sort((a, b) => b.n - a.n).slice(0, 8); }
           }
+        } else if (!dt.hunts && !c.air && !c.perch) {
+          // (Dec 28, Corban) nothing it knows of and nothing close: it forages, moving 3–7 tiles off in some
+          // direction over the hour, and finds what's there next hour (about what it covers while you watch)
+          for (let i = 0; i < 8; i++) { const a = Math.random() * Math.PI * 2, d = 3 + Math.random() * 4, x = Math.floor(c.col + Math.cos(a) * d), y = Math.floor(c.row + Math.sin(a) * d), cell = land.cells[y]?.[x];
+            if (cell && !cell.water && !cell.edge && !cell.mother) { c.col = x + 0.5; c.row = y + 0.6; break; } }
         }
       }
       if (!isPupa(c) && c.fullness < HUNGRY_AT && !dt.sun) {
