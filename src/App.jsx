@@ -1840,13 +1840,20 @@ export default function Homebase(){
                     <span style={{color:"#86efac",fontSize:13,fontVariantNumeric:"tabular-nums"}}>×{n}</span>
                     <button onClick={()=>releaseCritters(k)} style={{...btnBase,height:30,padding:"0 10px",fontSize:11,background:"rgba(217,249,157,0.1)",border:"1.5px solid rgba(217,249,157,0.4)",color:"#ecfccb"}}>{out?"Let go":"Let go here"}</button>
                   </div>
-                  {eaters.length>0?<div style={{display:"flex",flexWrap:"wrap",gap:6,alignItems:"center"}}>
+                  {/* (Dec 28, Corban) grouped by species, hungriest first */}
+                  {eaters.length>0?<div style={{display:"flex",flexDirection:"column",gap:8}}>
                     <span style={{color:"#6a7a5a",fontSize:10}}>Feed to</span>
-                    {eaters.map(c=><button key={c.id} onClick={()=>feedCritterTo(c.id,k)} disabled={c.fullness>=0.95}
-                      style={{...btnBase,height:28,padding:"0 9px",fontSize:11,opacity:c.fullness>=0.95?0.4:1}}>{c.name} <span style={{color:"#86efac",marginLeft:4}}>{Math.round(c.fullness*100)}%</span></button>)}
+                    {[...new Set(eaters.map(c=>c.species))].map(sp=>(
+                      <div key={sp} style={{display:"flex",flexDirection:"column",gap:5}}>
+                        <span style={{color:"#8a9a7a",fontSize:11,letterSpacing:"0.06em"}}>{SPECIES[sp]?.name||sp} <span style={{color:"#4a5a3a"}}>{eaters.filter(c=>c.species===sp).length}</span></span>
+                        <div style={{display:"flex",flexWrap:"wrap",gap:6}}>
+                          {eaters.filter(c=>c.species===sp).sort((a,b)=>a.fullness-b.fullness).map(c=><button key={c.id} onClick={()=>feedCritterTo(c.id,k)} disabled={c.fullness>=0.95}
+                            style={{...btnBase,height:30,padding:"0 9px",fontSize:11,opacity:c.fullness>=0.95?0.4:1}}>{c.name} <span style={{color:c.fullness<0.3?"#f87171":c.fullness<0.6?"#facc15":"#86efac",marginLeft:4}}>{Math.round(c.fullness*100)}%</span></button>)}
+                        </div>
+                      </div>))}
                   </div>:<div style={{color:"#4a5a3a",fontSize:10}}>None of your creatures {out?"with you ":""}eat {critterName(k,2)}.</div>}
                 </div>); }); })()}
-            <div style={{color:"#4a5a3a",fontSize:11,lineHeight:1.5}}>At home, letting critters go starts a colony on the tile you're standing on (if the ground suits them).</div>
+            <div style={{color:"#4a5a3a",fontSize:11,lineHeight:1.5}}>At home, critters you let go crawl to the nearest ground that suits them and start a colony there.</div>
             <div style={{color:"#6a7a5a",fontSize:10,letterSpacing:"0.12em",textTransform:"uppercase",marginTop:8}}>Food</div>
             {Object.entries(FOOD_NAMES).map(([id,label])=>(
               <div key={id} style={{display:"flex",alignItems:"center",gap:10,background:"#111611",border:"1px solid #1e261a",borderRadius:10,padding:"10px 12px"}}>
