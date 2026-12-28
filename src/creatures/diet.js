@@ -23,6 +23,15 @@ const D = {
   clattershell: { critters: ["worm", "grub", "ant"], graze: ["cattail"] },  // and roots
   duskhowl:     { remains: true, hunts: true },                  // hunting comes in part 5
 };
+// (Dec 28) Which species eat a kind of critter (larvae marked), for the Critters list
+export function critterEaters(k) {
+  const out = [];
+  for (const [id, d] of Object.entries(D)) {
+    if ((d.critters || []).includes(k)) out.push(SPECIES[id]?.name || id);
+    else for (const st of ["baby", "adolescent"]) if ((d[st]?.critters || []).includes(k)) { out.push((SPECIES[id]?.name || id) + " young"); break; }
+  }
+  return out;
+}
 export const SCROUNGE = ["bogmoss", "cattail"];
 export const SCROUNGE_YIELD = 0.5;
 

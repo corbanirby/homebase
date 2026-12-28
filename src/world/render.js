@@ -1,3 +1,4 @@
+import { critterFit, CRITTER_CAP } from "../sim/critters.js";
 import { LENS } from "./playerLight.js";
 import { TS } from "../config.js";
 import { PLANT_SPECIES } from "../plants/plants.js";
@@ -208,7 +209,7 @@ export function drawWorld(ctx, W, H, state, map, ground, tick, overlay = null, l
   ctx.imageSmoothingEnabled = false;
   ctx.fillStyle = "#0e0e0e"; ctx.fillRect(0, 0, W, H);
   drawGround(ctx, ground, cam, W, H);
-  if (overlay && land) drawOverlay(ctx, overlay, land, cam, W, H);
+  if (overlay && land) drawOverlay(ctx, overlay, land, cam, W, H, state.critters);
   if (target) { // the patch you'd plant in
     ctx.strokeStyle = "rgba(190,255,190,0.85)"; ctx.lineWidth = 2; ctx.setLineDash([4, 3]);
     ctx.strokeRect(target.c * TS - cam.x + 2, target.r * TS - cam.y + 2, TS - 4, TS - 4); ctx.setLineDash([]);
@@ -631,8 +632,25 @@ function drawSpring(ctx, c, r, cam, tick) {
   ctx.globalAlpha = 1 - k; ctx.beginPath(); ctx.ellipse(x, y, 4 + k * 8, 2 + k * 5, 0, 0, Math.PI * 2); ctx.strokeStyle = "#e6fbff"; ctx.lineWidth = 1; ctx.stroke(); ctx.globalAlpha = 1;
   ctx.fillRect(x - 6, y - 3, 3, 1);
 }
-function drawOverlay(ctx, mode, land, cam, W, H) {
+function drawOverlay(ctx, mode, land, cam, W, H, critters = null) {
   const COLS = land.cells[0].length, ROWS = land.cells.length;
+  // (Dec 28, Corban) one kind of critter: how many on each tile, and empty ground that would suit them
+  if (mode.startsWith("bug:")) {
+    const k = mode.slice(4);
+    const c0 = Math.max(0, Math.floor(cam.x / TS)), c1 = Math.min(COLS - 1, Math.ceil((cam.x + W) / TS));
+    const r0 = Math.max(0, Math.floor(cam.y / TS)), r1 = Math.min(ROWS - 1, Math.ceil((cam.y + H) / TS));
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+      const cell = land.cells[r][c]; if (cell.edge) continue;
+      const n = critters?.[c + "," + r]?.[k] || 0, x = c * TS - cam.x + 1, y = r * TS - cam.y + 1;
+      if (n >= 1) { ctx.fillStyle = `rgba(245,${Math.round(200 - Math.min(1, n / CRITTER_CAP) * 130)},40,${0.35 + 0.5 * Math.min(1, n / CRITTER_CAP)})`; ctx.fillRect(x, y, TS - 2, TS - 2); }
+      else {
+        ctx.fillStyle = "rgba(0,0,0,0.35)"; ctx.fillRect(x, y, TS - 2, TS - 2);
+        // (a small pale dot: empty, but the ground would suit them)
+        if (!cell.water && critterFit(k, cell) >= 0.4) { ctx.fillStyle = "rgba(200,245,170,0.8)"; ctx.beginPath(); ctx.arc(x + TS / 2 - 1, y + TS / 2 - 1, 3, 0, Math.PI * 2); ctx.fill(); }
+      }
+    }
+    return;
+  }
   const c0 = Math.max(0, Math.floor(cam.x / TS)), c1 = Math.min(COLS - 1, Math.ceil((cam.x + W) / TS));
   const r0 = Math.max(0, Math.floor(cam.y / TS)), r1 = Math.min(ROWS - 1, Math.ceil((cam.y + H) / TS));
   for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {

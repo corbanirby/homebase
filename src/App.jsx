@@ -25,7 +25,8 @@ import { podName, podFit, fitLabel, bestPod, podsFromPlant, makePod, starterPods
 import { stepMortality, applyDeaths, stepRemains, inLastDays, fastMs, causeText, countDescendants } from "./creatures/death.js";
 import { simulateHome, critterAtFeet, scoopCritter } from "./sim/home.js";
 import { dietWords, itemFoods, dietOf } from "./creatures/diet.js";
-import { seedCritters, growCritters, critterFit, critterName, CRITTERS, CRITTER_CAP, PER_CRITTER, JAR_MAX, jarCount } from "./sim/critters.js";
+import { seedCritters, growCritters, critterFit, critterName, CRITTERS, CRITTER_CAP, PER_CRITTER, JAR_MAX, jarCount, CRITTER_KINDS, DEEP, surfaceShare } from "./sim/critters.js";
+import { critterEaters } from "./creatures/diet.js";
 import { HELP_DIST as HELP_DIST_UI, letOut, callBack, stepForages, foragersOf, forageSprites, wildFromFight, fromBattler, addWildRemains, stepWildRemains, canForage, baskShaded, AWAY_BASK } from "./sim/forage.js";
 import { hiddenPupa } from "./sim/pupa.js";
 import { sky } from "./world/sky.js";
@@ -1244,6 +1245,9 @@ export default function Homebase(){
             stateRef.current={...stateRef.current,plants:gc.plants,critters:gc.colonies};
             if(st.grew||st.thinned||st.pathsFaded||tickRef.current%200===0) landDirtyRef.current=true;
             // Pairs court, mothers lay, eggs incubate and hatch
+            // (Dec 28) an hourly note of how many of each critter there are, for the Critters list's up/down
+            { const sL=stateRef.current, log=sL.critterLog||[], last=log[log.length-1]; if(!last||(sL.clock||0)-last.at>=3600000){ const tot={}; for(const col of Object.values(sL.critters||{})) for(const [k,n] of Object.entries(col)) tot[k]=(tot[k]||0)+n;
+              stateRef.current={...sL,critterLog:[...log.slice(-47),{at:sL.clock||0,c:Object.fromEntries(Object.entries(tot).map(([k,n])=>[k,Math.round(n)]))}]}; } }
             const sB=stateRef.current;
             reserveNames([...(sB.lost||[]).map(l=>l.c?.name),...(sB.stored||[]).map(c=>c.name)]);   // (Dec 28: hatchlings don't take a lost or stored one's name)
             const br=stepBreeding(sB.creatures,land,stepMs,sB.clock||0,{nest:nestFinder(land)});
@@ -1509,7 +1513,15 @@ export default function Homebase(){
 
       {/* Canvas */}
       <div style={{position:"relative",flexShrink:0}}>
-        {overlay&&uiState.where==="home"&&(
+        {overlay&&overlay.startsWith("bug:")&&uiState.where==="home"&&(
+          <div style={{position:"absolute",top:6,left:6,zIndex:5,background:"rgba(0,0,0,0.7)",borderRadius:6,padding:"5px 8px",display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",maxWidth:"calc(100% - 12px)"}}>
+            <span style={{color:"#e2e8f0",fontSize:11}}>{CRITTERS[overlay.slice(4)]?.icon} {CRITTERS[overlay.slice(4)]?.name}s</span>
+            {[["Few","rgba(245,190,40,0.45)"],["Many","rgba(245,70,40,0.85)"]].map(([l,c])=><span key={l} style={{display:"flex",alignItems:"center",gap:4,color:"#e2e8f0",fontSize:10}}><span style={{width:9,height:9,borderRadius:2,background:c}}/>{l}</span>)}
+            <span style={{display:"flex",alignItems:"center",gap:4,color:"#e2e8f0",fontSize:10}}><span style={{width:7,height:7,borderRadius:"50%",background:"rgba(200,245,170,0.9)"}}/>Empty, would suit them</span>
+            <button onClick={()=>setOverlay(null)} aria-label="Hide" style={{background:"none",border:"none",color:"#e2e8f0",fontSize:13,cursor:"pointer",padding:"0 2px"}}>✕</button>
+          </div>
+        )}
+        {overlay&&!overlay.startsWith("bug:")&&uiState.where==="home"&&(
           <div style={{position:"absolute",top:6,left:6,zIndex:5,background:"rgba(0,0,0,0.65)",borderRadius:6,padding:"5px 8px",display:"flex",gap:8,flexWrap:"wrap",maxWidth:"calc(100% - 12px)",pointerEvents:"none"}}>
             {(overlay==="veg"?[["Bare","rgba(170,120,70,0.85)"],["Grass","rgba(150,200,90,0.85)"],["Tall","rgba(70,160,70,0.85)"],["Forest","rgba(20,90,40,0.9)"],["Path","rgba(220,180,120,0.9)"]]:overlay==="soil"?Object.entries(SOILS).map(([k,v])=>[v.label,SOIL_COLORS[k]]):overlay==="wet"?[["Dry","rgba(230,190,90,0.8)"],["Damp","rgba(90,170,220,0.8)"],["Waterlogged","rgba(40,90,220,0.9)"]]:[["Cool","rgba(80,140,230,0.8)"],["Mild","rgba(200,200,120,0.8)"],["Hot","rgba(230,90,60,0.8)"]]).map(([label,col])=>(
               <span key={label} style={{display:"flex",alignItems:"center",gap:4,color:"#e2e8f0",fontSize:10}}><span style={{width:9,height:9,borderRadius:2,background:col}}/>{label}</span>
@@ -1635,10 +1647,40 @@ export default function Homebase(){
       </div>
 
       {/* Your creatures, and the vine of up to six */}
+      {/* (Dec 28, Corban) Critters at home: how many of each kind, up or down over a day, where they live and
+          who eats them; tap one to see it across the land */}
+      {panel==="critters"&&(()=>{ const sN=stateRef.current||{}, tot={}, tiles={}, kz=(sN.creatures||[]).filter(c=>c.species==="kudzoon"&&!c.isEgg).reduce((a,c)=>a+(c.beetles||0),0);
+        for(const col of Object.values(sN.critters||{})) for(const [k,n] of Object.entries(col)) if(n>=1){ tot[k]=(tot[k]||0)+n; tiles[k]=(tiles[k]||0)+1; }
+        const log=sN.critterLog||[], now=sN.clock||0, then=[...log].reverse().find(e=>now-e.at>=20*3600000);
+        return(<div data-scroll="" style={sheet}>
+          <div style={{...column,display:"flex",alignItems:"center",justifyContent:"space-between",padding:"16px 16px 10px"}}>
+            <span style={{color:"#c8e6a0",fontSize:15,letterSpacing:"0.12em",textTransform:"uppercase"}}>🐛 Critters <span style={{color:"#3a5228",fontSize:11}}>{Math.round(Object.values(tot).reduce((a,b)=>a+b,0))}</span></span>
+            <span style={{flex:1}}/>
+            <button onClick={()=>setPanel("creatures")} style={{...btnBase,touchAction:"manipulation",height:32,fontSize:12,padding:"0 12px",marginRight:8}}>🐾 Creatures</button>
+            <button onClick={()=>setPanel(null)} aria-label="Close" style={closeBtn}>✕</button>
+          </div>
+          <div style={{...column,display:"flex",flexDirection:"column",gap:6}}>
+            {CRITTER_KINDS.map(k=>{ const n=Math.round(tot[k]||0), was=then?.c?.[k], d=was==null?null:n-was, deep=DEEP[k], up=deep?Math.round(n*surfaceShare(k)):null, on=overlay==="bug:"+k;
+              return(<button key={k} onClick={()=>{setOverlay("bug:"+k);setPanel(null);}}
+                style={{display:"flex",alignItems:"center",gap:10,background:on?"rgba(200,230,160,0.12)":"#111611",border:"1px solid "+(on?"#4a6a3a":"#1e261a"),borderRadius:10,padding:"9px 12px",cursor:"pointer",textAlign:"left",fontFamily:"Georgia,serif",touchAction:"manipulation"}}>
+                <span style={{fontSize:24,width:30,textAlign:"center"}}>{CRITTERS[k].icon}</span>
+                <span style={{flex:1,minWidth:0,display:"flex",flexDirection:"column",gap:3}}>
+                  <span style={{color:"#e2e8f0",fontSize:14}}>{CRITTERS[k].name}s <span style={{color:"#c8e6a0"}}>{n}</span>{d!=null&&d!==0&&<span style={{color:d>0?"#86efac":"#f87171",fontSize:12}}> {d>0?"▲":"▼"}{Math.abs(d)}</span>}</span>
+                  <span style={{color:"#6b7a5e",fontSize:11,lineHeight:1.4}}>{[(tiles[k]||0)+((tiles[k]||0)===1?" tile":" tiles"),deep&&n?`${up} near the surface now, ${n-up} underground`:null].filter(Boolean).join(" · ")}</span>
+                  <span style={{color:"#4a5a3a",fontSize:11}}>Eaten by {critterEaters(k).join(", ")||"nobody here"}</span>
+                </span>
+                <span style={{color:"#4a5a3a",fontSize:12}}>›</span>
+              </button>); })}
+            {kz>0&&<div style={{color:"#6b7a5e",fontSize:12,padding:"6px 4px"}}>🪲 Plus {Math.round(kz)} leaf beetles on your Kudzoon</div>}
+            <div style={{color:"#4a5a3a",fontSize:11,lineHeight:1.5,padding:"4px 2px 16px"}}>Tap a kind to see where it lives across the land. ▲▼ is the change over about a day.</div>
+          </div>
+        </div>); })()}
       {panel==="creatures"&&(
         <div data-scroll="" style={sheet}>
           <div style={{...column,display:"flex",alignItems:"center",justifyContent:"space-between",padding:"16px 16px 10px"}}>
             <span style={{color:"#c8e6a0",fontSize:15,letterSpacing:"0.12em",textTransform:"uppercase"}}>🐾 Creatures <span style={{color:"#3a5228",fontSize:11}}>{creatures.length}</span></span>
+            <span style={{flex:1}}/>
+            {uiState.where!=="out"&&<button onClick={()=>setPanel("critters")} style={{...btnBase,touchAction:"manipulation",height:32,fontSize:12,padding:"0 12px",marginRight:8}}>🐛 Critters</button>}
             <button onClick={()=>setPanel(null)} aria-label="Close" style={closeBtn}>✕</button>
           </div>
           <div style={column}>
