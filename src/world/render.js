@@ -247,7 +247,9 @@ export function drawWorld(ctx, W, H, state, map, ground, tick, overlay = null, l
     else if (TILES[t]?.object) items.push({ y: r + 0.95, tall: c, draw: () => drawTree(ctx, c, r, cam) });
     else if (TILES[t]?.cover) items.push({ y: r + 0.98, draw: () => drawCover(ctx, t, c, r, cam, tick, rustling.has(c + "," + r)) });
   }
-  for (const p of state.plants) items.push({ y: p.row, tall: p.col, draw: () => drawPlant(ctx, p, cam) });
+  // (Dec 28, Corban) only plants that stand up can hide you: low ones (moss, algae, wildflowers, and any
+  // seedling) stay drawn inside the see-through circle round you
+  for (const p of state.plants) items.push({ y: p.row, tall: LOW_PLANTS.has(p.species) || (p.stage ?? 3) < 2 ? null : p.col, draw: () => drawPlant(ctx, p, cam) });
   // Dens: at home, each creature's pod is planted around the mother plant
   if (state.pods && state.pods.length) {
     let mc = -1, mr = -1;
@@ -514,6 +516,7 @@ const tileHash = (c, r, k) => { let h = (c * 374761393 + r * 668265263 + k * 214
 // (the window layer has its own canvas: a tree's own drawing uses holeCv, and sharing it made a tree
 // resize and clear the very layer it was being drawn into, Dec 20)
 let layerCv = null;
+const LOW_PLANTS = new Set(["bogmoss", "algae", "wildflower"]);
 const holeCvs = new Map(); const HOLE_R = 100; // (the window cut through a tree you're behind)
 function drawTreeAt(ctx, kind, shape, flip, x, y, player, cam, tint = 0, size = 1) {
   const img = treeImage(kind, shape, flip, tint); if (!img) return false;
