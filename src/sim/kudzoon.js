@@ -13,6 +13,7 @@
 //    backs off hurt and never browses that one again; if not, it may browse it from then on.
 //  - Browsing and beetles can kill a Kudzoon whose hunger runs all the way out (the usual hunger death).
 // One step for home and away alike (hourly rates), so the simulator sees the same thing.
+import { CRITTER_CAP } from "./critters.js";
 import { dietOf } from "../creatures/diet.js";
 import { lifeStage } from "../creatures/species.jsx";
 import { PER_CRITTER } from "./critters.js";
@@ -23,7 +24,7 @@ import { levelUpMoves } from "../battle/moves.js";
 const H = 3600000;
 export const BEETLE_CAP = 40;             // most one Kudzoon can carry
 export const BEETLE_DRAIN = 0.0008;       // fullness each beetle takes an hour (Dec 21: was 0.0025, which starved them; now 10 beetles take about a third of a sunny Kudzoon's gain, a full 40 more than all of it)
-const BREED = 0.12, SPREAD = 0.08, DIEBACK = 0.25, BROWSE = 0.03;   // (Dec 21: browsing was 0.2, which let a herd strip them bare)
+const BREED = 0.12, SPREAD = 0.08, DIEBACK = 0.25, BROWSE = 0.03, SHED_OVER = 30, SHED = 0.3;   // (Dec 21: browsing was 0.2, which let a herd strip them bare)
 
 const grownKudzoon = c => c.species === "kudzoon" && !c.isEgg && !c.diedOf;
 const d2 = (a, b) => Math.hypot(a.col - b.col, a.row - b.row);
@@ -31,16 +32,29 @@ const d2 = (a, b) => Math.hypot(a.col - b.col, a.row - b.row);
 // Returns { creatures, floats: [text...] }. `critters`: soil colonies by "c,r".
 export function kudzoonStep(creatures, critters, ms, rng = Math.random) {
   const kz = creatures.filter(grownKudzoon);
-  if (!kz.length) return { creatures, notes: [] };
+  if (!kz.length) return { creatures, notes: [], critters };
+  let soilCols = critters || {}; const touched = new Set();
+  const soilAdd = (key, n) => { if (!touched.has(key)) { soilCols = { ...soilCols, [key]: { ...(soilCols[key] || {}) } }; touched.add(key); } const col = soilCols[key]; col.beetle = Math.max(0, Math.min(CRITTER_CAP, (col.beetle || 0) + n)); if (col.beetle < 0.5) delete col.beetle; if (!Object.keys(col).length) delete soilCols[key]; };
   const hrs = ms / H, notes = [];
   const ch = new Map(kz.map(k => [k.id, { ...k, beetles: k.beetles || 0 }]));
   const cur = k => ch.get(k.id);
   // Beetles arrive, breed, drain, die back
   for (const k0 of kz) {
     const k = cur(k0);
-    let soil = 0;
-    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) soil += critters?.[(Math.floor(k.col) + dc) + "," + (Math.floor(k.row) + dr)]?.beetle || 0;
-    if (rng() < Math.min(1, hrs * (0.004 + soil * 0.01))) k.beetles += 1 + (soil > 5 ? 1 : 0);
+    // (Dec 28, Corban) Arriving: beetles climb on from the ground on its tile and the 8 round it, and leave
+    // those colonies; with no leaf beetles nearby, none arrive. (Before, they appeared from nowhere.)
+    const keys = []; for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) keys.push((Math.floor(k.col) + dc) + "," + (Math.floor(k.row) + dr));
+    const soil = keys.reduce((t, key) => t + (soilCols[key]?.beetle || 0), 0);
+    if (soil >= 1 && rng() < Math.min(1, hrs * soil * 0.01)) {
+      let n = Math.min(soil > 5 ? 2 : 1, Math.floor(soil));
+      for (const key of [...keys].sort((a, b) => (soilCols[b]?.beetle || 0) - (soilCols[a]?.beetle || 0))) { if (n <= 0) break; const have = Math.floor(soilCols[key]?.beetle || 0), t = Math.min(n, have); if (t > 0) { soilAdd(key, -t); k.beetles += t; n -= t; } }
+    }
+    // Crowded (over 30): some drop back into the ground round it, a few an hour, whole beetles
+    if (k.beetles > SHED_OVER) {
+      const exp = (k.beetles - SHED_OVER) * SHED * hrs; let n = Math.floor(exp) + (rng() < exp % 1 ? 1 : 0);
+      n = Math.min(n, Math.floor(k.beetles - SHED_OVER));
+      for (let i = 0; i < n; i++) { soilAdd(keys[Math.floor(rng() * keys.length)], 1); k.beetles -= 1; }
+    }
     if (k.beetles > 0) {
       if ((k.fullness ?? 1) > 0.15) k.beetles += k.beetles * BREED * hrs * (1 - k.beetles / BEETLE_CAP);
       else k.beetles -= k.beetles * DIEBACK * hrs;
@@ -87,7 +101,7 @@ export function kudzoonStep(creatures, critters, ms, rng = Math.random) {
     }
   }
   for (const k of ch.values()) { k.beetles = Math.max(0, Math.min(BEETLE_CAP, k.beetles)); if (k.beetles < 0.05) k.beetles = 0; }
-  return { creatures: list, notes };
+  return { creatures: list, notes, critters: soilCols };
 }
 
 // Picking them off with Act: up to `room` go into the jar

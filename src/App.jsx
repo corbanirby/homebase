@@ -1116,7 +1116,7 @@ export default function Homebase(){
           tickRef.current++;
           const land=landRef.current;
           // Kudzoon's browsers and leaf beetles (Dec 21), at home and while you're out
-          if(tickRef.current%20===0&&stateRef.current.creatures.some(c=>c.species==="kudzoon")){ const sK=stateRef.current, z=kudzoonStep(sK.creatures,sK.critters,20*TICK_MS*speedRef.current); stateRef.current={...stateRef.current,creatures:z.creatures}; if(z.notes.length&&sK.where==="home") addFloat(z.notes[0].text,"#d9f99d",z.notes[0].at); }
+          if(tickRef.current%20===0&&stateRef.current.creatures.some(c=>c.species==="kudzoon")){ const sK=stateRef.current, z=kudzoonStep(sK.creatures,sK.critters,20*TICK_MS*speedRef.current); stateRef.current={...stateRef.current,creatures:z.creatures,critters:z.critters}; if(z.notes.length&&sK.where==="home") addFloat(z.notes[0].text,"#d9f99d",z.notes[0].at); }
           // Stored on the mother plant (Dec 21): ageing and healing, wherever you are
           if(stateRef.current.stored?.length&&tickRef.current%20===0){ const z=stepStored(stateRef.current,20*TICK_MS*speedRef.current); stateRef.current=z.state; for(const l of z.lines) addFloat(l,"#cbd5e1",z.state.where==="out"?z.state.trip.player:z.state.player); if(z.lines.length) refreshUi(); }
           // In the grown land (Dec 17): you walk; the land grows a year each real day, or faster from the panel

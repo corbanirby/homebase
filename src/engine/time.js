@@ -137,7 +137,7 @@ export function catchUp(state, land, ms, now = Date.now()) {
     { const r = awayEggRaids(creatures, slice); creatures = r.creatures; hunts.push(...r.lines); }
     { const [c2, adopted] = adoptOrphans(creatures); creatures = c2; hunts.push(...adopted.map(a => a.text)); }
     // Kudzoon: browsing and leaf beetles
-    creatures = kudzoonStep(creatures, critters, slice).creatures;
+    { const z = kudzoonStep(creatures, critters, slice); creatures = z.creatures; critters = z.critters; }
     // Pairs court, lay and eggs hatch
     t += slice;
     reserveNames([...(state.lost || []).map(l => l.c?.name), ...(state.stored || []).map(c => c.name)]);
