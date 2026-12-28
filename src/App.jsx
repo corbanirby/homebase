@@ -936,12 +936,20 @@ export default function Homebase(){
   const releaseCritters=kind=>{
     const s=stateRef.current, land=landRef.current; if(!s||!(s.jar?.[kind])) return;
     if(s.where==="out"){ const n=s.jar[kind], jar={...s.jar}; delete jar[kind]; stateRef.current={...s,jar}; addFloat(`Let ${n} ${critterName(kind,n)} go`,"#d9f99d"); refreshUi(); saveNow(); return; }
-    const c=Math.floor(s.player.col), r=Math.floor(s.player.row), cell=land.cells[r]?.[c], f=critterFit(kind,cell);
-    if(f<0.15){ addFloat(`This ground doesn't suit ${critterName(kind,2)}`,"#facc15"); refreshUi(); return; }
-    const key=c+","+r, n=s.jar[kind], col={...(s.critters?.[key]||{})}; col[kind]=Math.min(CRITTER_CAP,(col[kind]||0)+n);
-    const jar={...s.jar}; delete jar[kind];
-    stateRef.current={...s,jar,critters:{...(s.critters||{}),[key]:col}};
-    addFloat(`Let ${n} ${critterName(kind,n)} go here${f<0.4?" (it doesn't suit them very well)":""}`,"#d9f99d"); refreshUi(); saveNow();
+    // (Dec 28, Corban) they crawl off to the nearest ground that suits them (within 4 tiles), and a big
+    // jarful spreads over several tiles instead of all piling onto one
+    const c0=Math.floor(s.player.col), r0=Math.floor(s.player.row), spots=[];
+    for(let r=r0-4;r<=r0+4;r++) for(let c=c0-4;c<=c0+4;c++){ const f=critterFit(kind,land.cells[r]?.[c]); if(f>=0.4) spots.push({c,r,f,d:Math.hypot(c-c0,r-r0)}); }
+    if(!spots.length){ addFloat(`No ground nearby suits ${critterName(kind,2)}`,"#facc15"); refreshUi(); return; }
+    spots.sort((a,b)=>a.d-b.d||b.f-a.f);
+    let n=s.jar[kind], left=n; const crit={...(s.critters||{})};
+    for(const sp of spots){ if(left<=0) break; const key=sp.c+","+sp.r, col={...(crit[key]||{})}, room=Math.max(0,Math.floor(CRITTER_CAP*sp.f)-(col[kind]||0)); if(room<=0) continue;
+      const put=Math.min(room,left); col[kind]=(col[kind]||0)+put; crit[key]=col; left-=put; }
+    if(left===n){ addFloat(`The ground nearby is already full of ${critterName(kind,2)}`,"#facc15"); refreshUi(); return; }
+    const jar={...s.jar}; if(left>0) jar[kind]=left; else delete jar[kind];
+    stateRef.current={...s,jar,critters:crit};
+    const moved=spots[0].d>0.5;
+    addFloat(`Let ${n-left} ${critterName(kind,n-left)} go${moved?" and they crawled off to better ground nearby":" here"}${left>0?` (${left} kept: no more room)`:""}`,"#d9f99d"); refreshUi(); saveNow();
   };
   // Out in the world, creatures move between vine and bag only at your door, springs and shoals
   const moveBetween=id=>{

@@ -23,8 +23,9 @@ export const CRITTERS = {
              fit: c => Math.min(1, fert(c) * 1.1) * bell(c.wet, 0.25, 0.6, 0.95) },
   beetle:  { name: "Leaf beetle", plural: "leaf beetles", icon: "🪲", color: "#3d5a3a", rate: 1.0, decay: true,
              fit: c => ([0.1, 0.25, 0.6, 1][c.veg] ?? 0) * bell(c.wet, 0.1, 0.45, 0.85) },
+  // (Dec 28, Corban) snails also live on damp grass and under trees, not just marsh (was wet 0.42–1, peak 0.75)
   snail:   { name: "Snail",       plural: "snails",      icon: "🐌", color: "#b89a6a", rate: 0.8, pest: 0.002,
-             fit: c => bell(c.wet, 0.42, 0.75, 1.01) * (c.veg >= 3 || c.wet >= 0.72 ? 1 : c.veg === 2 ? 0.7 : 0.4) },
+             fit: c => bell(c.wet, 0.25, 0.62, 1.01) * (c.veg >= 3 || c.wet >= 0.72 ? 1 : c.veg === 2 ? 0.8 : 0.6) },
   cricket: { name: "Cricket",     plural: "crickets",    icon: "🦗", color: "#7a6a3a", rate: 1.2, pest: 0.001,
              fit: c => ([0.1, 1, 1, 0.3][c.veg] ?? 0) * bell(c.wet, 0.08, 0.35, 0.68) * (c.temp >= 0.3 ? 1 : 0.3) },
   grub:    { name: "Grub",        plural: "grubs",       icon: "🐛", color: "#e8dcc0", rate: 0.6, stunt: 0.001,
@@ -88,6 +89,7 @@ export function seedCritters(land, rnd = Math.random) {
 
 // Time passes: colonies breed toward their cap, crowded ones spread, pests eat plants,
 // worms help them grow. Works in slices of up to an hour. Returns colonies and plants.
+const SPREAD_DAY = 0.2, NB8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 export function growCritters(colonies, land, plants, remains, ms) {
   if (!colonies || ms <= 0) return { colonies: colonies || {}, plants };
   if (ms > H) {
@@ -116,11 +118,16 @@ export function growCritters(colonies, land, plants, remains, ms) {
       n = Math.max(0, Math.min(CRITTER_CAP, n));
       if (n < 0.5) continue;                  // died out here
       out[k] = n;
-      // Crowded: some move to a neighbouring tile that suits them
-      if (n > cap * 0.6 && Math.random() < days * 2) {
-        const [dc, dr] = [[1, 0], [-1, 0], [0, 1], [0, -1]][Math.floor(Math.random() * 4)];
-        const nc = c + dc, nr = r + dr, ncell = land.cells[nr]?.[nc];
-        if (critterFit(k, ncell) > 0.2) { const m = Math.min(3, n * 0.15); out[k] -= m; moves.push([keyOf(nc, nr), k, m]); }
+      // (Dec 28, Corban) They spread out as they grow, in proportion to how many are here (like leaf
+      // beetles between Kudzoon): about a fifth of a tile's bugs a day wander to the neighbouring tiles
+      // that suit them, split between those. An emptied tile fills back in from its neighbours; an area
+      // eaten bare stays bare until they reach it.
+      // (whole bugs move, one at a time: the expected number this step, rounded by chance)
+      const exp = n * SPREAD_DAY * days; let go = Math.floor(exp) + (Math.random() < exp % 1 ? 1 : 0);
+      if (go > 0 && out[k] >= 1.5) {
+        const to = NB8.map(([dc, dr]) => [c + dc, r + dr]).filter(([nc, nr]) => critterFit(k, land.cells[nr]?.[nc]) > 0.2);
+        go = Math.min(go, Math.floor(out[k] - 0.5));
+        if (to.length) for (let i = 0; i < go; i++) { const [nc, nr] = to[Math.floor(Math.random() * to.length)]; out[k] -= 1; moves.push([keyOf(nc, nr), k, 1]); }
       }
       // What they do to the plants on their tile
       const d = CRITTERS[k];
@@ -149,7 +156,7 @@ export function eatCritters(colonies, key, kinds, fullness, cap = 0.98, reach = 
   let want = Math.floor((cap - fullness) / PER_CRITTER), eaten = 0;
   const left = { ...col }, can = k => Math.floor((left[k] || 0) * reach(k, key));   // (the ones it can get at)
   for (const k of kinds.filter(k => can(k) >= 1).sort((a, b) => can(b) - can(a))) {
-    const take = Math.min(want, can(k)); left[k] -= take; want -= take; eaten += take;
+    const take = Math.min(want, can(k)); left[k] -= take; want -= take; eaten += take; if (left[k] < 1) delete left[k];   // (eaten out: gone from this tile)
     if (left[k] < 0.5) delete left[k];
     if (want <= 0) break;
   }
