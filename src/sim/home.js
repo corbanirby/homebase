@@ -109,11 +109,22 @@ function noteBugs(c, col, row, critters, clock) {
   return list;
 }
 const fade = (s, clock) => Math.max(0.1, 1 - (clock - s.at) / BUG_FORGET);
-function knownBugs(c, col, row, clock) {
+function knownBugs(c, col, row, clock, critters = null) {
   const set = new Set((c.bugSpots || []).filter(s => clock - s.at < BUG_FORGET).map(s => s.k));
   set.add(Math.floor(col) + "," + Math.floor(row));
+  // (Dec 28, Corban) Glimmerwick larvae hunt by scent, following snail and earthworm slime trails: they
+  // know of any within about 5 tiles (the reachable ones; most worms are underground)
+  if (c.species === "glimmerwick" && critters && lifeStage(c).id !== "adult") {
+    const reach = reachOf(c.species), c0 = Math.floor(col), r0 = Math.floor(row);
+    for (let dy = -SCENT_R; dy <= SCENT_R; dy++) for (let dx = -SCENT_R; dx <= SCENT_R; dx++) {
+      if (dx * dx + dy * dy > SCENT_R * SCENT_R) continue;
+      const k = (c0 + dx) + "," + (r0 + dy), col_ = critters[k]; if (!col_) continue;
+      if (Math.floor((col_.snail || 0) * reach("snail", k)) + Math.floor((col_.worm || 0) * reach("worm", k)) >= 1) set.add(k);
+    }
+  }
   return set;
 }
+const SCENT_R = 5;
 function forageTile(col, row, map) {
   for (let i = 0; i < 8; i++) { const a = Math.random() * Math.PI * 2, d = 3 + Math.random() * 4, c = Math.floor(col + Math.cos(a) * d), r = Math.floor(row + Math.sin(a) * d);
     if (isPassable(map, c + 0.5, r + 0.5)) return { col: c, row: r }; }
@@ -330,7 +341,7 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
     // (It walks around the patch you're standing on, and plans again if it gets stuck.)
     if (!pupa && cs !== "eat" && fullness < HUNGRY_AT && (cs === "seek" ? stall > 15 || (tick + c.id) % 100 === 0 : !(c.forageUntil > clock) || (tick + c.id) % 40 === 0) && !waitsToBeFed({ ...c, fullness, age }, creatures, byId, clock)) {
       stall = 0;
-      const me = { ...c, col, row, _clock: clock, _diet: dietOf(c), _knownBugs: knownBugs(c, col, row, clock) }, avoid = Math.floor(player.col) + "," + Math.floor(player.row);
+      const me = { ...c, col, row, _clock: clock, _diet: dietOf(c), _knownBugs: knownBugs(c, col, row, clock, critters) }, avoid = Math.floor(player.col) + "," + Math.floor(player.row);
       // (hunters only scrounge when nearly starving: hunger is what sends them hunting)
       const f = me._diet.sun ? null : findFood(me, plants, map, avoid) || ((!me._diet.hunts || fullness < 0.1) ? findFood({ ...me, _scrounge: true }, plants, map, avoid) : null);
       if (f) { cs = "seek"; targetId = f.plant.id; path = f.path; }
