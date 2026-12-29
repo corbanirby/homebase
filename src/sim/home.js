@@ -395,6 +395,7 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
       // search turns up nothing (12 empty spots checked)
       const bugFirst = me._diet.critters.length && !me._diet.hunts && fullness >= 0.3 && (c.checked?.length || 0) < 12;
       const f = me._diet.sun ? null : findFood(me, plants, map, avoid) || ((!me._diet.hunts || fullness < 0.1) && !bugFirst ? findFood({ ...me, _scrounge: true }, plants, map, avoid) : null);
+      c = { ...c, lastSearch: { at: clock, found: f ? String(f.plant.id) : null } };
       if (f) { cs = "seek"; targetId = f.plant.id; path = f.path; }
       else {
         if (cs === "seek") { cs = "wander"; targetId = null; path = null; }
@@ -470,7 +471,12 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
         const tNow = plants[i];
         const empty = !tNow || tNow.dead || (tNow.energy ?? 1) < 0.06 || (tNow._critter && !tNow._flush && !tNow._beetles && !critters[tNow.key]);
         const missed = fullness <= before ? (c.biteMiss || 0) + 1 : 0; c = { ...c, biteMiss: missed };
-        if (fullness >= 0.97 || empty || missed >= 2) { cs = "wander"; targetId = null; wanderTimer = 0; c = { ...c, biteMiss: 0 }; }
+        if (fullness >= 0.97 || empty || missed >= 2) {
+          // (Dec 29 fix) gave up after two empty bites: it leaves that spot alone for 10 minutes (and counts it as
+          // searched) instead of going straight back to the one or two bugs it keeps missing
+          if (missed >= 2 && !empty && fullness < 0.97) c = { ...c, backOffs: { ...(c.backOffs || {}), [targetId]: clock + 10 * 60000 }, ...(t._critter && t.key ? { checked: noteChecked(c.checked, t.key) } : {}) };
+          cs = "wander"; targetId = null; wanderTimer = 0; c = { ...c, biteMiss: 0 };
+        }
       }
     }
     // (Dec 29 fix, Corban: hungry Scuffinch stood still) a weak one still walks off to search for food (at its

@@ -40,7 +40,9 @@ export function doingText(c, s) {
     if (fam) bits.push(fam + (hungry ? " (hungry)" : ""));
     else if (hungry) {
       let waits = false; try { waits = waitsToBeFed(c, s.creatures || [], byId, clock); } catch { /* */ }
-      bits.push(waits ? "Waiting to be fed" : c.noSearch ? `Hungry, but ${c.noSearch}` : "Hungry, about to look for food");
+      const ls = c.lastSearch, ago = ls ? Math.round((clock - ls.at) / 1000) : null;
+      bits.push(waits ? "Waiting to be fed" : c.noSearch ? `Hungry, but ${c.noSearch}`
+        : `Hungry, about to look for food (${ago == null ? "hasn't looked yet" : `last looked ${ago < 60 ? ago + " s" : Math.round(ago / 60) + " min"} ago: ${ls.found ? "found " + foodName(isNaN(+ls.found) ? ls.found : +ls.found, s) : "found nothing"}`})`);
     }
     else bits.push(c.spot ? "At its favourite spot" : "Wandering");
   }

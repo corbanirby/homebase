@@ -1247,6 +1247,8 @@ First answers from Corban (Dec 12); each part still to be discussed in depth bef
 - Fix (Dec 29, Corban: Pepper stood in one place looking around): a Scuffinch parent sitting by its eggs (2-hour turns) never left them, however hungry; one whose mate wasn't there guarded nonstop and starved by the nest. Now a hungry parent (below 60%) leaves its eggs to feed and comes back once fed, leaving them unguarded meanwhile. A Duskhowl mother still waits for her mate to bring food if he's around.
 - The card's "Now" line says why when a hungry one isn't searching: sitting by its eggs, bringing food to its young, following its mother, waiting to be fed, or nowhere it can walk to search from where it is.
 - Fix (Dec 29, Corban: Sparky "going to eat bog moss (1 tile), blocked", flying between trees): one held up on its way to a plant (by another creature on it, or the ground) now eats from about a tile away; and held up on the way to the same food twice, it leaves that food alone for 10 minutes and picks another, instead of re-picking the same blocked one forever.
+- Fix (Dec 29): a bug-eater that gives up on a spot after two empty bites now leaves that spot alone for 10 minutes and counts it as searched, instead of going straight back to the one or two bugs it keeps missing.
+- The "Now" line's "about to look for food" also says when it last looked and what it found (to track down any that still stand still).
 - How often: a hungry one with no food it knows of picks a new place to search as soon as it reaches the last one (checked every 2 seconds), or after a minute if it can't get there.
 
 ## Look and feel ideas for later (saved Dec 15)
