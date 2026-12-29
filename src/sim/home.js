@@ -30,7 +30,12 @@ import { rideMother, familyGoal, familyStep, waitsToBeFed, guardSpot, eggGuarded
 import { tickStatuses, restoreStamina, canHeal } from "../battle/statuses.js";
 
 const STAGE_SPEED = { baby: 0.6, adolescent: 0.85, adult: 1, elder: 0.7 };
-const MEAL_TICKS = 60;   // it spends about 3 seconds at a plant, then has eaten its meal
+const MEAL_TICKS = 60;   // (no longer used for eating, Dec 28)
+// (Dec 28, Corban) eating takes time: a bite every 30 seconds; how much a bite gives by food
+const BITE_MS = 30000;
+const BITE_PER = { graze: 0.5 * BITE_MS / (20 * 60000), scrounge: 0.5 * BITE_MS / (20 * 60000), sap: 0.5 * BITE_MS / (5 * 60000), nectar: 0.5 * BITE_MS / (5 * 60000), remains: 0.5 * BITE_MS / (10 * 60000) };
+// bugs in a bite: a few where they're thick, by chance one now and then where they're thin
+const biteBugs = n => { const e = Math.max(0.15, Math.min(3, n / 6)); return Math.floor(e) + (Math.random() < e % 1 ? 1 : 0); };
 
 // How a creature would eat this right now (its diet, by species and life stage), or null:
 // graze a plant, drink a grown tree's sap, sip a grown flower's nectar, forage a critter
@@ -351,35 +356,43 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
       const i = plants.findIndex(p => p.id === targetId);
       const t = plants[i];
       if (!t || t.dead || t.energy < 0.06 || fullness >= 0.97) { cs = "wander"; targetId = null; wanderTimer = 0; }
-      else if (++biteTimer >= MEAL_TICKS) {
-        // A whole meal at once: as much of the plant as it needs (grazers eat the leafy top)
+      else if ((biteTimer = (biteTimer || 0) + dtMs) >= BITE_MS) {
+        // (Dec 28, Corban) Eating takes time: a bite every half minute, sized by the food (grazing a meal
+        // takes about 20 minutes, sap or nectar 5, remains 10; bugs a few a minute where they're thick and
+        // slowly where they're thin). It keeps eating until it's full, the food runs out or it's disturbed.
         biteTimer = 0;
+        const before = fullness;
         if (t._flush) {
           // (Dec 26) bugs stirred up by a grazing Ramtarug: a few a bite, and it picks pests off the Ramtarug
           // (Dec 28) taken from the colonies round the Ramtarug, up to 4 a bite
-          let want = Math.min(4, Math.floor((0.98 - fullness) / PER_CRITTER)), got = 0;
+          let want = Math.min(biteBugs(t.n || 0), Math.floor((0.98 - fullness) / PER_CRITTER)), got = 0;
           for (const k of t.keys) { if (want <= 0) break; const r = eatCritters(critters, k, FLUSH_KINDS.filter(x => (SPECIES[c.species]?.critters || []).includes(x)), 0.98 - want * PER_CRITTER, 0.98, reachOf(c.species));
             critters = r.colonies; got += r.eaten; want -= r.eaten; if (r.eaten) surfacedEaten.add(k); }
           if (got > 0) { fullness += got * PER_CRITTER; pestsPicked.add(t.rid); }
           plants = plants.map((p, j) => j === i ? { ...p, n: (t.n || 0) - got, energy: (t.n || 0) - got >= 3 && got > 0 ? 1 : 0 } : p);
         } else         if (t._beetles) {
           // (Dec 25) picking leaf beetles off a Kudzoon's leaves
-          const n = Math.min(Math.floor(t.n), Math.floor((0.98 - fullness) / PER_CRITTER));
+          const n = Math.min(Math.floor(t.n), biteBugs(t.n), Math.floor((0.98 - fullness) / PER_CRITTER));
           if (n > 0) { fullness += n * PER_CRITTER; if (canHeal(c)) hp = Math.min(1, hp + n * PER_CRITTER * 0.5); beetlesEaten.set(t.kid, (beetlesEaten.get(t.kid) || 0) + n); }
           plants = plants.map((p, j) => j === i ? { ...p, n: t.n - n, energy: t.n - n >= 3 ? 1 : 0 } : p);
         } else if (t._critter) {
           // Insect-eaters: a meal of critters from the colony (10 make a meal)
-          const r = eatCritters(critters, t.key, SPECIES[c.species]?.critters || [], fullness, 0.98, reachOf(c.species)); if (DIGGERS.has(c.species) && r.eaten) DUG.set(t.key, Date.now() + DUG_MS);   // (Dec 26: it turned the ground over)
+          const kinds = SPECIES[c.species]?.critters || [], here = countOn(critters, t.key, kinds, reachOf(c.species));
+          const r = eatCritters(critters, t.key, kinds, fullness, Math.min(0.98, fullness + biteBugs(here) * PER_CRITTER), reachOf(c.species)); if (DIGGERS.has(c.species) && r.eaten) DUG.set(t.key, Date.now() + DUG_MS);   // (Dec 26: it turned the ground over)
           critters = r.colonies; fullness += r.gained; if (canHeal(c)) hp = Math.min(1, hp + r.gained * 0.5);
           plants = plants.map((p, j) => j === i ? { ...p, col_: critters[t.key] || {}, energy: critters[t.key] ? 1 : 0 } : p);
           if (r.eaten) surfacedEaten.add(t.key);
         } else {
           const how = feedOn(c, t) || feedOn({ ...c, _scrounge: true }, t) || "graze";
-          const r = eatPlant(t, fullness, 0.98, how === "sap" ? "sap" : how === "nectar" ? "nectar" : "graze", how === "scrounge" ? SCROUNGE_YIELD : 1, how === "sap" && st.id === "baby");
+          const r = eatPlant(t, fullness, Math.min(0.98, fullness + (BITE_PER[how] || BITE_PER.graze)), how === "sap" ? "sap" : how === "nectar" ? "nectar" : "graze", how === "scrounge" ? SCROUNGE_YIELD : 1, how === "sap" && st.id === "baby");
           fullness += r.gained; if (canHeal(c)) hp = Math.min(1, hp + r.gained * 0.5); // a meal (+50% full) heals 25%
           plants = plants.map((p, j) => j === i ? r.plant : p);
         }
-        cs = "wander"; targetId = null; wanderTimer = 0;
+        // done when full or the food's gone; two bites with nothing (thin ground) and it moves on
+        const tNow = plants[i];
+        const empty = !tNow || tNow.dead || (tNow.energy ?? 1) < 0.06 || (tNow._critter && !tNow._flush && !tNow._beetles && !critters[tNow.key]);
+        const missed = fullness <= before ? (c.biteMiss || 0) + 1 : 0; c = { ...c, biteMiss: missed };
+        if (fullness >= 0.97 || empty || missed >= 2) { cs = "wander"; targetId = null; wanderTimer = 0; c = { ...c, biteMiss: 0 }; }
       }
     }
     if (cs === "wander" && land && !pupa && !weak) {

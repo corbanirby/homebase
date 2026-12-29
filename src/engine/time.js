@@ -31,6 +31,10 @@ function awayEggRaids(creatures, sliceMs) {
   return { creatures: list, lines };
 }
 import { kudzoonStep } from "../sim/kudzoon.js";
+import { scuffle } from "../sim/scuffle.js";
+import { addXp } from "../creatures/leveling.js";
+import { levelUpMoves } from "../battle/moves.js";
+import { isFriend, addTie } from "../sim/together.js";
 import { tickStatuses, restoreStamina, canHeal } from "../battle/statuses.js";
 
 // ─── Catch-up ─────────────────────────────────────────────────────────────────
@@ -41,6 +45,92 @@ import { tickStatuses, restoreStamina, canHeal } from "../battle/statuses.js";
 // `ms` is world time (real time away, times the test speed).
 // `now`: when the catching up ends (the real clock in the game; the Homebase simulator passes its own,
 // so its days and nights come round instead of always being the hours just before you opened it)
+
+// ─── Eating while you're away: one 15-minute round for one creature (Dec 28, Corban) ─────────────────
+// Eating takes time: grazing a meal (half a stomach) about 20 minutes, sap or nectar about 5, remains about
+// 10; bugs a few a minute where they're thick and slowly where they're thin. A creature eats what it can
+// get through in the round. If another creature already ate at the same food this round, they food-fight
+// for it first (friends share); the loser goes without this round.
+export const ROUND_MS = 15 * 60000;
+const PER_MS = { graze: 0.5 / (20 * 60000), sap: 0.5 / (5 * 60000), nectar: 0.5 / (5 * 60000), scrounge: 0.5 / (20 * 60000) };
+const BUG_BITE_MS = 30000;
+export const bugsPerBite = n => Math.max(0.15, Math.min(3, n / 6));
+function feedAway(c, roundMs, ctx) {
+  let { plants, critters } = ctx; const { land, creatures, claims, sliceNow } = ctx;
+  const dt = dietOf(c), slice = roundMs; let meals = 0;
+  const contest = key => {   // true if it may eat here this round
+    const h = claims.get(key); if (!h || h === c) { claims.set(key, c); return true; }
+    const r = awayFoodFight(h, c); if (r === "share" || r === "b") { claims.set(key, c); return true; }
+    return false;
+  };
+  const capFor = rate => Math.min(0.97, c.fullness + rate * roundMs);
+  const bugCap = n => Math.min(0.97, c.fullness + Math.max(1, Math.round(bugsPerBite(n) * roundMs / BUG_BITE_MS)) * PER_CRITTER);
+      // (Dec 25) beetles on a Kudzoon close by come first, as while you play
+      if (!isPupa(c) && c.fullness < HUNGRY_AT && dt.critters.includes("beetle")) {
+        const k = creatures.filter(o => o.species === "kudzoon" && !o.isEgg && !o.diedOf && (o.beetles || 0) >= 3 && Math.hypot(o.col - c.col, o.row - c.row) < 10).sort((a, b) => Math.hypot(a.col - c.col, a.row - c.row) - Math.hypot(b.col - c.col, b.row - c.row))[0];
+        if (k) { if (!contest("kz:" + k.id)) return { plants, critters, meals };
+          const n = Math.min(Math.floor(k.beetles), Math.max(1, Math.round(bugsPerBite(k.beetles) * roundMs / BUG_BITE_MS)), Math.floor((0.97 - c.fullness) / PER_CRITTER)); if (n > 0) { k.beetles -= n; c.fullness += n * PER_CRITTER; if (canHeal(c)) c.hp = Math.min(1, c.hp + n * PER_CRITTER * 0.5); meals++; } }
+      }
+      if (!isPupa(c) && c.fullness < HUNGRY_AT && dt.critters.length) {
+        let bk = null, bd = Infinity; const reach = reachOf(c.species, sliceNow);
+        // (Dec 28, Corban) only spots it remembers, or ground close by that it forages over (within 6 tiles); one bug is enough
+        const known = new Set((c.bugSpots || []).map(sp => sp.k));
+        // (only remembered spots and the ground within 6 tiles are looked at, not every tile)
+        const cand = new Set(known); for (let dy = -6; dy <= 6; dy++) for (let dx = -6; dx <= 6; dx++) cand.add((Math.floor(c.col) + dx) + "," + (Math.floor(c.row) + dy));
+        for (const key of cand) { if (!critters[key] || countOn(critters, key, dt.critters, reach) < 1) continue;
+          if (!known.has(key)) { const [x0, y0] = key.split(",").map(Number); if (Math.hypot(x0 + 0.5 - c.col, y0 + 0.5 - c.row) > 6) continue; } const [x, y] = key.split(",").map(Number), d = Math.hypot(x + 0.5 - c.col, y + 0.5 - c.row); if (d < bd) { bd = d; bk = key; } }
+        if (bk) {
+          if (!contest("bug:" + bk)) return { plants, critters, meals };
+          const r = eatCritters(critters, bk, dt.critters, c.fullness, bugCap(countOn(critters, bk, dt.critters, reach)), reach); if (DIGGERS.has(c.species) && r.eaten) DUG.set(bk, Date.now() + DUG_MS);
+          if (r.gained > 0) {
+            critters = r.colonies; c.fullness += r.gained; if (canHeal(c)) c.hp = Math.min(1, c.hp + r.gained * 0.5); meals++;
+            const [x, y] = bk.split(",").map(Number); c.col = x + 0.5; c.row = y + 0.6; c.state = "wander"; c.targetId = null;
+            { const left2 = countOn(critters, bk, dt.critters, reach), at = ctx.clockAt ?? 0; let list = (c.bugSpots || []).filter(sp => sp.k !== bk); if (left2 >= 1) list.push({ k: bk, n: left2, at }); c.bugSpots = list.sort((a, b) => b.n - a.n).slice(0, 8); }
+          }
+        } else if (!dt.hunts && !c.air && !c.perch) {
+          // (Dec 28, Corban) nothing it knows of and nothing close: it forages, moving 3–7 tiles off in some
+          // direction over the hour, and finds what's there next hour (about what it covers while you watch)
+          for (let i = 0; i < 8; i++) { const a = Math.random() * Math.PI * 2, d = Math.max(1, (3 + Math.random() * 4) * roundMs / HOUR), x = Math.floor(c.col + Math.cos(a) * d), y = Math.floor(c.row + Math.sin(a) * d), cell = land.cells[y]?.[x];
+            if (cell && !cell.water && !cell.edge && !cell.mother) { c.col = x + 0.5; c.row = y + 0.6; break; } }
+        }
+      }
+      if (!isPupa(c) && c.fullness < HUNGRY_AT && !dt.sun) {
+        const howOf = (p, scrounge) => {
+          if (p.dead || p.stage < 2) return null;
+          if (dt.sap.includes(p.species)) return p.stage === 3 && p.energy > 0.2 ? "sap" : null;
+          if (dt.nectar.includes(p.species)) return p.stage === 3 && (p.nectar ?? 1) > 0.2 ? "nectar" : null;
+          if (dt.graze.includes(p.species)) return p.energy > 0.2 ? "graze" : null;
+          return scrounge && SCROUNGE.includes(p.species) && p.energy > 0.2 ? "scrounge" : null;
+        };
+        const nearest = scrounge => { let best = -1, bd = Infinity, how = null; plants.forEach((p, i) => { const h = howOf(p, scrounge); if (!h) return; const d = Math.hypot(p.col - c.col, p.row - c.row); if (d < bd) { bd = d; best = i; how = h; } }); return { best, how }; };
+        let { best, how } = nearest(false);
+        if (best < 0 && !dt.critters.length && !dt.remains) ({ best, how } = nearest(true));
+        else if (best < 0 && c.fullness < WEAK_AT * 2) ({ best, how } = nearest(true));
+        if (best >= 0) {
+          if (!contest("plant:" + plants[best].id)) return { plants, critters, meals };
+          const p = plants[best], r = eatPlant(p, c.fullness, capFor(PER_MS[how] || PER_MS.graze), how === "sap" ? "sap" : how === "nectar" ? "nectar" : "graze", how === "scrounge" ? SCROUNGE_YIELD : 1, how === "sap" && lifeStage(c).id === "baby");
+          if (r.gained > 0) {
+            c.fullness += r.gained; if (canHeal(c)) c.hp = Math.min(1, c.hp + r.gained * 0.5); meals++;
+            plants = plants.map((q, i) => i === best ? r.plant : q).filter(q => !q.dead);
+            c.col = p.col + (Math.random() - 0.5) * 0.6; c.row = p.row + 0.3; c.state = "wander"; c.targetId = null;
+          }
+        }
+      }
+  return { plants, critters, meals };
+}
+
+// Two after the same food this round: friends share; otherwise a scuffle to half health (as at home), the
+// winner 2 wins' experience and the loser 1, and they lean toward rivals. Returns "share", "a" or "b".
+function awayFoodFight(a, b) {
+  if (isFriend(a, b)) return "share";
+  const r = scuffle(a, b, { giveUpAt: 0.5, maxRounds: 30 }), aw = r.winner === "a";
+  const learn = (x, xp) => { if (!xp) return; const g = addXp(x, Math.max(1, Math.round(xp))), up = levelUpMoves(x, g.level); Object.assign(x, { xp: g.xp, level: g.level, moves: up.moves, learned: up.learned }); };
+  a.hp = Math.max(0.05, Math.min(a.hp ?? 1, r.aHp)); b.hp = Math.max(0.05, Math.min(b.hp ?? 1, r.bHp));
+  learn(a, r.aXp * (aw ? 2 : 1)); learn(b, r.bXp * (aw ? 1 : 2));
+  Object.assign(a, addTie(a, b.id, -3)); Object.assign(b, addTie(b, a.id, -3));
+  return aw ? "a" : "b";
+}
+
 export function catchUp(state, land, ms, now = Date.now()) {
   ms = Math.max(0, Math.min(ms, MAX_CATCHUP_MS));
   const plantStats = { sprouted: 0, matured: 0, spread: 0, died: 0 };
@@ -89,55 +179,24 @@ export function catchUp(state, land, ms, now = Date.now()) {
         if (best) { c.col = best.col; c.row = best.row; c.state = "wander"; c.targetId = null; c.path = null; c.spot = null; }
       }
       if (dt.sun && !isPupa(c)) c.fullness = Math.min(1, c.fullness + slice * sunGain(land?.cells[Math.floor(c.row)]?.[Math.floor(c.col)], homeDayAt(now - left + slice / 2)));
-      // (Dec 25) beetles on a Kudzoon close by come first, as while you play
-      if (!isPupa(c) && c.fullness < HUNGRY_AT && dt.critters.includes("beetle")) {
-        const k = creatures.filter(o => o.species === "kudzoon" && !o.isEgg && !o.diedOf && (o.beetles || 0) >= 3 && Math.hypot(o.col - c.col, o.row - c.row) < 10).sort((a, b) => Math.hypot(a.col - c.col, a.row - c.row) - Math.hypot(b.col - c.col, b.row - c.row))[0];
-        if (k) { const n = Math.min(Math.floor(k.beetles), Math.floor((0.97 - c.fullness) / PER_CRITTER)); if (n > 0) { k.beetles -= n; c.fullness += n * PER_CRITTER; if (canHeal(c)) c.hp = Math.min(1, c.hp + n * PER_CRITTER * 0.5); meals++; } }
-      }
-      if (!isPupa(c) && c.fullness < HUNGRY_AT && dt.critters.length) {
-        let bk = null, bd = Infinity; const reach = reachOf(c.species, now - left + slice / 2);
-        // (Dec 28, Corban) only spots it remembers, or ground close by that it forages over (within 6 tiles); one bug is enough
-        const known = new Set((c.bugSpots || []).map(sp => sp.k));
-        for (const key of Object.keys(critters)) { if (countOn(critters, key, dt.critters, reach) < 1) continue;
-          if (!known.has(key)) { const [x0, y0] = key.split(",").map(Number); if (Math.hypot(x0 + 0.5 - c.col, y0 + 0.5 - c.row) > 6) continue; } const [x, y] = key.split(",").map(Number), d = Math.hypot(x + 0.5 - c.col, y + 0.5 - c.row); if (d < bd) { bd = d; bk = key; } }
-        if (bk) {
-          const r = eatCritters(critters, bk, dt.critters, c.fullness, 0.97, reach); if (DIGGERS.has(c.species) && r.eaten) DUG.set(bk, Date.now() + DUG_MS);
-          if (r.gained > 0) {
-            critters = r.colonies; c.fullness += r.gained; if (canHeal(c)) c.hp = Math.min(1, c.hp + r.gained * 0.5); meals++;
-            const [x, y] = bk.split(",").map(Number); c.col = x + 0.5; c.row = y + 0.6; c.state = "wander"; c.targetId = null;
-            { const left2 = countOn(critters, bk, dt.critters, reach), at = (state.clock || 0) + (ms - left); let list = (c.bugSpots || []).filter(sp => sp.k !== bk); if (left2 >= 1) list.push({ k: bk, n: left2, at }); c.bugSpots = list.sort((a, b) => b.n - a.n).slice(0, 8); }
-          }
-        } else if (!dt.hunts && !c.air && !c.perch) {
-          // (Dec 28, Corban) nothing it knows of and nothing close: it forages, moving 3–7 tiles off in some
-          // direction over the hour, and finds what's there next hour (about what it covers while you watch)
-          for (let i = 0; i < 8; i++) { const a = Math.random() * Math.PI * 2, d = 3 + Math.random() * 4, x = Math.floor(c.col + Math.cos(a) * d), y = Math.floor(c.row + Math.sin(a) * d), cell = land.cells[y]?.[x];
-            if (cell && !cell.water && !cell.edge && !cell.mother) { c.col = x + 0.5; c.row = y + 0.6; break; } }
-        }
-      }
-      if (!isPupa(c) && c.fullness < HUNGRY_AT && !dt.sun) {
-        const howOf = (p, scrounge) => {
-          if (p.dead || p.stage < 2) return null;
-          if (dt.sap.includes(p.species)) return p.stage === 3 && p.energy > 0.2 ? "sap" : null;
-          if (dt.nectar.includes(p.species)) return p.stage === 3 && (p.nectar ?? 1) > 0.2 ? "nectar" : null;
-          if (dt.graze.includes(p.species)) return p.energy > 0.2 ? "graze" : null;
-          return scrounge && SCROUNGE.includes(p.species) && p.energy > 0.2 ? "scrounge" : null;
-        };
-        const nearest = scrounge => { let best = -1, bd = Infinity, how = null; plants.forEach((p, i) => { const h = howOf(p, scrounge); if (!h) return; const d = Math.hypot(p.col - c.col, p.row - c.row); if (d < bd) { bd = d; best = i; how = h; } }); return { best, how }; };
-        let { best, how } = nearest(false);
-        if (best < 0 && !dt.critters.length && !dt.remains) ({ best, how } = nearest(true));
-        else if (best < 0 && c.fullness < WEAK_AT * 2) ({ best, how } = nearest(true));
-        if (best >= 0) {
-          const p = plants[best], r = eatPlant(p, c.fullness, 0.97, how === "sap" ? "sap" : how === "nectar" ? "nectar" : "graze", how === "scrounge" ? SCROUNGE_YIELD : 1, how === "sap" && lifeStage(c).id === "baby");
-          if (r.gained > 0) {
-            c.fullness += r.gained; if (canHeal(c)) c.hp = Math.min(1, c.hp + r.gained * 0.5); meals++;
-            plants = plants.map((q, i) => i === best ? r.plant : q).filter(q => !q.dead);
-            c.col = p.col + (Math.random() - 0.5) * 0.6; c.row = p.row + 0.3; c.state = "wander"; c.targetId = null;
-          }
-        }
-      }
-      if (c.fullness < WEAK_AT) weakNow.add(c.name); else weakNow.delete(c.name);
       const cell = land?.cells[Math.floor(c.row)]?.[Math.floor(c.col)];
       c.habitat = habitatFit(c, cell) * 0.5 + (c.habitat ?? 1) * 0.5;
+    }
+    // (Dec 28, Corban) Eating, in 15-minute rounds: each round every hungry creature eats what it could get
+    // through in 15 minutes (eating takes time), the hungriest first; two after the same food in the same
+    // round have a food fight for it (friends share). An hour away is four rounds; 15 minutes is one.
+    // (past the first two days away, one round an hour, so a long absence still loads quickly)
+    { const rounds = ms - left < 2 * 24 * HOUR ? Math.max(1, Math.round(slice / ROUND_MS)) : 1, roundMs = slice / rounds;
+      for (let rd = 0; rd < rounds; rd++) {
+        const claims = new Map();
+        const order = creatures.filter(c => !c.isEgg && !isPupa(c) && c.fullness < HUNGRY_AT).sort((a, b) => a.fullness - b.fullness);
+        for (const c of order) {
+          if (c.fullness >= HUNGRY_AT) continue;
+          const r = feedAway(c, roundMs, { land, plants, critters, creatures, claims, sliceNow, rd, clockAt: t + (rd + 1) * roundMs });
+          plants = r.plants; critters = r.critters; meals += r.meals;
+        }
+      }
+      for (const c of creatures) if (!c.isEgg) { if (c.fullness < WEAK_AT) weakNow.add(c.name); else weakNow.delete(c.name); }
     }
     // Hunting (stage 15): hungry hunters with no easy food may hunt, the same as while you play
     keepTreeSap(plants, sliceNow); plants = plants.filter(p => !p._treeSap);

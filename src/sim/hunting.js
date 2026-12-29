@@ -84,7 +84,8 @@ export function easeOf(h, o, creatures, land = null, clock = null) {
     const near = creatures.some(p => (p.id === o.motherId || p.id === o.fatherId || p.id === o.fosterId) && !p.isEgg && !p.diedOf && Math.hypot(p.col - o.col, p.row - o.row) < 4);
     if (!near) e *= 1.6;
   } else if (isYoung(o)) e *= 1.5; else if (isOld(o)) e *= 1.4;
-  if (o.asleep) e *= 1.5 * guardedSleep(o, creatures);          // (Dec 26: a herd's lookout)
+  if (o.asleep) e *= 1.5 * guardedSleep(o, creatures);
+  if (o.state === "eat") e *= 1.2;                              // (Dec 28: head down, eating)          // (Dec 26: a herd's lookout)
   if (clock != null && (o.alertUntil ?? 0) > clock) e *= 0.4;    // (Dec 26: on alert after a Scuffinch's alarm)
   const g = guardianOf(o, creatures); if (g) { if ((h.beatenBy || []).includes(g.id)) return 0; e *= 0.15; }
   e /= 1 + Math.hypot(o.col - h.col, o.row - h.row) / 8;          // close by
