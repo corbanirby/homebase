@@ -381,6 +381,12 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
     // Hungry: find the nearest plant it eats that it can walk to (looked up again every few seconds)
     // (It walks around the patch you're standing on, and plans again if it gets stuck.)
     if (!pupa && cs !== "eat" && fullness < HUNGRY_AT && (cs === "seek" ? stall > 15 || (tick + c.id) % 100 === 0 : !(c.forageUntil > clock) || (tick + c.id) % 40 === 0) && !waitsToBeFed({ ...c, fullness, age }, creatures, byId, clock)) {
+      // (Dec 29 fix) held up on the way to the same food twice: it leaves that food alone for 10 minutes
+      if (cs === "seek" && stall > 15 && targetId != null) {
+        const n = c.blockedOn?.id === targetId ? c.blockedOn.n + 1 : 1;
+        c = { ...c, blockedOn: { id: targetId, n } };
+        if (n >= 2) c = { ...c, blockedOn: null, backOffs: { ...(c.backOffs || {}), [targetId]: clock + 10 * 60000 } };
+      }
       stall = 0;
       const me = { ...c, col, row, _clock: clock, _diet: dietOf(c), _knownBugs: knownBugs(c, col, row, clock, critters) }, avoid = Math.floor(player.col) + "," + Math.floor(player.row);
       // (hunters only scrounge when nearly starving: hunger is what sends them hunting)
@@ -417,7 +423,9 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
         while (path && path.length > 1 && Math.hypot(path[0][0] + 0.5 - col, path[0][1] + 0.5 - row) < 0.2) path = path.slice(1);
         const [gx, gy] = path && path.length > 1 ? [path[0][0] + 0.5, path[0][1] + 0.5] : [t.col, t.row];
         const d = Math.hypot(t.col - col, t.row - row), dg = Math.hypot(gx - col, gy - row);
-        if (d < (t._beetles || t._flush ? 1.6 : t._remains ? 1.2 : 0.45)) { cs = "eat"; biteTimer = 0; dcol = 0; drow = 0; path = null; }   // (beetles: from beside the Kudzoon, not on top of it)
+        // (Dec 29 fix, Corban: Sparky "going to eat bog moss (1 tile), blocked") one held up by a body or the
+        // ground reaches out and eats from about a tile away
+        if (d < (t._beetles || t._flush ? 1.6 : t._remains ? 1.2 : stall > 8 || (c.blockedOn?.id === t.id) ? 1.1 : 0.45)) { cs = "eat"; biteTimer = 0; dcol = 0; drow = 0; path = null; }   // (beetles: from beside the Kudzoon, not on top of it)
         else if (dg > 0.0001) { const k = Math.min(spd, dg); dcol = (gx - col) / dg * k; drow = (gy - row) / dg * k; }
       }
     }
