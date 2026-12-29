@@ -1214,6 +1214,14 @@ First answers from Corban (Dec 12); each part still to be discussed in depth bef
 - **Idea (Corban, Dec 17): every leaf its own few pixels (the Noita inspiration).** Leaves change colour with the seasons, die, drop and drift down one by one, and lie on the ground as litter that rots into the soil. To discuss: deciduous vs evergreen species, leaf litter feeding the land (like remains do), creatures eating or hiding in it, wind gusts, and phone speed (simulate only trees on screen; most leaves derived from the tree's seed, only falling ones as live pieces).
 - **Idea (Corban, Dec 17): photograph a real tree to get its seed.** Later in the game, a photo of a tree in real life gives you a seed of that species for your homebase, and maybe its shape, so your tree resembles the one you photographed. Fits each real region having its own plants. To discuss: identifying the species from the photo, whether the photo must be taken where you are, and how it fits the economy.
 
+## Updates and What's new (Dec 28)
+
+- Every build writes `version.json` with its id and notes for players, made from the commit messages of changes to the game itself (`src/`, `public/`); tool and doc changes are left out. So commit messages are the update notes: write them for players.
+- The game checks for a newer version when it opens, when you come back to the tab, and about once an hour.
+- A banner, "A new version of Homebase is ready · Reload", shows at most once every 12 hours; ✕ hides it for 12 hours. Reload saves first.
+- Otherwise the new version loads quietly when you next come home through the door (after the Back home note), or when you come back to the tab after half an hour or more. Never mid-battle. It goes straight back into the game, not the title screen. Only one quiet reload per new version.
+- After an update, a What's new card lists the changes since the version this browser last ran (up to 15, newest first). The pause screen has a 📜 What's new button with the last 3 days of changes.
+
 ## Look and feel ideas for later (saved Dec 15)
 
 Not scheduled: the game's structure comes first.

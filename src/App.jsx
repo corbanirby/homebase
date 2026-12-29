@@ -354,12 +354,48 @@ export default function Homebase(){
     setTimeout(()=>{ const d=writeSave(land,state,0); if(d){setSaveInfo(d);setLastSaved(Date.now());} },0);
   },[]);
 
+  // ── Updates (Dec 28, Corban): the game checks for a newer version when it opens, when you come back to the
+  // tab and about once an hour. A banner offers a reload at most once every 12 hours; otherwise the new version
+  // is picked up quietly when you next come home through the door, or come back after half an hour away.
+  // After an update, What's new lists the changes since the version you had.
+  const[update,setUpdate]=useState(null);           // newer version.json, once seen
+  const[updateBanner,setUpdateBanner]=useState(false);
+  const[whatsNew,setWhatsNew]=useState(null);       // {title, notes}
+  const versionRef=useRef(null), updateRef=useRef(null), reloadAfterReportRef=useRef(false);
+  const lsGet=k=>{ try{ return localStorage.getItem(k); }catch{ return null; } }, lsSet=(k,v)=>{ try{ localStorage.setItem(k,String(v)); }catch{} };
+  // (an update reload goes straight back into the game, not the title screen)
+  const reloadForUpdate=useCallback(()=>{ try{ saveNow(); }catch{} if(updateRef.current) lsSet("homebase-reloaded-for",updateRef.current.v); try{ sessionStorage.setItem("homebase-resume","1"); }catch{} location.reload(); },[]);
+  useEffect(()=>{ let go=false; try{ go=sessionStorage.getItem("homebase-resume")==="1"; sessionStorage.removeItem("homebase-resume"); }catch{}
+    if(go&&readSave()) continueGame(); },[]);
+  const checkUpdate=useCallback(async()=>{
+    try{
+      const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"}); if(!r.ok) return;
+      const d=await r.json(); if(!d?.v) return;
+      if(d.v===__BUILD_ID__){
+        // this build's own notes: What's new since the version this browser last ran
+        if(!versionRef.current){ versionRef.current=d;
+          const seen=Number(lsGet("homebase-seen-build-at")||0);
+          if(seen&&d.at>seen){ const notes=(d.notes||[]).filter(n=>n.at>seen).slice(0,15); if(notes.length) setWhatsNew({title:"What's new",notes}); }
+          lsSet("homebase-seen-build-at",d.at); }
+        return;
+      }
+      setUpdate(d);
+      // quiet reloads only once per new version (in case the browser hands back a cached old copy)
+      if(lsGet("homebase-reloaded-for")!==d.v) updateRef.current=d;
+      if(Date.now()-Number(lsGet("homebase-update-banner-at")||0)>=12*3600000) setUpdateBanner(true);
+    }catch{}
+  },[]);
+  useEffect(()=>{ const t0=setTimeout(checkUpdate,4000), iv=setInterval(checkUpdate,3600000); return()=>{clearTimeout(t0);clearInterval(iv);}; },[checkUpdate]);
+
   // Save when the tab is hidden or closed; catch up when it comes back
   useEffect(()=>{
     const onVis=()=>{
       if(document.visibilityState==="hidden"){ hiddenAtRef.current=Date.now(); saveNow(); return; }
       const away=hiddenAtRef.current?Date.now()-hiddenAtRef.current:0;
       hiddenAtRef.current=0; lastFrameRef.current=0; accRef.current=0;
+      // (Dec 28) back after half an hour or more with a newer version waiting: load it (the catch-up runs after)
+      if(away>=30*60000&&updateRef.current&&!battleRef.current){ reloadForUpdate(); return; }
+      checkUpdate();
       if(away>=5000&&stateRef.current){
         const {state,report,landStats}=advanceAway(stateRef.current,landRef.current,away,speedRef.current);
         if(landStats) landDirtyRef.current=true;
@@ -673,6 +709,8 @@ export default function Homebase(){
     if(newcomers) lines.unshift(`${newcomers} ${newcomers===1?"creature":"creatures"} from your bag moved into your homebase`);
     if(away>=60000||beaten||newcomers) setAwayReport({awayMs:away,lines,title:"Back home"});
     refreshUi(); saveNow();
+    // (Dec 28) a newer version waiting: picked up now you're home (after the Back home note, if there is one)
+    if(updateRef.current){ if(away>=60000||beaten||newcomers) reloadAfterReportRef.current=true; else setTimeout(reloadForUpdate,400); }
   };
 
   // ── Battles out in the shared world
@@ -742,7 +780,7 @@ export default function Homebase(){
     setCardId(null); refreshUi(); saveNow();
   };
   const stopFollow=()=>{ const s=stateRef.current; if(!s?.trip) return; stateRef.current={...s,trip:{...s.trip,follow:null}}; refreshUi(); saveNow(); };
-  fnRef.current={goOut:()=>goOut(),goGrown:()=>goGrown(),leaveGrown:()=>leaveGrown(),grownPanel:w=>grownPanel(w),grownRate:r=>{grownRateRef.current=r;},letOutToForage,followMe,stopFollow,helpFight,doAct:()=>doAct(),refreshUi,startBattle,openCard:id=>setCardId(id)};
+  fnRef.current={goOut:()=>goOut(),goHome:b=>goHome(b),goGrown:()=>goGrown(),leaveGrown:()=>leaveGrown(),grownPanel:w=>grownPanel(w),grownRate:r=>{grownRateRef.current=r;},letOutToForage,followMe,stopFollow,helpFight,doAct:()=>doAct(),refreshUi,startBattle,openCard:id=>setCardId(id)};
   const callBackForager=id=>{ const s=stateRef.current; if(!s?.trip) return; stateRef.current=callBack(s,id); refreshUi(); };
   const swapToFront=idx=>{
     const p=[...partyRef.current]; const t=p[0]; p[0]=p[idx]; p[idx]=t;
@@ -1569,6 +1607,9 @@ export default function Homebase(){
             <div style={{display:"flex",flexDirection:"column",alignItems:"center",gap:18}}>
               <span style={{color:"#c8e6a0",fontSize:22,letterSpacing:"0.22em",textTransform:"uppercase"}}>Paused</span>
               {lookPicker}
+              <button onClick={async()=>{ let d=versionRef.current; if(!d){ try{ d=await (await fetch("version.json?t="+Date.now(),{cache:"no-store"})).json(); }catch{} }
+                  const since=Date.now()-3*24*3600000; setWhatsNew({title:"What's new",notes:(d?.notes||[]).filter(n=>n.at>=since).slice(0,30),empty:!d}); }}
+                style={{...btnBase,height:38,padding:"0 16px",fontSize:13,cursor:"pointer",fontFamily:"Georgia,serif",color:"#e3f5c8"}}>📜 What's new</button>
             </div>
           </div>
         )}
@@ -2270,6 +2311,28 @@ export default function Homebase(){
       )}
 
       {/* While you were away */}
+      {/* (Dec 28) a newer version is ready: at most once every 12 hours */}
+      {updateBanner&&update&&(
+        <div style={{position:"fixed",left:"50%",transform:"translateX(-50%)",top:"max(10px, calc(env(safe-area-inset-top, 0px) + 6px))",zIndex:60,display:"flex",alignItems:"center",gap:10,background:"#141c10",border:"1.5px solid rgba(200,230,160,0.4)",borderRadius:12,padding:"10px 12px",boxShadow:"0 6px 18px rgba(0,0,0,0.5)",maxWidth:"calc(100vw - 24px)",fontFamily:"Georgia,serif"}}>
+          <span style={{color:"#e3f5c8",fontSize:13}}>A new version of Homebase is ready</span>
+          <button onClick={()=>{ lsSet("homebase-update-banner-at",Date.now()); reloadForUpdate(); }} style={{...btnBase,height:32,padding:"0 12px",fontSize:12,color:"#e3f5c8",cursor:"pointer",fontFamily:"Georgia,serif"}}>Reload</button>
+          <button onClick={()=>{ lsSet("homebase-update-banner-at",Date.now()); setUpdateBanner(false); }} aria-label="Later" style={{background:"none",border:"none",color:"#94a3b8",fontSize:15,cursor:"pointer",padding:"0 2px"}}>✕</button>
+        </div>
+      )}
+      {/* What's new: the changes since the version you had (or the last few days, from the pause screen) */}
+      {whatsNew&&!awayReport&&(
+        <div style={{position:"fixed",inset:0,zIndex:55,background:"rgba(0,0,0,0.6)",display:"flex",alignItems:"center",justifyContent:"center",padding:16}} onClick={()=>setWhatsNew(null)}>
+          <div data-scroll="" onClick={e=>e.stopPropagation()} style={{background:"#0e130c",border:"1px solid rgba(200,230,160,0.25)",borderRadius:14,padding:"16px 16px 12px",maxWidth:440,width:"100%",maxHeight:"75vh",overflowY:"auto",fontFamily:"Georgia,serif",display:"flex",flexDirection:"column",gap:10}}>
+            <span style={{color:"#c8e6a0",fontSize:15,letterSpacing:"0.14em",textTransform:"uppercase"}}>📜 {whatsNew.title}</span>
+            {whatsNew.notes.length?whatsNew.notes.map(n=>(
+              <div key={n.id} style={{display:"flex",flexDirection:"column",gap:2,borderTop:"1px solid #1a2216",paddingTop:8}}>
+                <span style={{color:"#6b7a5e",fontSize:10,letterSpacing:"0.06em"}}>{new Date(n.at).toLocaleString([], {weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}</span>
+                <span style={{color:"#dfe8d0",fontSize:13,lineHeight:1.45}}>{n.text}</span>
+              </div>)):<span style={{color:"#8a9a7a",fontSize:13}}>{whatsNew.empty?"Couldn't load the notes just now.":"No changes in the last few days."}</span>}
+            <button onClick={()=>setWhatsNew(null)} style={{...btnBase,height:36,marginTop:4,color:"#e3f5c8",cursor:"pointer",fontFamily:"Georgia,serif",fontSize:13}}>Close</button>
+          </div>
+        </div>
+      )}
       {awayReport&&(
         <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.75)",zIndex:200,display:"flex",alignItems:"center",justifyContent:"center",padding:16}}>
           <div style={{width:"100%",maxWidth:320,maxHeight:"calc(100dvh - 48px)",background:"#141414",border:"1px solid #2a3520",borderRadius:12,padding:"16px",display:"flex",flexDirection:"column",gap:10,boxSizing:"border-box"}}>
@@ -2281,7 +2344,7 @@ export default function Homebase(){
               ?awayReport.lines.map((l,i)=><div key={i} style={{color:"#cbd5c0",fontSize:13,lineHeight:1.5}}>• {l}</div>)
               :<div style={{color:"#cbd5c0",fontSize:13}}>All was quiet in your homebase.</div>}
             </div>
-            <button onClick={()=>setAwayReport(null)} style={{marginTop:4,background:"rgba(200,230,160,0.14)",border:"1.5px solid rgba(200,230,160,0.4)",borderRadius:10,color:"#e3f5c8",fontFamily:"Georgia,serif",fontSize:14,padding:"10px",cursor:"pointer"}}>Continue</button>
+            <button onClick={()=>{ setAwayReport(null); if(reloadAfterReportRef.current&&updateRef.current) reloadForUpdate(); }} style={{marginTop:4,background:"rgba(200,230,160,0.14)",border:"1.5px solid rgba(200,230,160,0.4)",borderRadius:10,color:"#e3f5c8",fontFamily:"Georgia,serif",fontSize:14,padding:"10px",cursor:"pointer"}}>Continue</button>
           </div>
         </div>
       )}
