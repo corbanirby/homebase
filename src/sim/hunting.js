@@ -13,6 +13,7 @@
 //    against the other side: a hunter that wins 3; prey that fights it off 3; a guardian that drives it
 //    off 2; a hunter that loses 1.
 //  - Glimmerwick is toxic: whatever eats one is poisoned (hurt, little food) and never eats one again.
+import { sky } from "../world/sky.js";
 import { reachOf } from "./critters.js";
 import { guardedSleep, isFriend } from "./together.js";
 import { SPECIES, lifeStage } from "../creatures/species.jsx";
@@ -98,9 +99,12 @@ export function canHurt(h, prey) {
   const types = typesOf(prey);
   return moves.some(m => { const mv = typeof m === "string" ? moveById(m) : (m.power != null ? m : moveById(m.id) || m); return mv && (mv.power || 0) > 0 && typeMultiplier(mv.type, types) > 0; });
 }
+const nightNow = () => { try { return sky("home").day < 0.5; } catch { return false; } };
 export function pickPrey(h, creatures, land = null, clock = null) {
   let best = null, be = 0; const hurts = new Map();
-  for (const o of creatures) { if (o.id === h.id) continue; const e = easeOf(h, o, creatures, land, clock); if (e <= be) continue;
+  // (Dec 28, Corban) it only knows of prey it can smell or hear: about 12 tiles (a Duskhowl 15 by night)
+  const range = h.species === "duskhowl" && h.asleep === false && nightNow() ? 15 : 12;
+  for (const o of creatures) { if (o.id === h.id || Math.hypot(o.col - h.col, o.row - h.row) > range) continue; const e = easeOf(h, o, creatures, land, clock); if (e <= be) continue;
     if (!hurts.has(o.species)) hurts.set(o.species, canHurt(h, o)); if (!hurts.get(o.species)) continue;
     be = e; best = o; }
   return best;

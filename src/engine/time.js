@@ -102,16 +102,24 @@ function feedAway(c, roundMs, ctx) {
           if (dt.graze.includes(p.species)) return p.energy > 0.2 ? "graze" : null;
           return scrounge && SCROUNGE.includes(p.species) && p.energy > 0.2 ? "scrounge" : null;
         };
-        const nearest = scrounge => { let best = -1, bd = Infinity, how = null; plants.forEach((p, i) => { const h = howOf(p, scrounge); if (!h) return; const d = Math.hypot(p.col - c.col, p.row - c.row); if (d < bd) { bd = d; best = i; how = h; } }); return { best, how }; };
+        const nearest = scrounge => { let best = -1, bd = Infinity, how = null; plants.forEach((p, i) => { const h = howOf(p, scrounge); if (!h) return; const d = Math.hypot(p.col - c.col, p.row - c.row);
+          // (Dec 28) only plants it can see (about 10 tiles) or remembers; trees for sap anywhere
+          if (h !== "sap" && d > 10 && !(c.plantSpots || []).some(sp => sp.id === p.id)) return; if (d < bd) { bd = d; best = i; how = h; } }); return { best, how }; };
         let { best, how } = nearest(false);
         if (best < 0 && !dt.critters.length && !dt.remains) ({ best, how } = nearest(true));
         else if (best < 0 && c.fullness < WEAK_AT * 2) ({ best, how } = nearest(true));
+        // (Dec 28) nothing in sight or remembered: it wanders off to look, like a bug-eater foraging
+        if (best < 0 && (dt.graze.length || dt.nectar.length) && !dt.critters.length && !dt.hunts) {
+          for (let i = 0; i < 8; i++) { const a = Math.random() * Math.PI * 2, d = Math.max(1, (3 + Math.random() * 4) * roundMs / HOUR), x = Math.floor(c.col + Math.cos(a) * d), y = Math.floor(c.row + Math.sin(a) * d), cell = land.cells[y]?.[x];
+            if (cell && !cell.water && !cell.edge && !cell.mother) { c.col = x + 0.5; c.row = y + 0.6; break; } }
+        }
         if (best >= 0) {
           if (!contest("plant:" + plants[best].id)) return { plants, critters, meals };
           const p = plants[best], r = eatPlant(p, c.fullness, capFor(PER_MS[how] || PER_MS.graze), how === "sap" ? "sap" : how === "nectar" ? "nectar" : "graze", how === "scrounge" ? SCROUNGE_YIELD : 1, how === "sap" && lifeStage(c).id === "baby");
           if (r.gained > 0) {
             c.fullness += r.gained; if (canHeal(c)) c.hp = Math.min(1, c.hp + r.gained * 0.5); meals++;
             plants = plants.map((q, i) => i === best ? r.plant : q).filter(q => !q.dead);
+            c.plantSpots = [{ id: p.id, at: ctx.clockAt ?? 0 }, ...(c.plantSpots || []).filter(sp => sp.id !== p.id)].slice(0, 8);
             c.col = p.col + (Math.random() - 0.5) * 0.6; c.row = p.row + 0.3; c.state = "wander"; c.targetId = null;
           }
         }

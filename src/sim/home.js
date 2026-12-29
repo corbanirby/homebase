@@ -67,7 +67,7 @@ function findFood(c, plants, map, avoid = null) {
     if (b && b.path.length <= 12) return b;
   }
   const food = new Map();
-  for (const p of plants) if (edible(c, p) && !(c.backOff && c.backOff.id === p.id && c.backOff.until > (c._clock ?? 0)) && !((c.backOffs?.[p.id] ?? 0) > (c._clock ?? 0))) { const k = Math.floor(p.col) + "," + Math.floor(p.row); if (!food.has(k)) food.set(k, p); }
+  for (const p of plants) if (edible(c, p) && inSight(c, p) && !(c.backOff && c.backOff.id === p.id && c.backOff.until > (c._clock ?? 0)) && !((c.backOffs?.[p.id] ?? 0) > (c._clock ?? 0))) { const k = Math.floor(p.col) + "," + Math.floor(p.row); if (!food.has(k)) food.set(k, p); }
   if (!food.size) return null;
   const sc = Math.floor(c.col), sr = Math.floor(c.row);
   const prev = new Map([[sc + "," + sr, null]]);
@@ -132,6 +132,20 @@ function forageTile(col, row, map) {
 }
 // (Dec 28 fix, Corban: hungry Shoalclaw shuttled back and forth) every food it backed off from in the last
 // hour, not just the latest, so a hurt one doesn't bounce between two patches others are eating at
+// (Dec 28, Corban) What a hungry creature knows of: plants and flowers within about 10 tiles or ones it
+// remembers eating at; remains within about 15 (they smell); trees for sap anywhere (easy to see); bugs
+// as before (remembered spots, the tile it's on, scent for Glimmerwick larvae)
+const PLANT_SIGHT = 10, REMAINS_SMELL = 15, PLANT_SPOTS = 8, PLANT_FORGET = 3 * 24 * 3600000;
+function inSight(c, p) {
+  if (p._critter || p._treeSap || c._noSight) return true;
+  const d = Math.hypot(p.col - c.col, p.row - c.row);
+  if (p.species === "remains") return d <= REMAINS_SMELL;
+  if ((c._diet || dietOf(c)).sap.includes(p.species)) return true;
+  return d <= PLANT_SIGHT || (c.plantSpots || []).some(s => s.id === p.id && (c._clock ?? 0) - s.at < PLANT_FORGET);
+}
+function notePlant(c, id, clock) {
+  return [{ id, at: clock }, ...(c.plantSpots || []).filter(s => s.id !== id && clock - s.at < PLANT_FORGET)].slice(0, PLANT_SPOTS);
+}
 function moreBackOffs(c, pid, clock) {
   const out = { [pid]: clock + HOUR };
   for (const [k, v] of Object.entries(c.backOffs || {})) if (v > clock && Object.keys(out).length < 12) out[k] = v;
@@ -351,7 +365,7 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
         // checking the ground as it goes
         // (Dec 28 fix, Corban: hungry ones jittered back and forth) it keeps one foraging target until it gets
         // there or a minute passes, instead of picking a new direction every moment
-        if (me._diet.critters.length && !me._diet.hunts && !c.air && !c.perch) {
+        if ((me._diet.critters.length || me._diet.graze.length || me._diet.nectar.length) && !me._diet.hunts && !c.air && !c.perch) {
           const ft = c.forageTo, going = ft && clock < (c.forageUntil ?? 0) && Math.hypot(ft.col + 0.5 - col, ft.row + 0.5 - row) > 1;
           if (going) { if (!spot || spot.col !== ft.col || spot.row !== ft.row) { spot = ft; spotPath = null; } }
           else { const t = forageTile(col, row, map); if (t) { spot = t; spotPath = null; c = { ...c, forageTo: t, forageUntil: clock + 60000 }; } }
@@ -410,6 +424,7 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
           const how = feedOn(c, t) || feedOn({ ...c, _scrounge: true }, t) || "graze";
           const r = eatPlant(t, fullness, Math.min(0.98, fullness + (BITE_PER[how] || BITE_PER.graze)), how === "sap" ? "sap" : how === "nectar" ? "nectar" : "graze", how === "scrounge" ? SCROUNGE_YIELD : 1, how === "sap" && st.id === "baby");
           fullness += r.gained; if (canHeal(c)) hp = Math.min(1, hp + r.gained * 0.5); // a meal (+50% full) heals 25%
+          if (r.gained > 0 && t.species !== "remains") c = { ...c, plantSpots: notePlant(c, t.id, clock) };   // (Dec 28: it remembers where it ate)
           plants = plants.map((p, j) => j === i ? r.plant : p);
         }
         // done when full or the food's gone; two bites with nothing (thin ground) and it moves on
@@ -685,7 +700,7 @@ export function predation(creatures, plants, remains, clock, tick, floats, event
       const live = creatures.map(cur).filter(o => o.id !== c.id && !gone.has(o.id) && !o.diedOf);
       prey = nearEgg
         || live.find(o => canReachPupa(c, o) && !(c.avoid || []).includes(o.species))
-        || (eggEater ? live.filter(eggOk).sort((a, b) => dist(a) - dist(b))[0] : null)
+        || (eggEater ? live.filter(o => eggOk(o) && dist(o) < 8).sort((a, b) => dist(a) - dist(b))[0] : null)   // (Dec 28: eggs it comes across, within about 8 tiles)
         || (hunts ? pickPrey(c, live, land, clock) : null);
       if (!prey) continue;
       changed.set(c.id, { ...c, stalk: { id: prey.id, at: clock } });
