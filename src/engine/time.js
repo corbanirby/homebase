@@ -36,6 +36,7 @@ import { addXp } from "../creatures/leveling.js";
 import { levelUpMoves } from "../battle/moves.js";
 import { isFriend, addTie } from "../sim/together.js";
 import { outranks, rankOrder, REMAINS_EATERS } from "../sim/pecking.js";
+import { noteChecked } from "../sim/home.js";
 import { tickStatuses, restoreStamina, canHeal } from "../battle/statuses.js";
 
 // ─── Catch-up ─────────────────────────────────────────────────────────────────
@@ -94,8 +95,14 @@ function feedAway(c, roundMs, ctx) {
         } else if (!dt.hunts && !c.air && !c.perch) {
           // (Dec 28, Corban) nothing it knows of and nothing close: it forages, moving 3–7 tiles off in some
           // direction over the hour, and finds what's there next hour (about what it covers while you watch)
-          for (let i = 0; i < 8; i++) { const a = Math.random() * Math.PI * 2, d = Math.max(1, (3 + Math.random() * 4) * roundMs / HOUR), x = Math.floor(c.col + Math.cos(a) * d), y = Math.floor(c.row + Math.sin(a) * d), cell = land.cells[y]?.[x];
-            if (cell && !cell.water && !cell.edge && !cell.mother) { c.col = x + 0.5; c.row = y + 0.6; break; } }
+          // (Dec 29, Corban) it remembers where it searched and found nothing (cleared once it isn't hungry)
+          // and heads somewhere it hasn't been, farther out if everything close is checked
+          c.checked = noteChecked(c.checked, Math.floor(c.col) + "," + Math.floor(c.row));
+          const been = c.checked.map(k => k.split(",").map(Number)), fresh = (x, y) => !been.some(([bx, by]) => Math.hypot(bx - x, by - y) < 3);
+          let pick = null;
+          for (const mul of [1, 1.5]) { for (let i = 0; i < 10 && !pick; i++) { const a = Math.random() * Math.PI * 2, d = Math.max(1, (3 + Math.random() * 4) * mul * roundMs / HOUR), x = Math.floor(c.col + Math.cos(a) * d), y = Math.floor(c.row + Math.sin(a) * d), cell = land.cells[y]?.[x];
+            if (cell && !cell.water && !cell.edge && !cell.mother && fresh(x, y)) pick = [x, y]; } if (pick) break; }
+          if (pick) { c.col = pick[0] + 0.5; c.row = pick[1] + 0.6; }
         }
       }
       if (!isPupa(c) && c.fullness < HUNGRY_AT && !dt.sun) {
@@ -228,6 +235,7 @@ export function catchUp(state, land, ms, now = Date.now()) {
     { const rounds = ms - left < 2 * 24 * HOUR ? Math.max(1, Math.round(slice / ROUND_MS)) : 1, roundMs = slice / rounds;
       for (let rd = 0; rd < rounds; rd++) {
         const claims = new Map();
+        for (const c of creatures) if (c.checked && c.fullness >= HUNGRY_AT) c.checked = null;   // (Dec 29) not hungry: forget checked tiles
         const rmEaten = remainsRound(creatures, rest.remains, roundMs);   // (Dec 28) carcasses first: the big ones eat, smaller ones get what's left
         const order = creatures.filter(c => !c.isEgg && !isPupa(c) && c.fullness < HUNGRY_AT && !rmEaten.has(c)).sort((a, b) => a.fullness - b.fullness);
         for (const c of order) {

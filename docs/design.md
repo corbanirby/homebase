@@ -1233,6 +1233,13 @@ First answers from Corban (Dec 12); each part still to be discussed in depth bef
 - Same-species chasing is fine (Corban): a much bigger Duskhowl can chase a small unrelated one off; pack mates who are friends or family share.
 - While you're away, scavengers eat remains each round in the same order (hunters and the biggest first, up to 4, the outranked go without), and before, nothing ate remains while you were away. At other food, a newcomer a holder outranks goes without; one that outranks the holder eats too.
 
+## Remembering where it looked (Dec 29)
+
+- While hungry, a bug-eater remembers the tiles it checked that had no bugs (up to 40). Ground within about 2 tiles of a checked tile counts as searched, so when it picks where to forage next it heads for the place with the least searched ground around it, farther out (up to about 10 tiles) if everything close is checked.
+- The list is cleared once it isn't hungry any more (bugs breed and spread, so empty tiles don't stay empty).
+- The same while you're away: each round it searches and finds nothing, that spot goes on the list and it heads somewhere at least 3 tiles from anywhere it already looked.
+- Tested: hungry Scuffinch on bare ground covered about 20% more ground in the same time.
+
 ## Look and feel ideas for later (saved Dec 15)
 
 Not scheduled: the game's structure comes first.

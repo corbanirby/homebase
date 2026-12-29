@@ -126,10 +126,26 @@ function knownBugs(c, col, row, clock, critters = null) {
   return set;
 }
 const SCENT_R = 5;
-function forageTile(col, row, map) {
-  for (let i = 0; i < 8; i++) { const a = Math.random() * Math.PI * 2, d = 3 + Math.random() * 4, c = Math.floor(col + Math.cos(a) * d), r = Math.floor(row + Math.sin(a) * d);
-    if (isPassable(map, c + 0.5, r + 0.5)) return { col: c, row: r }; }
-  return null;
+// (Dec 29, Corban) While hungry it remembers the tiles it checked that had nothing (up to 40) and searches
+// somewhere it hasn't looked, farther out (up to about 10 tiles) when everything close is checked. The list
+// is cleared once it isn't hungry any more: bugs breed and spread, so an empty tile may not stay empty.
+export const CHECKED_MAX = 40;
+export function noteChecked(list, key) { if ((list || []).includes(key)) return list; return [key, ...(list || [])].slice(0, CHECKED_MAX); }
+function forageTile(col, row, map, checked = null) {
+  // it looks around as it walks, so ground within about 2 tiles of a checked tile counts as searched:
+  // of a handful of places it could go, it heads for the one with the least searched ground around it
+  const been = (checked || []).map(k => k.split(",").map(Number));
+  const searched = (c, r) => been.reduce((n, [x, y]) => n + (Math.hypot(x - c, y - r) < 2.5 ? 1 : 0), 0);
+  let best = null, bestN = Infinity;
+  for (const [d0, d1] of [[3, 7], [6, 10]]) {
+    for (let i = 0; i < 10; i++) {
+      const a = Math.random() * Math.PI * 2, d = d0 + Math.random() * (d1 - d0), c = Math.floor(col + Math.cos(a) * d), r = Math.floor(row + Math.sin(a) * d);
+      if (!isPassable(map, c + 0.5, r + 0.5)) continue;
+      const n = searched(c, r); if (n < bestN) { bestN = n; best = { col: c, row: r }; }
+      if (n === 0) return best;
+    }
+  }
+  return best;
 }
 // (Dec 28 fix, Corban: hungry Shoalclaw shuttled back and forth) every food it backed off from in the last
 // hour, not just the latest, so a hurt one doesn't bounce between two patches others are eating at
@@ -350,6 +366,12 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
     stall = cs === "seek" && Math.hypot(col - (c.lastCol ?? -9), row - (c.lastRow ?? -9)) < spd * 0.3 ? stall + 1 : 0;
     // (Dec 28, Corban) it learns the ground it walks over: how many bugs it could get on this tile
     if ((tick + c.id) % 6 === 0 && !pupa && !c.air && !c.perch && dietOf(c).critters.length) c = { ...c, bugSpots: noteBugs({ ...c, bugSpots: c.bugSpots ?? byId.get(c.motherId)?.bugSpots }, col, row, critters, clock) };   // (a youngster starts from its mother's spots)
+    // (Dec 29) hungry: tiles it checks that have nothing go on its checked list; once it isn't hungry, it's cleared
+    if (c.checked && c.fullness >= HUNGRY_AT) c = { ...c, checked: null };
+    else if ((tick + c.id) % 6 === 0 && !pupa && !c.air && !c.perch && c.fullness < HUNGRY_AT && dietOf(c).critters.length) {
+      const key = Math.floor(col) + "," + Math.floor(row);
+      if (!(c.bugSpots || []).some(s => s.k === key)) { const l = noteChecked(c.checked, key); if (l !== c.checked) c = { ...c, checked: l }; }
+    }
     const lastCol = col, lastRow = row;
 
     // Hungry: find the nearest plant it eats that it can walk to (looked up again every few seconds)
@@ -369,7 +391,7 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
         if ((me._diet.critters.length || me._diet.graze.length || me._diet.nectar.length) && !me._diet.hunts && !c.air && !c.perch) {
           const ft = c.forageTo, going = ft && clock < (c.forageUntil ?? 0) && Math.hypot(ft.col + 0.5 - col, ft.row + 0.5 - row) > 1;
           if (going) { if (!spot || spot.col !== ft.col || spot.row !== ft.row) { spot = ft; spotPath = null; } }
-          else { const t = forageTile(col, row, map); if (t) { spot = t; spotPath = null; c = { ...c, forageTo: t, forageUntil: clock + 60000 }; } }
+          else { const t = forageTile(col, row, map, c.checked); if (t) { spot = t; spotPath = null; c = { ...c, forageTo: t, forageUntil: clock + 60000 }; } }
         }
       }
     }
