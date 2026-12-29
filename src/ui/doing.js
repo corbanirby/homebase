@@ -1,6 +1,7 @@
 // (Dec 29, Corban: hungry Scuffinch standing still) What a creature is doing right now, and why, for its card
 import { PLANT_SPECIES } from "../plants/plants.js";
 import { HUNGRY_AT } from "../creatures/resident.js";
+import { familyGoal, waitsToBeFed } from "../sim/family.js";
 
 const foodName = (id, s) => {
   if (id == null) return "food";
@@ -30,8 +31,19 @@ export function doingText(c, s) {
   else if (c.state === "hunt" || c.stalk) bits.push("Hunting");
   else if (c.waitFor && c.waitFor.until > clock) bits.push("Waiting its turn at the remains");
   else if (c.forageTo && (c.forageUntil ?? 0) > clock) bits.push(`Searching for food${c.checked?.length ? ` (${c.checked.length} empty spots checked)` : ""}`);
-  else if (hungry) bits.push("Hungry, but not looking for food right now");
-  else bits.push(c.spot ? "At its favourite spot" : "Wandering");
+  else {
+    // what's keeping it (family comes first while it idles)
+    const byId = new Map((s.creatures || []).map(o => [o.id, o]));
+    let fg = null; try { fg = familyGoal(c, s.creatures || [], byId, clock); } catch { /* */ }
+    const fam = fg && { guard: "Sitting by its eggs", bring: `Bringing food to ${byId.get(c.bring)?.name || "its young"}`, follow: "Following its mother", drift: "Staying near its mother",
+      defend: "Defending a youngster from a hunter", herd: "Keeping up with the herd", chased: "Being chased off", greet: "Coming to greet you" }[fg.why];
+    if (fam) bits.push(fam + (hungry ? " (hungry)" : ""));
+    else if (hungry) {
+      let waits = false; try { waits = waitsToBeFed(c, s.creatures || [], byId, clock); } catch { /* */ }
+      bits.push(waits ? "Waiting to be fed" : c.noSearch ? `Hungry, but ${c.noSearch}` : "Hungry, about to look for food");
+    }
+    else bits.push(c.spot ? "At its favourite spot" : "Wandering");
+  }
   const off = Object.values(c.backOffs || {}).filter(v => v > clock).length;
   if (off) bits.push(`keeping away from ${off} food spot${off > 1 ? "s" : ""} it lost or was chased off`);
   if ((c.hp ?? 1) < 0.6 && !c.asleep) bits.push("hurt, so it won't fight for food");

@@ -399,7 +399,7 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
         if ((me._diet.critters.length || me._diet.graze.length || me._diet.nectar.length) && !me._diet.hunts && !c.air && !c.perch) {
           const ft = c.forageTo, going = ft && clock < (c.forageUntil ?? 0) && Math.hypot(ft.col + 0.5 - col, ft.row + 0.5 - row) > 1;
           if (going) { if (!spot || spot.col !== ft.col || spot.row !== ft.row) { spot = ft; spotPath = null; } }
-          else { const t = forageTile(col, row, map, c.checked, avoid); if (t) { spot = { col: t.col, row: t.row }; spotPath = t.path; c = { ...c, forageTo: spot, forageUntil: clock + 60000 }; } }
+          else { const t = forageTile(col, row, map, c.checked, avoid); if (t) { spot = { col: t.col, row: t.row }; spotPath = t.path; c = { ...c, forageTo: spot, forageUntil: clock + 60000, noSearch: null }; } else c = { ...c, noSearch: "nowhere it can walk to search from here" }; }
         }
       }
     }

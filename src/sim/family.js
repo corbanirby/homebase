@@ -61,6 +61,9 @@ export function guardSpot(c, all, byId, clock) {
   const how = GUARDS[c.species]; if (!how || c.isEgg || isYoung(c)) return null;
   if (how === "mother" && c.sex !== "F") return null;
   const eggs = eggsOf(c, all).filter(e => !e.carriedBy); if (!eggs.length) return null;
+  // (Dec 29 fix, Corban: a hungry Scuffinch stood in one place) a hungry parent leaves its eggs to feed and comes
+  // back once it's fed; a Duskhowl mother waits for her mate to bring food if he's around
+  if ((c.fullness ?? 1) < HUNGRY_AT && !(c.species === "duskhowl" && c.mateId != null && byId.get(c.mateId) && !byId.get(c.mateId).diedOf)) return null;
   if (how === "both") {
     const mate = c.mateId != null ? byId.get(c.mateId) : null;
     const mateHere = mate && !mate.isEgg && eggs.some(e => e.motherId === mate.id || e.fatherId === mate.id);
