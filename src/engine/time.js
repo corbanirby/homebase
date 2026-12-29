@@ -123,6 +123,9 @@ function feedAway(c, roundMs, ctx) {
 // winner 2 wins' experience and the loser 1, and they lean toward rivals. Returns "share", "a" or "b".
 function awayFoodFight(a, b) {
   if (isFriend(a, b)) return "share";
+  // (a hurt one, below 60% health, won't fight: the newcomer backs off, or a hurt holder lets it eat; no experience)
+  if ((b.hp ?? 1) < 0.6) return "a";
+  if ((a.hp ?? 1) < 0.6) return "b";
   const r = scuffle(a, b, { giveUpAt: 0.5, maxRounds: 30 }), aw = r.winner === "a";
   const learn = (x, xp) => { if (!xp) return; const g = addXp(x, Math.max(1, Math.round(xp))), up = levelUpMoves(x, g.level); Object.assign(x, { xp: g.xp, level: g.level, moves: up.moves, learned: up.learned }); };
   a.hp = Math.max(0.05, Math.min(a.hp ?? 1, r.aHp)); b.hp = Math.max(0.05, Math.min(b.hp ?? 1, r.bHp));

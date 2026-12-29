@@ -6,7 +6,10 @@ import { xpForWin } from "../creatures/leveling.js";
 
 export function scuffle(a, b, { giveUpAt = 0.5, maxRounds = 30, escape = null } = {}) {
   let A = makeBattler(a), B = makeBattler(b);
-  const quit = x => x.battleHp <= x.maxHp * giveUpAt;
+  // (Dec 28, Corban) it gives up at a share of the health it started with (half of 80% is 40%), not of full
+  // health, so a creature already at half doesn't give up before throwing a blow
+  const startA = A.battleHp, startB = B.battleHp;
+  const quit = x => x.battleHp <= (x === A ? startA : startB) * giveUpAt;
   let rounds = 0, escaped = false;
   for (; rounds < maxRounds && !quit(A) && !quit(B); rounds++) {
     const aFirst = goesFirst(A, B);
