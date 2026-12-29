@@ -131,21 +131,23 @@ const SCENT_R = 5;
 // is cleared once it isn't hungry any more: bugs breed and spread, so an empty tile may not stay empty.
 export const CHECKED_MAX = 40;
 export function noteChecked(list, key) { if ((list || []).includes(key)) return list; return [key, ...(list || [])].slice(0, CHECKED_MAX); }
-function forageTile(col, row, map, checked = null) {
+function forageTile(col, row, map, checked = null, avoid = null) {
   // it looks around as it walks, so ground within about 2 tiles of a checked tile counts as searched:
   // of a handful of places it could go, it heads for the one with the least searched ground around it
+  // (Dec 29 fix) and only somewhere it can actually walk to (not across water), path found once
   const been = (checked || []).map(k => k.split(",").map(Number));
   const searched = (c, r) => been.reduce((n, [x, y]) => n + (Math.hypot(x - c, y - r) < 2.5 ? 1 : 0), 0);
-  let best = null, bestN = Infinity;
-  for (const [d0, d1] of [[3, 7], [6, 10]]) {
-    for (let i = 0; i < 10; i++) {
-      const a = Math.random() * Math.PI * 2, d = d0 + Math.random() * (d1 - d0), c = Math.floor(col + Math.cos(a) * d), r = Math.floor(row + Math.sin(a) * d);
-      if (!isPassable(map, c + 0.5, r + 0.5)) continue;
-      const n = searched(c, r); if (n < bestN) { bestN = n; best = { col: c, row: r }; }
-      if (n === 0) return best;
-    }
+  const cands = [];
+  for (const [d0, d1] of [[3, 7], [6, 10]]) for (let i = 0; i < 10; i++) {
+    const a = Math.random() * Math.PI * 2, d = d0 + Math.random() * (d1 - d0), c = Math.floor(col + Math.cos(a) * d), r = Math.floor(row + Math.sin(a) * d);
+    if (isPassable(map, c + 0.5, r + 0.5)) cands.push({ col: c, row: r, n: searched(c, r), far: d0 > 3 });
   }
-  return best;
+  cands.sort((a, b) => a.n - b.n || a.far - b.far);
+  for (const t of cands.slice(0, 6)) {
+    const path = pathToSpot({ col, row }, t, map, avoid);
+    if (path && path.length) return { col: t.col, row: t.row, path };
+  }
+  return null;
 }
 // (Dec 28 fix, Corban: hungry Shoalclaw shuttled back and forth) every food it backed off from in the last
 // hour, not just the latest, so a hurt one doesn't bounce between two patches others are eating at
@@ -391,7 +393,7 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
         if ((me._diet.critters.length || me._diet.graze.length || me._diet.nectar.length) && !me._diet.hunts && !c.air && !c.perch) {
           const ft = c.forageTo, going = ft && clock < (c.forageUntil ?? 0) && Math.hypot(ft.col + 0.5 - col, ft.row + 0.5 - row) > 1;
           if (going) { if (!spot || spot.col !== ft.col || spot.row !== ft.row) { spot = ft; spotPath = null; } }
-          else { const t = forageTile(col, row, map, c.checked); if (t) { spot = t; spotPath = null; c = { ...c, forageTo: t, forageUntil: clock + 60000 }; } }
+          else { const t = forageTile(col, row, map, c.checked, avoid); if (t) { spot = { col: t.col, row: t.row }; spotPath = t.path; c = { ...c, forageTo: spot, forageUntil: clock + 60000 }; } }
         }
       }
     }
@@ -457,7 +459,10 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
         if (fullness >= 0.97 || empty || missed >= 2) { cs = "wander"; targetId = null; wanderTimer = 0; c = { ...c, biteMiss: 0 }; }
       }
     }
-    if (cs === "wander" && land && !pupa && !weak) {
+    // (Dec 29 fix, Corban: hungry Scuffinch stood still) a weak one still walks off to search for food (at its
+    // slow weak pace); before, being too weak to do much meant it waited in place until it starved
+    const forageGo = !!c.forageTo && clock < (c.forageUntil ?? 0);
+    if (cs === "wander" && land && !pupa && (!weak || forageGo)) {
       // Its favourite spot: look again now and then (or if the spot stopped suiting it), keep the best
       // (a hungry Kudzoon, whose food is the ground it sits on, looks much further: about 12 tiles)
       const sunEater = dietOf(c).sun, hungryKudzu = sunEater && fullness < HUNGRY_AT;
@@ -492,7 +497,10 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
           if (!spotPath || !spotPath.length) spotPath = pathToSpot({ col, row }, spot, map, Math.floor(player.col) + "," + Math.floor(player.row));
           // (Dec 22) Someone already standing at its spot, or in its way close to it: it doesn't shove,
           // it settles where it is if it's near enough, or else looks for another spot
-          const blocker = spotPath && bodyInWay(c, col, row, sx, sy, creatures);
+          // (Dec 29 fix, Corban: hungry Scuffinch stood in one place looking around) one out foraging doesn't
+          // settle for someone in its way; it steps round them and keeps searching
+          const foraging = c.forageTo && clock < (c.forageUntil ?? 0) && spot.col === c.forageTo.col && spot.row === c.forageTo.row;
+          const blocker = spotPath && !foraging && bodyInWay(c, col, row, sx, sy, creatures);
           let settled = false;
           if (blocker) { settled = true;
             if (d < 4) { spot = { col: Math.floor(col), row: Math.floor(row) }; spotPath = null; wanderTimer = 60 + Math.random() * 120; }
@@ -524,7 +532,7 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
         } else if (d > 1.2 && (dcol || drow)) { dcol = (sx - col) / d * spd * 0.5; drow = (sy - row) / d * spd * 0.5; }
       }
     }
-    if (cs === "wander" && !(land && !pupa && !weak && spot)) {
+    if (cs === "wander" && !(land && !pupa && (!weak || forageGo) && spot)) {
       // Ant nests bite: it won't stand around on one
       if ((critters[Math.floor(col) + "," + Math.floor(row)]?.ant || 0) >= 8 && wanderTimer > 10) wanderTimer = 0;
       if (--wanderTimer <= 0) {
@@ -545,7 +553,9 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
       // A plant's own patch counts as walkable for the one going to eat it (reeds and wet ground)
       const tp = cs === "seek" ? plants.find(p => p.id === targetId) : null;
       const tk = tp ? Math.floor(tp.col) + "," + Math.floor(tp.row) : "";
-      const ok = (x, y) => isPassable(map, x, y) || (tk && Math.floor(x) + "," + Math.floor(y) === tk);
+      // (Dec 29) one somehow standing inside a tile it can't be on (pushed by a crowd) can walk out of it
+      const inside = !isPassable(map, col, row) && !(tk && Math.floor(col) + "," + Math.floor(row) === tk);
+      const ok = (x, y) => inside || isPassable(map, x, y) || (tk && Math.floor(x) + "," + Math.floor(y) === tk);
       if (ok(col + dcol, row)) col += dcol; else { dcol = -dcol; if (cs === "wander") wanderTimer = 0; }
       if (ok(col, row + drow)) row += drow; else { drow = -drow; if (cs === "wander") wanderTimer = 0; }
       col = Math.max(0.5, Math.min(COLS - 0.5, col)); row = Math.max(0.5, Math.min(ROWS - 0.5, row));

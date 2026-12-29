@@ -1239,6 +1239,8 @@ First answers from Corban (Dec 12); each part still to be discussed in depth bef
 - The list is cleared once it isn't hungry any more (bugs breed and spread, so empty tiles don't stay empty).
 - The same while you're away: each round it searches and finds nothing, that spot goes on the list and it heads somewhere at least 3 tiles from anywhere it already looked.
 - Tested: hungry Scuffinch on bare ground covered about 20% more ground in the same time.
+- Fixes (Dec 29, Corban: hungry Scuffinch stood in one spot looking around): a weak one (below 15%) still walks off to search, at its slow weak pace (before, "too weak to do much" meant it stood still until it starved: 31 of 40 weak Scuffinch stood still in a test, now none). It only picks forage tiles it can walk to (not across water). One out foraging steps round others instead of settling behind them. One pushed inside a tile it can't be on can walk out.
+- How often: a hungry one with no food it knows of picks a new place to search as soon as it reaches the last one (checked every 2 seconds), or after a minute if it can't get there.
 
 ## Look and feel ideas for later (saved Dec 15)
 
