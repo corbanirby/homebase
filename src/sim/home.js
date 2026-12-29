@@ -666,6 +666,9 @@ function foodFights(creatures, plants, clock, tick, floats, events) {
     const [a0, b0] = list, a = cur(a0), b = cur(b0);
     // (Dec 26) friends share; rivals always fight
     if (isFriend(a, b)) continue;
+    const rivals = isRival(a, b);
+    // Enough for both: they share (Dec 29 fix: checked before a hurt one backs off, so it shares too)
+    if (!rivals && plant.energy * y >= (0.98 - a.fullness) + (0.98 - b.fullness) * 0.8) continue;
     // (Dec 28, Corban) a hurt one (below 60% health) won't fight: it backs off and eats elsewhere; no
     // experience for either, and it doesn't count toward rivals or who eats first
     if ((a.hp ?? 1) < 0.6 || (b.hp ?? 1) < 0.6) {
@@ -673,9 +676,6 @@ function foodFights(creatures, plants, clock, tick, floats, events) {
       changed.set(hurt.id, { ...hurt, state: "wander", targetId: null, wanderTimer: 20, backOff: { id: pid, until: clock + HOUR }, backOffs: moreBackOffs(hurt, pid, clock) });
       continue;
     }
-    const rivals = isRival(a, b);
-    // Enough for both: they share
-    if (!rivals && plant.energy * y >= (0.98 - a.fullness) + (0.98 - b.fullness) * 0.8) continue;
     const backOff = (loser, winner, fight) => {
       changed.set(loser.id, { ...loser, state: "wander", targetId: null, wanderTimer: 20, backOff: { id: pid, until: clock + HOUR }, backOffs: moreBackOffs(loser, pid, clock) });
       if (!fight) changed.set(winner.id, { ...winner, dominates: { ...(winner.dominates || {}), [loser.id]: clock + DAY_MS } });

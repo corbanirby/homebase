@@ -18,6 +18,7 @@ import { buildGround, drawWorld, cameraFor, isMessage, SOIL_COLORS, PET_LIGHT_MS
 import { typeBg, typeEdge } from "./creatures/typeTint.js";
 import { makePlayer } from "./creatures/factory.js";
 import { makeResident, pickName, reserveNames, uniqueNames, migrateDiet, raiseToLevel, STARTER_LEVEL, DAY, VINE_MAX, HUNGRY_AT, WEAK_AT, conditionOf, conditionWord, fullnessWord, habitatWord, nextStageIn } from "./creatures/resident.js";
+import { doingText } from "./ui/doing.js";
 import { PLANT_SPECIES, fitOf, fitWord, makeSeedling, plantKey, startingPlants, plantEffects, growPlants } from "./plants/plants.js";
 import { speciesOf, lifeStage, CreatureIcon, SPECIES, setBloomTest, stageEnds } from "./creatures/species.jsx";
 import { stepBreeding, nestFinder, breedStatus, ensureGenome, breedParams, eggClimate, readyToBloom } from "./creatures/breeding.js";
@@ -780,7 +781,7 @@ export default function Homebase(){
     setCardId(null); refreshUi(); saveNow();
   };
   const stopFollow=()=>{ const s=stateRef.current; if(!s?.trip) return; stateRef.current={...s,trip:{...s.trip,follow:null}}; refreshUi(); saveNow(); };
-  fnRef.current={goOut:()=>goOut(),goHome:b=>goHome(b),goGrown:()=>goGrown(),leaveGrown:()=>leaveGrown(),grownPanel:w=>grownPanel(w),grownRate:r=>{grownRateRef.current=r;},letOutToForage,followMe,stopFollow,helpFight,doAct:()=>doAct(),refreshUi,startBattle,openCard:id=>setCardId(id)};
+  fnRef.current={goOut:()=>goOut(),openCard:id=>{refreshUi();setCardId(id);},goHome:b=>goHome(b),goGrown:()=>goGrown(),leaveGrown:()=>leaveGrown(),grownPanel:w=>grownPanel(w),grownRate:r=>{grownRateRef.current=r;},letOutToForage,followMe,stopFollow,helpFight,doAct:()=>doAct(),refreshUi,startBattle,openCard:id=>setCardId(id)};
   const callBackForager=id=>{ const s=stateRef.current; if(!s?.trip) return; stateRef.current=callBack(s,id); refreshUi(); };
   const swapToFront=idx=>{
     const p=[...partyRef.current]; const t=p[0]; p[0]=p[idx]; p[idx]=t;
@@ -2088,6 +2089,7 @@ export default function Homebase(){
                     <span style={{color:"#cbd5c0",fontSize:11,width:92,textAlign:"right"}}>{word}</span>
                   </div>
                 ))}
+                {uiState.where!=="out"&&(()=>{ const live=stateRef.current?.creatures?.find(x=>x.id===c.id), t=doingText(live,stateRef.current); return t?<div style={{color:"#cbd5c0",fontSize:12,lineHeight:1.5}}><span style={{color:"#6a7a5a",fontSize:10,letterSpacing:"0.12em",textTransform:"uppercase",marginRight:6}}>Now</span>{t}</div>:null; })()}
                 {likesOf(c)&&<div style={{color:"#9aab8a",fontSize:11,lineHeight:1.5}}>Likes {likesOf(c).text}{uiState.where!=="out"&&!c.isEgg?(c.spot?" · has a favourite spot":" · looking for a spot it likes"):""}</div>}
                 {(()=>{ const sts=statusSummary(c), word=staminaWord(c); return (
                   <div style={{display:"flex",flexWrap:"wrap",gap:6,alignItems:"center",fontSize:11}}>
