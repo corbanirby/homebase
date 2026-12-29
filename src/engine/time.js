@@ -35,6 +35,7 @@ import { scuffle } from "../sim/scuffle.js";
 import { addXp } from "../creatures/leveling.js";
 import { levelUpMoves } from "../battle/moves.js";
 import { isFriend, addTie } from "../sim/together.js";
+import { outranks, rankOrder, REMAINS_EATERS } from "../sim/pecking.js";
 import { tickStatuses, restoreStamina, canHeal } from "../battle/statuses.js";
 
 // ─── Catch-up ─────────────────────────────────────────────────────────────────
@@ -60,6 +61,9 @@ function feedAway(c, roundMs, ctx) {
   const dt = dietOf(c), slice = roundMs; let meals = 0;
   const contest = key => {   // true if it may eat here this round
     const h = claims.get(key); if (!h || h === c) { claims.set(key, c); return true; }
+    // (Dec 28, Corban) a clearly bigger one, or a hunter, chases a smaller one off without a fight
+    if (outranks(h, c)) return false;
+    if (outranks(c, h)) { claims.set(key, c); return true; }
     const r = awayFoodFight(h, c); if (r === "share" || r === "b") { claims.set(key, c); return true; }
     return false;
   };
@@ -129,6 +133,30 @@ function feedAway(c, roundMs, ctx) {
 
 // Two after the same food this round: friends share; otherwise a scuffle to half health (as at home), the
 // winner 2 wins' experience and the loser 1, and they lean toward rivals. Returns "share", "a" or "b".
+// (Dec 28, Corban) Remains while you're away, each round: scavengers that would go to a carcass (hungry and
+// within about 15 tiles, or below 90% and within 6) take their turn by rank, hunters and the biggest first,
+// up to 4 at once; one that something already eating there outranks is chased off and goes without this round.
+// Remains are worth what they are while you play (half a stomach for a whole carcass), eaten at that pace.
+const REMAINS_PER_MS = 0.5 / (10 * 60000);
+function remainsRound(creatures, remains, roundMs) {
+  const ate = new Set(); if (!remains?.length) return ate;
+  for (const r of remains) {
+    if (r.energy <= 0.06) continue;
+    const want = creatures.filter(c => !c.isEgg && !isPupa(c) && !c.diedOf && dietOf(c).remains && !ate.has(c)
+      && (() => { const d = Math.hypot(c.col - r.col, c.row - r.row); return (c.fullness < HUNGRY_AT && d < 15) || (c.fullness < 0.9 && d < 6); })()).sort(rankOrder);
+    const at = [];
+    for (const c of want) {
+      if (at.length >= REMAINS_EATERS || r.energy <= 0.06) break;
+      if (at.some(e => outranks(e, c))) continue;
+      at.push(c);
+      const res = eatPlant({ ...r, species: "remains", stage: 3 }, c.fullness, Math.min(0.97, c.fullness + REMAINS_PER_MS * roundMs));
+      r.energy = res.plant.energy; c.fullness += res.gained; if (canHeal(c)) c.hp = Math.min(1, c.hp + res.gained * 0.5);
+      c.col = r.col + (Math.random() - 0.5) * 1.6; c.row = r.row + (Math.random() - 0.5) * 1.6; ate.add(c);
+    }
+  }
+  return ate;
+}
+
 function awayFoodFight(a, b) {
   if (isFriend(a, b)) return "share";
   // (a hurt one, below 60% health, won't fight: the newcomer backs off, or a hurt holder lets it eat; no experience)
@@ -153,7 +181,7 @@ export function catchUp(state, land, ms, now = Date.now()) {
   let meals = 0;
   let creatures = state.creatures.map(c => ({ ...c }));
   const laid = [], hatched = [], paired = [], deaths = [], failed = [], hunts = [];
-  let rest = { vine: state.vine, pack: state.pack, holding: state.holding, trip: state.trip, remembered: state.remembered || [], remains: state.remains || [] };
+  let rest = { vine: state.vine, pack: state.pack, holding: state.holding, trip: state.trip, remembered: state.remembered || [], remains: (state.remains || []).map(r => ({ ...r })) };
   const nest = nestFinder(land);
   let t = state.clock || 0;
   for (let left = ms; left > 0; left -= HOUR) {
@@ -200,7 +228,8 @@ export function catchUp(state, land, ms, now = Date.now()) {
     { const rounds = ms - left < 2 * 24 * HOUR ? Math.max(1, Math.round(slice / ROUND_MS)) : 1, roundMs = slice / rounds;
       for (let rd = 0; rd < rounds; rd++) {
         const claims = new Map();
-        const order = creatures.filter(c => !c.isEgg && !isPupa(c) && c.fullness < HUNGRY_AT).sort((a, b) => a.fullness - b.fullness);
+        const rmEaten = remainsRound(creatures, rest.remains, roundMs);   // (Dec 28) carcasses first: the big ones eat, smaller ones get what's left
+        const order = creatures.filter(c => !c.isEgg && !isPupa(c) && c.fullness < HUNGRY_AT && !rmEaten.has(c)).sort((a, b) => a.fullness - b.fullness);
         for (const c of order) {
           if (c.fullness >= HUNGRY_AT) continue;
           const r = feedAway(c, roundMs, { land, plants, critters, creatures, claims, sliceNow, rd, clockAt: t + (rd + 1) * roundMs });

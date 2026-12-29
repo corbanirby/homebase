@@ -1222,6 +1222,15 @@ First answers from Corban (Dec 12); each part still to be discussed in depth bef
 - Otherwise the new version loads quietly when you next come home through the door (after the Back home note), or when you come back to the tab after half an hour or more. Never mid-battle. It goes straight back into the game, not the title screen. Only one quiet reload per new version.
 - After an update, a What's new card lists the changes since the version this browser last ran (up to 15, newest first). The pause screen has a 📜 What's new button with the last 3 days of changes.
 
+## Who eats first at food (Dec 28)
+
+- At any food, a clearly bigger eater (about 1.4× the body size), or a hunter about the same size or bigger, chases off smaller ones that come within about 2 tiles: no fight, no experience, a note like "Toby chases off Pinch". The smaller one leaves that food alone for 30 minutes. Friends and family aren't chased.
+- A smaller one never attacks a much bigger one over food. Creatures of about the same size use the food-fight rules.
+- A carcass feeds up to 4 at once, eaten from around its edge (within about 1.2 tiles). Same-size eaters there share it; a fifth waits its turn (the smallest gives way).
+- A scavenger chased off a carcass with plenty left waits about 3 tiles away and moves back in once nothing bigger is eating there; if it's nearly gone, it looks elsewhere.
+- Fix: a carcass used to vanish after the first bite (left over from "one meal"); now it lasts until its food is eaten. A carcass is still worth half a stomach in all.
+- While you're away, scavengers eat remains each round in the same order (hunters and the biggest first, up to 4, the outranked go without), and before, nothing ate remains while you were away. At other food, a newcomer a holder outranks goes without; one that outranks the holder eats too.
+
 ## Look and feel ideas for later (saved Dec 15)
 
 Not scheduled: the game's structure comes first.

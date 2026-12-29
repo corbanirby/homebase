@@ -28,6 +28,7 @@ import { treeSapPlants, keepTreeSap, loadTreeSap, savedTreeSap } from "../plants
 import { stepTies, stepPlay, stepLookouts, playMove, isLookout, isFriend, isRival, addTie, soundAlarm } from "./together.js";
 import { rideMother, familyGoal, familyStep, waitsToBeFed, guardSpot, eggGuarded, eggGuardOf, adoptOrphans } from "./family.js";
 import { tickStatuses, restoreStamina, canHeal } from "../battle/statuses.js";
+import { chaseOffs, outranks } from "./pecking.js";
 
 const STAGE_SPEED = { baby: 0.6, adolescent: 0.85, adult: 1, elder: 0.7 };
 const MEAL_TICKS = 60;   // (no longer used for eating, Dec 28)
@@ -386,7 +387,7 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
         while (path && path.length > 1 && Math.hypot(path[0][0] + 0.5 - col, path[0][1] + 0.5 - row) < 0.2) path = path.slice(1);
         const [gx, gy] = path && path.length > 1 ? [path[0][0] + 0.5, path[0][1] + 0.5] : [t.col, t.row];
         const d = Math.hypot(t.col - col, t.row - row), dg = Math.hypot(gx - col, gy - row);
-        if (d < (t._beetles || t._flush ? 1.6 : 0.45)) { cs = "eat"; biteTimer = 0; dcol = 0; drow = 0; path = null; }   // (beetles: from beside the Kudzoon, not on top of it)
+        if (d < (t._beetles || t._flush ? 1.6 : t._remains ? 1.2 : 0.45)) { cs = "eat"; biteTimer = 0; dcol = 0; drow = 0; path = null; }   // (beetles: from beside the Kudzoon, not on top of it)
         else if (dg > 0.0001) { const k = Math.min(spd, dg); dcol = (gx - col) / dg * k; drow = (gy - row) / dg * k; }
       }
     }
@@ -561,7 +562,8 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
   });
 
   // Food fights: two hungry creatures at one plant that can't feed them both
-  const fought0 = foodFights(fam, plants, clock, tick, newFloats, newEvents);
+  // (Dec 28, Corban) the bigger one, or a hunter, chases smaller ones off first
+  const fought0 = foodFights(chaseOffs(fam, plants, clock, tick, newFloats, newId), plants, clock, tick, newFloats, newEvents);
   // Predators: a very hungry hunter with nothing else to eat goes after a creature it can beat
   const fought = predation(fought0, plants, state.remains, clock, tick, newFloats, newEvents, critters, land);
 
@@ -573,7 +575,8 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
   return {
     ...state, clock, player,
     plants: (keepTreeSap(plants), plants.filter(p => !p._remains && !p._critter && !p._treeSap)), treeSap: tick % 60 === 0 ? savedTreeSap() : state.treeSap, critters, surfaced, jar,
-    remains: (state.remains || []).map(r => { const f = plants.find(p => p._remains && p.id === r.id); return f ? { ...r, energy: f.energy < r.energy ? 0 : r.energy } : r; }), // one meal: eaten from once, they're gone
+    // (Dec 28, Corban) a carcass stays until it's eaten up, so several can share it (before, the first bite finished it)
+    remains: (state.remains || []).map(r => { const f = plants.find(p => p._remains && p.id === r.id); return f ? { ...r, energy: Math.min(r.energy, f.energy) } : r; }),
     creatures: softCollide(fought, player, map), props,
     floats: newFloats, events: [...events.slice(-30), ...newEvents], tick,
   };
@@ -626,6 +629,8 @@ function foodFights(creatures, plants, clock, tick, floats, events) {
     if (list.length < 2) continue;
     const plant = plants.find(p => p.id === pid); if (!plant) continue;
     const y = PLANT_SPECIES[plant.species]?.food ?? 0.5;
+    // (Dec 28) a carcass has room for several; only bites at a plant (or the same patch of bugs) are fought over
+    if (plant._remains && list.length <= 4 && plant.energy > 0.1) continue;
     const [a0, b0] = list, a = cur(a0), b = cur(b0);
     // (Dec 26) friends share; rivals always fight
     if (isFriend(a, b)) continue;
@@ -662,7 +667,7 @@ function foodFights(creatures, plants, clock, tick, floats, events) {
     // (Dec 26) every fight pushes the two toward being rivals
     changed.set(w.id, { ...addTie(w, l.id, -3), dominates: { ...(w.dominates || {}), [l.id]: clock + DAY_MS } });
     changed.set(l.id, { ...addTie(l, w.id, -3), state: "wander", targetId: null, wanderTimer: 20, biteTimer: 0, backOff: { id: pid, until: clock + HOUR }, backOffs: moreBackOffs(l, pid, clock) });
-    const what = (PLANT_SPECIES[plant.species]?.name || "food").toLowerCase();
+    const what = plant._remains ? "remains" : (PLANT_SPECIES[plant.species]?.name || "food").toLowerCase();
     const text = `${a.name} and ${b.name} fought over the ${what}: ${w.name} won`;
     floats.push({ id: newId(), col: w.col, row: w.row - 0.6, text, color: "#fca5a5", tick });
     events.push({ type: "fight", a: a.name, b: b.name, winner: w.name, text, tick });
