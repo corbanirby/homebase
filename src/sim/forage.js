@@ -21,7 +21,7 @@ import { makeBattler, battleStats, endOfRound, executeBattleMove, aiPickMove, go
 import { toWorld, canHeal } from "../battle/statuses.js";
 import { addXp, strengthOf, xpForWin } from "../creatures/leveling.js";
 import { levelUpMoves } from "../battle/moves.js";
-import { REMAINS_MS, sizeOf } from "../creatures/death.js";
+import { REMAINS_MS, sizeOf, remainsFood } from "../creatures/death.js";
 import { sky } from "../world/sky.js";
 
 // ─── Letting a Kudzoon out to bask (decided Dec 8) ────────────────────────────
@@ -105,7 +105,7 @@ export function stepForages(state, tick, plants, speed = 1) {
 
 // ── Remains out in the world (from battles and hunts), kept in world.remains
 export function addWildRemains(world, c, col, row, clock, name = null) {
-  return { ...world, remains: [...(world.remains || []), { id: newId(), col, row, species: c.species, name: name || speciesOf(c).name, size: sizeOf(c), diedAt: clock, energy: 1, wild: true }] };
+  return { ...world, remains: [...(world.remains || []), { id: newId(), col, row, species: c.species, name: name || speciesOf(c).name, size: sizeOf(c), diedAt: clock, energy: remainsFood(c), food: remainsFood(c), wild: true }] };
 }
 export function stepWildRemains(world, clock) {
   const list = world.remains || [];
@@ -327,7 +327,9 @@ export function stepForage(state, tick, plants, speed = 1) {
       else if (t.type === "remains") {
         const r = (world.remains || []).find(x => x.id === t.id);
         if (!r || r.energy <= 0.06) ok = false;
-        else { gain = Math.min(need, 0.5); world = { ...world, remains: world.remains.filter(x => x.id !== r.id) }; } // one meal, then gone
+        // (Dec 28) eats what it needs; the rest stays for others (energy is meals, half a stomach each)
+        else { gain = Math.min(need, r.energy * 0.5); const left = r.energy - gain / 0.5;
+          world = { ...world, remains: left > 0.06 ? world.remains.map(x => x.id === r.id ? { ...x, energy: left } : x) : world.remains.filter(x => x.id !== r.id) }; }
       }
       if (ok && gain > 0.005) {
         setC({ ...c, fullness: (c.fullness ?? 0) + gain, hp: canHeal(c) ? Math.min(1, (c.hp ?? 1) + gain * 0.5) : c.hp, starving: 0 });

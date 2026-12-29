@@ -47,6 +47,9 @@ export function stepMortality(creatures, ms, { hungerCounted = false } = {}) {
   return { alive, died };
 }
 
+// (Dec 28, Corban) What a carcass is worth, in meals (half a stomach each), by the size of what died
+export const REMAINS_MEALS = { small: 1, medium: 2, large: 4 };
+export const remainsFood = c => REMAINS_MEALS[sizeOf(c)] ?? 1;
 export const sizeOf = c => {
   const s = (SPECIES[c.species]?.sizeMul || 1) * (c.dna.size || 1) * lifeStage(c).scale;
   return s < 0.7 ? "small" : s < 1.05 ? "medium" : "large";
@@ -68,7 +71,7 @@ export function applyDeaths(state, died, clock, { leaveRemains = true } = {}) {
       dna: c.dna, level: c.level || 1, age: c.age, maxAge: c.maxAge, stageId: lifeStage(c).id,
       livedMs: c.age, cause, diedAt: clock, dead: cause !== "released", released: cause === "released",
     });
-    if (leaveRemains && cause !== "released") remains.push({ id: newId(), col: c.col, row: c.row, species: c.species, name: c.name, size: sizeOf(c), diedAt: clock, energy: 1 }); // one meal
+    if (leaveRemains && cause !== "released") remains.push({ id: newId(), col: c.col, row: c.row, species: c.species, name: c.name, size: sizeOf(c), diedAt: clock, energy: remainsFood(c), food: remainsFood(c) }); // (energy = meals: 1 small, 2 medium, 4 large)
     const days = Math.max(1, Math.round(c.age / DAY));
     if (cause === "released") { lines.push(`${c.name} was released into the wild`); continue; }
     lines.push(`${c.name} died of ${causeText(cause)} at ${days} ${days === 1 ? "day" : "days"} old${descendants ? `, leaving ${descendants} ${descendants === 1 ? "descendant" : "descendants"}` : ""}`);

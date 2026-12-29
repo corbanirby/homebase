@@ -1228,7 +1228,9 @@ First answers from Corban (Dec 12); each part still to be discussed in depth bef
 - A smaller one never attacks a much bigger one over food. Creatures of about the same size use the food-fight rules.
 - A carcass feeds up to 4 at once, eaten from around its edge (within about 1.2 tiles). Same-size eaters there share it; a fifth waits its turn (the smallest gives way).
 - A scavenger chased off a carcass with plenty left waits about 3 tiles away and moves back in once nothing bigger is eating there; if it's nearly gone, it looks elsewhere.
-- Fix: a carcass used to vanish after the first bite (left over from "one meal"); now it lasts until its food is eaten. A carcass is still worth half a stomach in all.
+- Fix: a carcass used to vanish after the first bite (left over from "one meal"); now it lasts until its food is eaten.
+- A carcass is worth meals by the size of what died: small 1, medium 2, large 4 (a meal is half a stomach). The same out in the world, where a let-out scavenger now eats what it needs and leaves the rest. It fades as it's eaten. (Older remains in saves keep what they had.)
+- Same-species chasing is fine (Corban): a much bigger Duskhowl can chase a small unrelated one off; pack mates who are friends or family share.
 - While you're away, scavengers eat remains each round in the same order (hunters and the biggest first, up to 4, the outranked go without), and before, nothing ate remains while you were away. At other food, a newcomer a holder outranks goes without; one that outranks the holder eats too.
 
 ## Look and feel ideas for later (saved Dec 15)
