@@ -67,7 +67,7 @@ function findFood(c, plants, map, avoid = null) {
     if (b && b.path.length <= 12) return b;
   }
   const food = new Map();
-  for (const p of plants) if (edible(c, p) && !(c.backOff && c.backOff.id === p.id && c.backOff.until > (c._clock ?? 0))) { const k = Math.floor(p.col) + "," + Math.floor(p.row); if (!food.has(k)) food.set(k, p); }
+  for (const p of plants) if (edible(c, p) && !(c.backOff && c.backOff.id === p.id && c.backOff.until > (c._clock ?? 0)) && !((c.backOffs?.[p.id] ?? 0) > (c._clock ?? 0))) { const k = Math.floor(p.col) + "," + Math.floor(p.row); if (!food.has(k)) food.set(k, p); }
   if (!food.size) return null;
   const sc = Math.floor(c.col), sr = Math.floor(c.row);
   const prev = new Map([[sc + "," + sr, null]]);
@@ -118,6 +118,13 @@ function forageTile(col, row, map) {
   for (let i = 0; i < 8; i++) { const a = Math.random() * Math.PI * 2, d = 3 + Math.random() * 4, c = Math.floor(col + Math.cos(a) * d), r = Math.floor(row + Math.sin(a) * d);
     if (isPassable(map, c + 0.5, r + 0.5)) return { col: c, row: r }; }
   return null;
+}
+// (Dec 28 fix, Corban: hungry Shoalclaw shuttled back and forth) every food it backed off from in the last
+// hour, not just the latest, so a hurt one doesn't bounce between two patches others are eating at
+function moreBackOffs(c, pid, clock) {
+  const out = { [pid]: clock + HOUR };
+  for (const [k, v] of Object.entries(c.backOffs || {})) if (v > clock && Object.keys(out).length < 12) out[k] = v;
+  return out;
 }
 const steerSide = new Map();
 function steerRound(c, col, row, mx, my, creatures) {
@@ -321,7 +328,7 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
 
     // Hungry: find the nearest plant it eats that it can walk to (looked up again every few seconds)
     // (It walks around the patch you're standing on, and plans again if it gets stuck.)
-    if (!pupa && cs !== "eat" && fullness < HUNGRY_AT && (cs !== "seek" || stall > 15 || (tick + c.id) % 100 === 0) && !waitsToBeFed({ ...c, fullness, age }, creatures, byId, clock)) {
+    if (!pupa && cs !== "eat" && fullness < HUNGRY_AT && (cs === "seek" ? stall > 15 || (tick + c.id) % 100 === 0 : !(c.forageUntil > clock) || (tick + c.id) % 40 === 0) && !waitsToBeFed({ ...c, fullness, age }, creatures, byId, clock)) {
       stall = 0;
       const me = { ...c, col, row, _clock: clock, _diet: dietOf(c), _knownBugs: knownBugs(c, col, row, clock) }, avoid = Math.floor(player.col) + "," + Math.floor(player.row);
       // (hunters only scrounge when nearly starving: hunger is what sends them hunting)
@@ -331,7 +338,13 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
         if (cs === "seek") { cs = "wander"; targetId = null; path = null; }
         // (Dec 28) a hungry bug-eater with nowhere it knows of goes foraging: off to somewhere a few tiles away,
         // checking the ground as it goes
-        if (me._diet.critters.length && !me._diet.hunts && !c.air && !c.perch) { const t = forageTile(col, row, map); if (t) { spot = t; spotPath = null; } }
+        // (Dec 28 fix, Corban: hungry ones jittered back and forth) it keeps one foraging target until it gets
+        // there or a minute passes, instead of picking a new direction every moment
+        if (me._diet.critters.length && !me._diet.hunts && !c.air && !c.perch) {
+          const ft = c.forageTo, going = ft && clock < (c.forageUntil ?? 0) && Math.hypot(ft.col + 0.5 - col, ft.row + 0.5 - row) > 1;
+          if (going) { if (!spot || spot.col !== ft.col || spot.row !== ft.row) { spot = ft; spotPath = null; } }
+          else { const t = forageTile(col, row, map); if (t) { spot = t; spotPath = null; c = { ...c, forageTo: t, forageUntil: clock + 60000 }; } }
+        }
       }
     }
     // (Dec 26, Corban) a scavenger that comes across remains within about 6 tiles eats whenever it's below 90%
@@ -594,14 +607,14 @@ function foodFights(creatures, plants, clock, tick, floats, events) {
     // experience for either, and it doesn't count toward rivals or who eats first
     if ((a.hp ?? 1) < 0.6 || (b.hp ?? 1) < 0.6) {
       const hurt = (a.hp ?? 1) <= (b.hp ?? 1) ? a : b;
-      changed.set(hurt.id, { ...hurt, state: "wander", targetId: null, wanderTimer: 20, backOff: { id: pid, until: clock + HOUR } });
+      changed.set(hurt.id, { ...hurt, state: "wander", targetId: null, wanderTimer: 20, backOff: { id: pid, until: clock + HOUR }, backOffs: moreBackOffs(hurt, pid, clock) });
       continue;
     }
     const rivals = isRival(a, b);
     // Enough for both: they share
     if (!rivals && plant.energy * y >= (0.98 - a.fullness) + (0.98 - b.fullness) * 0.8) continue;
     const backOff = (loser, winner, fight) => {
-      changed.set(loser.id, { ...loser, state: "wander", targetId: null, wanderTimer: 20, backOff: { id: pid, until: clock + HOUR } });
+      changed.set(loser.id, { ...loser, state: "wander", targetId: null, wanderTimer: 20, backOff: { id: pid, until: clock + HOUR }, backOffs: moreBackOffs(loser, pid, clock) });
       if (!fight) changed.set(winner.id, { ...winner, dominates: { ...(winner.dominates || {}), [loser.id]: clock + DAY_MS } });
     };
     if ((a.dominates?.[b.id] ?? 0) > clock) { backOff(b, a); continue; }
@@ -622,7 +635,7 @@ function foodFights(creatures, plants, clock, tick, floats, events) {
     const l = give(lose, r.winner === "a" ? r.bHp : r.aHp, r.winner === "a" ? r.bXp : r.aXp);
     // (Dec 26) every fight pushes the two toward being rivals
     changed.set(w.id, { ...addTie(w, l.id, -3), dominates: { ...(w.dominates || {}), [l.id]: clock + DAY_MS } });
-    changed.set(l.id, { ...addTie(l, w.id, -3), state: "wander", targetId: null, wanderTimer: 20, biteTimer: 0, backOff: { id: pid, until: clock + HOUR } });
+    changed.set(l.id, { ...addTie(l, w.id, -3), state: "wander", targetId: null, wanderTimer: 20, biteTimer: 0, backOff: { id: pid, until: clock + HOUR }, backOffs: moreBackOffs(l, pid, clock) });
     const what = (PLANT_SPECIES[plant.species]?.name || "food").toLowerCase();
     const text = `${a.name} and ${b.name} fought over the ${what}: ${w.name} won`;
     floats.push({ id: newId(), col: w.col, row: w.row - 0.6, text, color: "#fca5a5", tick });
