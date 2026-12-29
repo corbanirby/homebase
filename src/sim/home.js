@@ -283,7 +283,9 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
     if (c.riding != null) { c = { ...c, riding: null }; col = c.col + 0.4; } // (climbs off beside her)
     // Family pulls it this way while it idles (following its mother, sitting by its eggs, bringing food)
     // Coming to greet you after a trip (bond, Dec 13): it walks over, shows a heart, and goes back to what it was doing
-    if (c.greetUntil != null && (tick > c.greetUntil || cs !== "wander")) c = { ...c, greetUntil: null };
+    if (c.greetUntil != null && (tick > c.greetUntil || cs !== "wander" || c.greetUntil - tick > 2000)) c = { ...c, greetUntil: null };   // (and a stale one from before a reload)
+    // (Dec 29 fix) a hungry one drops whatever habit it was in the middle of and goes to find food
+    if (c.habit && fullness < HUNGRY_AT) c = { ...c, habit: null };
     const pl0 = state.player, greetD = c.greetUntil != null && pl0 ? Math.hypot(pl0.col - col, pl0.row - row) : 99;
     if (greetD < 1.9) { newFloats.push({ id: newId(), col, row: row - 0.6, text: "♥", color: "#f472b6", tick }); c = { ...c, greetUntil: null }; spot = null; spotPath = null; }
     const fg = c.greetUntil != null && pl0 ? { col: pl0.col, row: pl0.row, why: "greet" } : !pupa && land ? familyGoal({ ...c, col, row, age, state: cs }, creatures, byId, clock) : null;
@@ -382,7 +384,11 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
       stall = 0;
       const me = { ...c, col, row, _clock: clock, _diet: dietOf(c), _knownBugs: knownBugs(c, col, row, clock, critters) }, avoid = Math.floor(player.col) + "," + Math.floor(player.row);
       // (hunters only scrounge when nearly starving: hunger is what sends them hunting)
-      const f = me._diet.sun ? null : findFood(me, plants, map, avoid) || ((!me._diet.hunts || fullness < 0.1) ? findFood({ ...me, _scrounge: true }, plants, map, avoid) : null);
+      // (Dec 29, Corban: hungry Scuffinch should be looking for crickets and worms) a bug-eater searches for
+      // bugs first; it scrounges what it doesn't normally eat only when desperate (below 30%) or after a good
+      // search turns up nothing (12 empty spots checked)
+      const bugFirst = me._diet.critters.length && !me._diet.hunts && fullness >= 0.3 && (c.checked?.length || 0) < 12;
+      const f = me._diet.sun ? null : findFood(me, plants, map, avoid) || ((!me._diet.hunts || fullness < 0.1) && !bugFirst ? findFood({ ...me, _scrounge: true }, plants, map, avoid) : null);
       if (f) { cs = "seek"; targetId = f.plant.id; path = f.path; }
       else {
         if (cs === "seek") { cs = "wander"; targetId = null; path = null; }

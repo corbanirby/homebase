@@ -31,7 +31,9 @@ export function habitStep(c, e) {
   const env = { ...e, tileAt, nearWater: (x, y) => { for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) if (WET.has(tileAt(x + dc, y + dr))) return true; return false; } };
   // Doing it now
   if (c.habit) {
-    if (e.tick < c.habit.until) return { busy: true, habit: c.habit };
+    // (Dec 29 fix, Corban: a Scuffinch "sang" for hours) the step count restarts at 0 when the game loads,
+    // so a habit saved mid-way could look like it had hours left; none lasts more than 400 steps
+    if (e.tick < c.habit.until && c.habit.until - e.tick <= 500) return { busy: true, habit: c.habit };
     const out = { busy: false, habit: null, nextHabit: e.clock + (3 + Math.random() * 7) * MIN };
     if (c.habit.kind === "dig") out.prop = { id: newId(), type: "dug", col: c.col, row: c.row + 0.1, until: e.clock + 30 * MIN };
     if (c.habit.kind === "chimney") out.prop = { id: newId(), type: "chimney", by: c.id, col: c.col + 0.35, row: c.row + 0.05, until: e.clock + 3 * 24 * 60 * MIN };
