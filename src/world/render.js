@@ -391,7 +391,8 @@ function drawNight(ctx, W, H, cam, state, worldLights = []) {
     if (x < -TS * 6 || x > W + TS * 6 || y < -TS * 6 || y > H + TS * 6) continue;
     const L = creatureLight(c, state.follow, tick, state.clock || 0);
     if (L) lights.push({ x, y: y - TS * 0.6, r: TS * L.r, k: L.k, col: L.col });
-    if (NOCTURNAL.has(c.species) && c.wild !== false && Math.hypot(c.col - pl.col, c.row - pl.row) < 8) eyes.push(c);
+    // (Dec 28, Corban: no eyeshine while a Possumbra plays dead: its eyes are shut)
+    if (NOCTURNAL.has(c.species) && c.wild !== false && c.mood !== "dead" && Math.hypot(c.col - pl.col, c.row - pl.row) < 8) eyes.push(c);
   }
   g.globalCompositeOperation = "destination-out";
   for (const L of lights) {
