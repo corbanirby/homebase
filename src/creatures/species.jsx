@@ -218,8 +218,11 @@ const tintCache={};
 // while the creature is ready to breed (the game registers that test; see breeding.js).
 let bloomTest=null;
 export const setBloomTest=f=>{ bloomTest=f; };
-export function creatureSprite(c,stage,dir){
+// (Dec 30, Corban) battle: a species can have its own battle pose for a view (battlePose:["south-west"]),
+// drawn as <stage>/battle-<dir>.png; it's used only in battle, its normal sprite everywhere else
+export function creatureSprite(c,stage,dir,battle=false){
   const sp0=speciesOf(c);
+  if(battle&&sp0.battlePose?.includes(dir)){ const im=spriteImage(sp0,stage,"battle-"+dir); if(im) return im; }
   if(sp0.bloom&&stage==="adult"&&bloomTest&&bloomTest(c)) stage="bloom";
   // A Shoalclaw that lost its big claw has its own drawings; a moulting one is drawn soft and pale
   const folder=sp0.clawless&&(stage==="adult"||stage==="elder")&&clawGone(c)?stage+"-clawless":stage;

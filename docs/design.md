@@ -1279,6 +1279,7 @@ First answers from Corban (Dec 12); each part still to be discussed in depth bef
 - Hinohi (from 丁未 hinoto-hitsuji, 2027's yin-fire sheep): anyone who starts a new game in 2027 starts with one. Not a rare catch.
 - Look (in progress): a chibi, round, mochi-like sheep in a soft kawaii pixel style (Corban: keep this style, it stands out from the Heroes III look on purpose). Cream fleece, small cocoa-brown face with rosy cheeks, curled brown horns. The fire is subtle: its round pompom tail is a small soft flame, and nothing else burns.
 - Standing set done (Dec 30): `public/sprites/hinohi/adult/` (8 directions, still like the other creatures), from PixelLab character 71656571 (made from Corban's pick, take 1: eyes open, plum blossom on its right). Not in species.jsx yet.
+- Battle (Dec 30, Corban): a wild Hinohi shows the curled-up pose (take A, which already faces south-west) as `adult/battle-south-west.png`; your own Hinohi shows its standing north-east. Any species can now have its own battle pose: `battlePose:["south-west"]` in species.jsx and a `<stage>/battle-<dir>.png`.
 - Poses: a standing set in 8 directions for walking (south first, then the others from it as one PixelLab character); the curled-up sleeping pose for battle (south-west and north-east only, a new per-species battle-pose option) and for sleeping at home.
 - Life stages, type, moves and habits: later.
 

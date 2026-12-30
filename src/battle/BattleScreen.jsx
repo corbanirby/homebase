@@ -24,7 +24,7 @@ export function BattleSprite({creature,size=90,flipped=false,shake=false,burst=0
   useSpritesLoaded();
   // Wild foe faces the player (front three-quarter); yours is seen from behind
   const st=lifeStage(creature), sp=speciesOf(creature);
-  const img=creatureSprite(creature,st.id,flipped?"south-west":"north-east");
+  const img=creatureSprite(creature,st.id,flipped?"south-west":"north-east",true);
   // Young ones are drawn smaller (Dec 7): each stage's drawing fills its frame differently (a round
   // baby Scuffinch nearly fills it), so the size goes by how tall the creature itself is drawn,
   // and a baby stands about 60% as tall as its adult, an adolescent about 80% (as on the map)
