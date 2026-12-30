@@ -1281,7 +1281,9 @@ First answers from Corban (Dec 12); each part still to be discussed in depth bef
 - Standing set done (Dec 30): `public/sprites/hinohi/adult/` (8 directions, still like the other creatures), from PixelLab character 71656571 (made from Corban's pick, take 1: eyes open, plum blossom on its right). Not in species.jsx yet.
 - Battle (Dec 30, Corban): a wild Hinohi shows the curled-up pose (take A, which already faces south-west) as `adult/battle-south-west.png`; your own Hinohi shows its standing north-east. Any species can now have its own battle pose: `battlePose:["south-west"]` in species.jsx and a `<stage>/battle-<dir>.png`.
 - Poses: a standing set in 8 directions for walking (south first, then the others from it as one PixelLab character); the curled-up sleeping pose for battle (south-west and north-east only, a new per-species battle-pose option) and for sleeping at home.
-- Life stages, type, moves and habits: later.
+- Type: Fire only (Corban, Dec 30).
+- Moves (Dec 30, Corban): Bump and Ram (shared Normal moves); Ember (elemental 25, may burn 15%) and Roast (elemental 60, may burn 20%), new shared Fire moves any Fire creature can be given (Roast is a medium move between Ember and Flintback's Flint Flash); and its own Kotatsu (makes the foe drowsy, 80%) and Hatsuhinode 初日の出 (the year's first sunrise: elemental 100, and it shakes off one of its own bad statuses). Learning levels with the life stages. Whether Flintback also learns Ember or Roast: not decided.
+- Life stages and habits: later.
 
 ## Look and feel ideas for later (saved Dec 15)
 

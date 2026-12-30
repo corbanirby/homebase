@@ -72,6 +72,13 @@ export const MOVES = {
   hotrocks:      { name: "Hot Rocks",       type: "Fire",   kind: "support",  power: 0,   acc: 1.0,  stamina: 14, field: { id: "hotrocks", turns: 5 } },
   graniteslam:   { name: "Granite Slam",    type: "Earth",  kind: "physical", power: 90,  acc: 0.9,  stamina: 20 },
   oldcoal:       { name: "Old Coal",        type: "Fire",   kind: "elemental", power: 100, acc: 0.9, stamina: 24, status: [{ id: "burn", chance: 0.6, turns: 8 }] },
+  // Shared Fire moves (Dec 30, Corban): any Fire creature can be given these
+  ember:         { name: "Ember",           type: "Fire",   kind: "elemental", power: 25, acc: 1.0,  stamina: 3,  status: [{ id: "burn", chance: 0.15, turns: 3 }] },
+  roast:         { name: "Roast",           type: "Fire",   kind: "elemental", power: 60, acc: 0.95, stamina: 9,  status: [{ id: "burn", chance: 0.2, turns: 4 }] },
+  // Hinohi (Dec 30, Corban): the warmth of a kotatsu makes the foe drowsy; the year's first sunrise is a huge hit
+  // that also shakes off one of its own bad statuses
+  kotatsu:       { name: "Kotatsu",         type: "Fire",   kind: "support",  power: 0,   acc: 0.9,  stamina: 8,  status: [{ id: "drowsy", chance: 0.8, turns: 5 }] },
+  hatsuhinode:   { name: "Hatsuhinode",     type: "Fire",   kind: "elemental", power: 100, acc: 0.9, stamina: 24, special: "clearOne" },
   // Shoalclaw
   siltcloud:     { name: "Silt Cloud",      type: "Water",  kind: "elemental", power: 30, acc: 1.0,  stamina: 4,  status: [{ id: "blind", chance: 0.5, turns: 5 }] },
   clawclamp:     { name: "Claw Clamp",      type: "Water",  kind: "physical", power: 55,  acc: 0.95, stamina: 9,  status: [{ id: "bleed", chance: 0.5, turns: 5 }] , claw: true },
