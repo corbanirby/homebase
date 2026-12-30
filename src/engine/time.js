@@ -3,7 +3,8 @@ import { MAX_CATCHUP_MS } from "../config.js";
 import { growPlants, eatPlant } from "../plants/plants.js";
 import { treeSapPlants, keepTreeSap, loadTreeSap, savedTreeSap } from "../plants/treesap.js";
 import { growCritters, eatCritters, countOn, reachOf, PER_CRITTER, DIGGERS, DUG, DUG_MS, digEggs, seedEggs } from "../sim/critters.js";
-import { dietOf, SCROUNGE, SCROUNGE_YIELD } from "../creatures/diet.js";
+import { dietOf, SCROUNGE_YIELD, leanDietOf, goesLean, LEAN_CAP, LEAN_MS } from "../creatures/diet.js";
+import { acornPlants, keepAcorns, loadAcorns, savedAcorns } from "../plants/acorns.js";
 import { sunGain } from "../sim/home.js";
 import { homeDayAt } from "../world/sky.js";
 import { SPECIES, lifeStage, aStage, isPupa } from "../creatures/species.jsx";
@@ -113,14 +114,12 @@ function feedAway(c, roundMs, ctx) {
           if (dt.sap.includes(p.species)) return p.stage === 3 && p.energy > 0.2 ? "sap" : null;
           if (dt.nectar.includes(p.species)) return p.stage === 3 && (p.nectar ?? 1) > 0.2 ? "nectar" : null;
           if (dt.graze.includes(p.species)) return p.energy > 0.2 ? "graze" : null;
-          return scrounge && SCROUNGE.includes(p.species) && p.energy > 0.2 ? "scrounge" : null;
+          return null;
         };
         const nearest = scrounge => { let best = -1, bd = Infinity, how = null; plants.forEach((p, i) => { const h = howOf(p, scrounge); if (!h) return; const d = Math.hypot(p.col - c.col, p.row - c.row);
           // (Dec 28) only plants it can see (about 10 tiles) or remembers; trees for sap anywhere
           if (h !== "sap" && d > 10 && !(c.plantSpots || []).some(sp => sp.id === p.id)) return; if (d < bd) { bd = d; best = i; how = h; } }); return { best, how }; };
         let { best, how } = nearest(false);
-        if (best < 0 && !dt.critters.length && !dt.remains) ({ best, how } = nearest(true));
-        else if (best < 0 && c.fullness < WEAK_AT * 2) ({ best, how } = nearest(true));
         // (Dec 28) nothing in sight or remembered: it wanders off to look, like a bug-eater foraging
         if (best < 0 && (dt.graze.length || dt.nectar.length) && !dt.critters.length && !dt.hunts) {
           for (let i = 0; i < 8; i++) { const a = Math.random() * Math.PI * 2, d = Math.max(1, (3 + Math.random() * 4) * roundMs / HOUR), x = Math.floor(c.col + Math.cos(a) * d), y = Math.floor(c.row + Math.sin(a) * d), cell = land.cells[y]?.[x];
@@ -128,7 +127,7 @@ function feedAway(c, roundMs, ctx) {
         }
         if (best >= 0) {
           if (!contest("plant:" + plants[best].id)) return { plants, critters, meals, eggs: ctx.eggs };
-          const p = plants[best], r = eatPlant(p, c.fullness, capFor(PER_MS[how] || PER_MS.graze), how === "sap" ? "sap" : how === "nectar" ? "nectar" : "graze", how === "scrounge" ? SCROUNGE_YIELD : 1, how === "sap" && lifeStage(c).id === "baby");
+          const p = plants[best], r = eatPlant(p, c.fullness, capFor(PER_MS[how] || PER_MS.graze), how === "sap" ? "sap" : how === "nectar" ? "nectar" : "graze", 1, how === "sap" && lifeStage(c).id === "baby");
           if (r.gained > 0) {
             c.fullness += r.gained; if (canHeal(c)) c.hp = Math.min(1, c.hp + r.gained * 0.5); meals++;
             plants = plants.map((q, i) => i === best ? r.plant : q).filter(q => !q.dead);
@@ -137,6 +136,28 @@ function feedAway(c, roundMs, ctx) {
           }
         }
       }
+  // (Dec 30, Corban) Lean times: nothing of its own this round and it has really looked (12 empty spots, or
+  // below 30%; hunters below 10%): it falls back on its species' lean food, worth half and only up to 50%
+  // full, and it can't breed for a day after.
+  const lean = !meals && !isPupa(c) && c.fullness < HUNGRY_AT && goesLean(c) ? leanDietOf(c) : null;
+  if (lean) {
+    const reach = reachOf(c.species, sliceNow), at = ctx.clockAt ?? 0, v = SCROUNGE_YIELD;
+    let bk = null, bd = Infinity;
+    if (lean.critters.length) for (let dy = -6; dy <= 6; dy++) for (let dx = -6; dx <= 6; dx++) {
+      const key = (Math.floor(c.col) + dx) + "," + (Math.floor(c.row) + dy), d = Math.hypot(dx, dy);
+      if (d <= 6 && d < bd && critters[key] && countOn(critters, key, lean.critters, reach) >= 1) { bd = d; bk = key; }
+    }
+    let pi = -1, pd = Infinity;
+    if (lean.graze.length) plants.forEach((p, i) => { if (p.dead || p.stage < 2 || p.energy <= 0.2 || !lean.graze.includes(p.species)) return; const d = Math.hypot(p.col - c.col, p.row - c.row); if (d <= 10 && d < pd) { pd = d; pi = i; } });
+    if (bk && bd <= pd && contest("bug:" + bk)) {
+      const want = Math.min(LEAN_CAP, c.fullness + Math.max(0, bugCap(countOn(critters, bk, lean.critters, reach)) - c.fullness) * v);
+      const r = eatCritters(critters, bk, lean.critters, c.fullness, c.fullness + (want - c.fullness) / v, reach);
+      if (r.eaten) { critters = r.colonies; c.fullness += r.gained * v; meals++; c.leanUntil = at + LEAN_MS; const [x, y] = bk.split(",").map(Number); c.col = x + 0.5; c.row = y + 0.6; }
+    } else if (pi >= 0 && contest("plant:" + plants[pi].id)) {
+      const p = plants[pi], r = eatPlant(p, c.fullness, Math.min(LEAN_CAP, capFor(PER_MS.graze)), "graze", v);
+      if (r.gained > 0) { c.fullness += r.gained; meals++; c.leanUntil = at + LEAN_MS; plants = plants.map((q, i) => i === pi ? r.plant : q).filter(q => !q.dead); c.col = p.col + (Math.random() - 0.5) * 0.6; c.row = p.row + 0.3; }
+    }
+  }
   return { plants, critters, meals, eggs: ctx.eggs };
 }
 
@@ -185,6 +206,8 @@ export function catchUp(state, land, ms, now = Date.now()) {
   if (ms < 1000) return { state, report: null, plantStats };
 
   let plants = state.plants, critters = state.critters || {}, eggs = state.critterEggs || seedEggs(critters);   // (Dec 30: eggs in the ground)
+  loadAcorns(state.acorns);
+  const eatsAcorns = state.creatures.some(c => !c.isEgg && (dietOf(c).graze.includes("acorns") || leanDietOf(c)?.graze.includes("acorns")));
   const treesFor = at => (loadTreeSap(state.treeSap), 0) || state.creatures.some(c => !c.isEgg && dietOf(c).sap.length) ? treeSapPlants(land, at) : [];   // (Dec 28: land trees give sap too)
   const grew = [], weakNow = new Set();
   let meals = 0;
@@ -200,6 +223,7 @@ export function catchUp(state, land, ms, now = Date.now()) {
     for (const k in plantStats) plantStats[k] += g.stats[k];
     const sliceNow = now - left + slice / 2;
     plants = [...plants, ...treesFor(sliceNow)];   // (Dec 28: the land's trees, for sap drinkers)
+    if (eatsAcorns) plants = [...plants, ...acornPlants(land, plants, sliceNow)];   // (Dec 30: acorns under the oaks)
     for (const c of creatures) {
       if (c.isEgg) continue;
       c.age += slice;
@@ -250,7 +274,7 @@ export function catchUp(state, land, ms, now = Date.now()) {
       for (const c of creatures) if (!c.isEgg) { if (c.fullness < WEAK_AT) weakNow.add(c.name); else weakNow.delete(c.name); }
     }
     // Hunting (stage 15): hungry hunters with no easy food may hunt, the same as while you play
-    keepTreeSap(plants, sliceNow); plants = plants.filter(p => !p._treeSap);
+    keepTreeSap(plants, sliceNow); keepAcorns(plants, sliceNow); plants = plants.filter(p => !p._treeSap && !p._acorns);
     { const h = awayHunts(creatures, plants, rest.remains, critters, slice, land); creatures = h.creatures; hunts.push(...h.lines); }
     // (Dec 26) egg raiders take eggs while you're away too, past a guard only if they win; orphans are taken in
     { const r = awayEggRaids(creatures, slice); creatures = r.creatures; hunts.push(...r.lines); }
@@ -286,7 +310,7 @@ export function catchUp(state, land, ms, now = Date.now()) {
   const byStage = {};
   for (const g of grew) { const m = g.match(/^(.*) grew into (an? .*)$/); if (m) (byStage[m[2]] = byStage[m[2]] || []).push(m[1]); }
   for (const [st, names] of Object.entries(byStage)) lines.push(`${listNames(names)} grew into ${names.length === 1 ? st : st.replace(/^an? /, "") + "s"}`);
-  return { state: { ...state, ...rest, plants, critters, critterEggs: eggs, surfaced: [], creatures, clock: (state.clock || 0) + ms, treeSap: savedTreeSap(now) }, report: { awayMs: ms, lines }, plantStats };
+  return { state: { ...state, ...rest, plants, critters, critterEggs: eggs, surfaced: [], creatures, clock: (state.clock || 0) + ms, treeSap: savedTreeSap(now), acorns: savedAcorns(now) }, report: { awayMs: ms, lines }, plantStats };
 }
 
 // "A", "A and B", "A, B and C"

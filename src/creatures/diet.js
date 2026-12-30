@@ -6,20 +6,22 @@
 //   critters – kinds of critter it forages (10 make a meal)
 //   remains – scavenges remains
 //   sun    – Kudzoon: doesn't eat; fills up basking on open, sunny ground with decent soil
-// If nothing it eats is anywhere at home, a hungry creature scrounges moss or cattail at
-// half the value, so it stays alive (but hungry) until its home has the right food.
+// Lean times (Dec 30, Corban): when it has really looked for its own food and found none (12 empty
+// spots checked, or below 30% full; hunters below 10%), a creature falls back on what its real animal
+// eats when food is short (LEAN below). That's worth half, and only fills it to 50%: alive, but still
+// hungry, and it can't breed while living on it. Some can't switch at all and starve without their food.
 // Hand-feeding only works with food it eats (plants it grazes, or critters from the jar).
 import { SPECIES, lifeStage } from "./species.jsx";
 
 const D = {
-  ramtarug:     { graze: ["bogmoss", "cattail", "kudzu", "wildflower"], browse: ["kudzoon"] },   // (Dec 21: browses Kudzoon's leaves, kudzoon.js)
+  ramtarug:     { graze: ["bogmoss", "cattail", "kudzu", "wildflower", "acorns"], browse: ["kudzoon"] },   // (Dec 30: and acorns)   // (Dec 21: browses Kudzoon's leaves, kudzoon.js)
   kudzoon:      { sun: true },
   thrummet:     { sap: ["oak", "pine"] },                         // nymphs drink from the roots, adults from the trunk
-  scuffinch:    { critters: ["worm", "beetle", "cricket", "grub"], graze: ["wildflower"] }, // and seeds
+  scuffinch:    { critters: ["worm", "beetle", "cricket", "grub"], graze: ["wildflower", "acorns"] }, // and seeds; thrashers crack acorns (Dec 30)
   flintback:    { critters: ["beetle", "cricket", "ant"] },
   shoalclaw:    { graze: ["algae"], critters: ["snail"], remains: true },
   glimmerwick:  { nectar: ["wildflower"], baby: { critters: ["snail", "worm"] } }, // larvae hunt snails and earthworms (Dec 28); adults sip nectar
-  possumbra:    { graze: ["bogmoss", "cattail", "kudzu", "wildflower"], critters: ["worm", "beetle", "snail", "grub"], remains: true },
+  possumbra:    { graze: ["bogmoss", "cattail", "kudzu", "wildflower", "acorns"], critters: ["worm", "beetle", "snail", "grub"], remains: true },
   clattershell: { critters: ["worm", "grub", "ant"], graze: ["cattail"] },  // and roots
   duskhowl:     { remains: true, hunts: true },                  // hunting comes in part 5
 };
@@ -32,8 +34,29 @@ export function critterEaters(k) {
   }
   return out;
 }
-export const SCROUNGE = ["bogmoss", "cattail"];
-export const SCROUNGE_YIELD = 0.5;
+// What each species falls back on in lean times (Dec 30, Corban), from its real animal. Species not listed
+// (Ramtarug and Possumbra already eat nearly everything; Thrummet, Glimmerwick and Kudzoon can't switch)
+// have nothing to fall back on.
+const LEAN = {
+  scuffinch:    { graze: ["cattail"], critters: ["snail"] },            // thrashers: seeds and snails when bugs are short
+  flintback:    { critters: ["snail", "worm"] },                        // a lizard never eats plants
+  clattershell: { critters: ["cricket", "snail"] },                     // armadillos eat almost any small invertebrate
+  duskhowl:     { critters: ["cricket", "grub"], graze: ["wildflower", "acorns"] },   // coyotes eat insects, fruit and nuts when hunting is poor
+  shoalclaw:    { graze: ["bogmoss", "cattail"] },                      // crayfish eat water plants
+};
+export const SCROUNGE_YIELD = 0.5;      // what lean food is worth
+export const LEAN_CAP = 0.5;            // lean food only fills it this far
+export const LEAN_MS = 24 * 3600000;    // it can't breed for a day after living on lean food
+// Its lean-times diet, as a diet (only what it doesn't already eat), or null if it has none
+export function leanDietOf(c) {
+  const l = LEAN[c.species]; if (!l) return null;
+  const own = dietOf(c);
+  const graze = (l.graze || []).filter(s => !own.graze.includes(s)), critters = (l.critters || []).filter(k => !own.critters.includes(k));
+  if (!graze.length && !critters.length) return null;
+  return { graze, sap: [], nectar: [], critters, remains: false, sun: false, hunts: false, browse: [] };
+}
+// When it falls back on lean food: it has really looked (12 empty spots, or below 30%; hunters below 10%)
+export const goesLean = (c, fullness = c.fullness) => fullness < LEAN_CAP && (dietOf(c).hunts ? fullness < 0.1 : fullness < 0.3 || (c.checked?.length || 0) >= 12);
 
 export function dietOf(c) {
   const d = D[c.species] || { graze: SPECIES[c.species]?.eats || SCROUNGE };
@@ -42,11 +65,15 @@ export function dietOf(c) {
   const base = over ? { ...d, ...over, graze: over.graze ?? [], sap: over.sap ?? [], nectar: over.nectar ?? [] } : d;
   return { graze: base.graze || [], sap: base.sap || [], nectar: base.nectar || [], critters: base.critters || [], remains: !!base.remains, sun: !!base.sun, hunts: !!base.hunts, browse: base.browse || [] };
 }
+const WORD = { bogmoss: "moss", cattail: "cattail", kudzu: "kudzu", wildflower: "wildflowers", algae: "algae", acorns: "acorns",
+  worm: "earthworms", beetle: "leaf beetles", snail: "snails", cricket: "crickets", grub: "grubs", ant: "ants" };
+// (Dec 30) its lean-times food, in words for the card (or null)
+export function leanWords(c) { const l = leanDietOf(c); return l ? [...l.graze, ...l.critters].map(k => WORD[k] || k).join(", ") : null; }
 // In words, for the card
 export function dietWords(c) {
   const d = dietOf(c), out = [];
   if (d.sun) out.push("sun and soil");
-  if (d.graze.length) out.push(d.graze.map(k => ({ bogmoss: "moss", cattail: "cattail", kudzu: "kudzu", wildflower: "wildflowers", algae: "algae" }[k] || k)).join(", "));
+  if (d.graze.length) out.push(d.graze.map(k => WORD[k] || k).join(", "));
   if (d.browse.length) out.push("Kudzoon leaves");
   if (d.sap.length) out.push("tree sap");
   if (d.nectar.length) out.push("flower nectar");

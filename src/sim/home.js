@@ -17,7 +17,8 @@ import { levelUpMoves } from "../battle/moves.js";
 import { scuffle } from "./scuffle.js";
 import { PREY, HUNT_AT, isHunter, pickPrey, resolveHunt, hasEasyFood, eatGlimmerwick, resolveEggRaid } from "./hunting.js";
 import { eatCritters, countOn, surfaceStep, JAR_MAX, jarCount, critterName, reachOf, PER_CRITTER, DIGGERS, DUG, DUG_MS, surfaceShare } from "./critters.js";
-import { dietOf, SCROUNGE, SCROUNGE_YIELD } from "../creatures/diet.js";
+import { dietOf, SCROUNGE_YIELD, leanDietOf, goesLean, LEAN_CAP, LEAN_MS } from "../creatures/diet.js";
+import { acornPlants, keepAcorns, loadAcorns, savedAcorns } from "../plants/acorns.js";
 import { SOILS } from "../world/land.js";
 import { movePlayer, softCollide, bodyRadius } from "./movement.js";
 import { likeAt, findSpot, spotContext, pathToSpot } from "./likes.js";
@@ -56,7 +57,6 @@ function feedOn(c, p) {
   if (d.sap.includes(p.species)) return p.stage === 3 && p.energy > 0.2 ? "sap" : null;
   if (d.nectar.includes(p.species)) return p.stage === 3 && (p.nectar ?? 1) > 0.2 ? "nectar" : null;
   if (d.graze.includes(p.species)) return p.energy > 0.2 ? "graze" : null;
-  if (c._scrounge && SCROUNGE.includes(p.species)) return p.energy > 0.2 ? "scrounge" : null;
   return null;
 }
 const edible = (c, p) => !!feedOn(c, p);
@@ -219,6 +219,8 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
   }
   // (Dec 28) the land's own grown trees give sap too, when anyone here drinks it
   if (land && creatures.some(c => !c.isEgg && dietOf(c).sap.length)) { loadTreeSap(state.treeSap); plants.push(...treeSapPlants(land)); }
+  // (Dec 30, Corban) acorns under the grown oaks, when anyone here eats them (or might in lean times)
+  if (land && creatures.some(c => !c.isEgg && (dietOf(c).graze.includes("acorns") || leanDietOf(c)?.graze.includes("acorns")))) { loadAcorns(state.acorns); plants.push(...acornPlants(land, plants)); }
   const pestsPicked = new Set();
   let newFloats = floats.filter(f => tick - f.tick < 45);
   const newEvents = [];
@@ -395,7 +397,9 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
       // bugs first; it scrounges what it doesn't normally eat only when desperate (below 30%) or after a good
       // search turns up nothing (12 empty spots checked)
       const bugFirst = me._diet.critters.length && !me._diet.hunts && fullness >= 0.3 && (c.checked?.length || 0) < 12;
-      const f = me._diet.sun ? null : findFood(me, plants, map, avoid) || ((!me._diet.hunts || fullness < 0.1) && !bugFirst ? findFood({ ...me, _scrounge: true }, plants, map, avoid) : null);
+      // (Dec 30, Corban) lean times: once it has really looked, it falls back on its species' lean food
+      const lean = !bugFirst && goesLean(c, fullness) ? leanDietOf(c) : null;
+      const f = me._diet.sun ? null : findFood(me, plants, map, avoid) || (lean ? findFood({ ...me, _scrounge: true, _diet: lean }, plants, map, avoid) : null);
       c = { ...c, lastSearch: { at: clock, found: f ? String(f.plant.id) : null } };
       if (f) { cs = "seek"; targetId = f.plant.id; path = f.path; }
       else {
@@ -419,7 +423,8 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
     }
     if (cs === "seek") {
       const t = plants.find(p => p.id === targetId);
-      if (!t || !(edible(c, t) || edible({ ...c, _scrounge: true }, t))) { cs = "wander"; targetId = null; path = null; wanderTimer = 0; }
+      const leanD = leanDietOf(c);
+      if (!t || !(edible(c, t) || (leanD && fullness < LEAN_CAP && edible({ ...c, _scrounge: true, _diet: leanD }, t)))) { cs = "wander"; targetId = null; path = null; wanderTimer = 0; }
       else {
         // Walk tile by tile along the path, then straight to the plant
         while (path && path.length > 1 && Math.hypot(path[0][0] + 0.5 - col, path[0][1] + 0.5 - row) < 0.2) path = path.slice(1);
@@ -440,7 +445,7 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
         // takes about 20 minutes, sap or nectar 5, remains 10; bugs a few a minute where they're thick and
         // slowly where they're thin). It keeps eating until it's full, the food runs out or it's disturbed.
         biteTimer = 0;
-        const before = fullness;
+        const before = fullness; let eatingLean = false;
         if (t._flush) {
           // (Dec 26) bugs stirred up by a grazing Ramtarug: a few a bite, and it picks pests off the Ramtarug
           // (Dec 28) taken from the colonies round the Ramtarug, up to 4 a bite
@@ -456,16 +461,23 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
           plants = plants.map((p, j) => j === i ? { ...p, n: t.n - n, energy: t.n - n >= 3 ? 1 : 0 } : p);
         } else if (t._critter) {
           // Insect-eaters: a meal of critters from the colony (10 make a meal)
-          const kinds = SPECIES[c.species]?.critters || [], here = countOn(critters, t.key, kinds, reachOf(c.species));
-          const r = eatCritters(critters, t.key, kinds, fullness, Math.min(0.98, fullness + biteBugs(here) * PER_CRITTER), reachOf(c.species)); if (DIGGERS.has(c.species) && r.eaten) DUG.set(t.key, Date.now() + DUG_MS);
+          // (lean times: its lean bugs, worth half, and only up to 50% full)
+          const own = SPECIES[c.species]?.critters || [], leanD = leanDietOf(c);
+          const ownHere = countOn(critters, t.key, own, reachOf(c.species));
+          eatingLean = ownHere < 1 && !!leanD?.critters.length && fullness < LEAN_CAP;
+          const kinds = eatingLean ? leanD.critters : own, here = eatingLean ? countOn(critters, t.key, kinds, reachOf(c.species)) : ownHere;
+          const v = eatingLean ? SCROUNGE_YIELD : 1, want = Math.min(eatingLean ? LEAN_CAP : 0.98, fullness + biteBugs(here) * PER_CRITTER * v);
+          const r = eatCritters(critters, t.key, kinds, fullness, fullness + (want - fullness) / v, reachOf(c.species)); r.gained *= v; if (DIGGERS.has(c.species) && r.eaten) DUG.set(t.key, Date.now() + DUG_MS);
           // (Dec 30) a Clattershell digs up some eggs as it goes
           if (DIGGERS.has(c.species)) { const de = digEggs(critterEggs, t.key, kinds, fullness + r.gained); critterEggs = de.eggs; r.gained += de.gained; }   // (Dec 26: it turned the ground over)
           critters = r.colonies; fullness += r.gained; if (canHeal(c)) hp = Math.min(1, hp + r.gained * 0.5);
           plants = plants.map((p, j) => j === i ? { ...p, col_: critters[t.key] || {}, energy: critters[t.key] ? 1 : 0 } : p);
           if (r.eaten) surfacedEaten.add(t.key);
         } else {
-          const how = feedOn(c, t) || feedOn({ ...c, _scrounge: true }, t) || "graze";
-          const r = eatPlant(t, fullness, Math.min(0.98, fullness + (BITE_PER[how] || BITE_PER.graze)), how === "sap" ? "sap" : how === "nectar" ? "nectar" : "graze", how === "scrounge" ? SCROUNGE_YIELD : 1, how === "sap" && st.id === "baby");
+          const own = feedOn(c, t), leanD = !own && leanDietOf(c);
+          eatingLean = !own && !!leanD && !!feedOn({ ...c, _scrounge: true, _diet: leanD }, t);
+          const how = own || "graze";
+          const r = eatPlant(t, fullness, Math.min(eatingLean ? LEAN_CAP : 0.98, fullness + (BITE_PER[how] || BITE_PER.graze)), how === "sap" ? "sap" : how === "nectar" ? "nectar" : "graze", eatingLean ? SCROUNGE_YIELD : 1, how === "sap" && st.id === "baby");
           fullness += r.gained; if (canHeal(c)) hp = Math.min(1, hp + r.gained * 0.5); // a meal (+50% full) heals 25%
           if (r.gained > 0 && t.species !== "remains") c = { ...c, plantSpots: notePlant(c, t.id, clock) };   // (Dec 28: it remembers where it ate)
           plants = plants.map((p, j) => j === i ? r.plant : p);
@@ -474,7 +486,9 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
         const tNow = plants[i];
         const empty = !tNow || tNow.dead || (tNow.energy ?? 1) < 0.06 || (tNow._critter && !tNow._flush && !tNow._beetles && !critters[tNow.key]);
         const missed = fullness <= before ? (c.biteMiss || 0) + 1 : 0; c = { ...c, biteMiss: missed };
-        if (fullness >= 0.97 || empty || missed >= 2) {
+        // (Dec 30) living on lean food: it can't breed for a day, and it stops at 50% to go on looking
+        if (eatingLean && fullness > before) c = { ...c, leanUntil: clock + LEAN_MS };
+        if (fullness >= 0.97 || empty || missed >= 2 || (eatingLean && fullness >= LEAN_CAP - 0.005)) {
           // (Dec 29 fix) gave up after two empty bites: it leaves that spot alone for 10 minutes (and counts it as
           // searched) instead of going straight back to the one or two bugs it keeps missing
           if (missed >= 2 && !empty && fullness < 0.97) c = { ...c, backOffs: { ...(c.backOffs || {}), [targetId]: clock + 10 * 60000 }, ...(t._critter && t.key ? { checked: noteChecked(c.checked, t.key) } : {}) };
@@ -629,7 +643,7 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
 
   return {
     ...state, clock, player,
-    plants: (keepTreeSap(plants), plants.filter(p => !p._remains && !p._critter && !p._treeSap)), treeSap: tick % 60 === 0 ? savedTreeSap() : state.treeSap, critters, critterEggs, surfaced, jar,
+    plants: (keepTreeSap(plants), keepAcorns(plants), plants.filter(p => !p._remains && !p._critter && !p._treeSap && !p._acorns)), treeSap: tick % 60 === 0 ? savedTreeSap() : state.treeSap, acorns: tick % 60 === 0 ? savedAcorns() : state.acorns, critters, critterEggs, surfaced, jar,
     // (Dec 28, Corban) a carcass stays until it's eaten up, so several can share it (before, the first bite finished it)
     remains: (state.remains || []).map(r => { const f = plants.find(p => p._remains && p.id === r.id); return f ? { ...r, energy: Math.min(r.energy, f.energy) } : r; }),
     creatures: softCollide(fought, player, map), props,

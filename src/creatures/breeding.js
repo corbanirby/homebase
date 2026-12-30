@@ -66,6 +66,7 @@ export function breedStatus(c, all, clock) {
   if (st === "baby" || st === "adolescent") return "Too young to breed";
   if (st === "elder") return "Too old to breed";
   if (c.sex === "F" && c.layAt) return "Will lay eggs soon";
+  if ((c.leanUntil ?? -Infinity) > clock) return "Not breeding: living on lean food";
   if (c.sex === "F" && c.lastClutch != null && clock - c.lastClutch < breedParams(c.species).restMs)
     return "Resting after laying";
   const mate = c.mateId != null ? all.find(o => o.id === c.mateId) : null;
@@ -99,6 +100,7 @@ export function readyToBloom(c, clock) {
 // (Dec 22, Corban) Any condition may court now: hard times lower the chance of each egg instead
 function canBreed(c, clock) {
   if (c.isEgg || c.wild || c.noBreed || !isAdult(c)) return false;
+  if ((c.leanUntil ?? -Infinity) > clock) return false;   // (Dec 30, Corban) living on lean food: not fed enough to breed
   if (c.sex === "F" && (c.layAt || (c.lastClutch != null && clock - c.lastClutch < breedParams(c.species).restMs))) return false;
   return true;
 }

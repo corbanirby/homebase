@@ -25,7 +25,7 @@ import { stepBreeding, nestFinder, breedStatus, ensureGenome, breedParams, eggCl
 import { podName, podFit, fitLabel, bestPod, podsFromPlant, makePod, starterPods, podSeedsToPods, POD_FOOD_MAX } from "./creatures/pods.js";
 import { stepMortality, applyDeaths, stepRemains, inLastDays, fastMs, causeText, countDescendants } from "./creatures/death.js";
 import { simulateHome, critterAtFeet, scoopCritter } from "./sim/home.js";
-import { dietWords, itemFoods, dietOf } from "./creatures/diet.js";
+import { dietWords, leanWords, itemFoods, dietOf } from "./creatures/diet.js";
 import { seedEggs, LIFE } from "./sim/critters.js";
 import { seedCritters, growCritters, critterFit, critterName, CRITTERS, CRITTER_CAP, PER_CRITTER, JAR_MAX, jarCount, CRITTER_KINDS, DEEP, surfaceShare } from "./sim/critters.js";
 import { critterEaters } from "./creatures/diet.js";
@@ -2056,7 +2056,7 @@ export default function Homebase(){
                       <button onClick={()=>{ const s=stateRef.current; stateRef.current=storeCreature(s,c.id); addFloat(`${c.name} curls up in its pod on the mother plant`,"#a7f3d0",s.player); setCardId(null); refreshUi(); saveNow(); }}
                         style={{...btnBase,width:"100%",marginTop:2,marginBottom:4,touchAction:"manipulation",height:32,fontSize:12,color:"#a7f3d0"}}>Store in its pod on the mother plant</button>
                     )}
-                <div style={{color:"#8a9a7a",fontSize:11}}><span style={{color:"#6a7a5a",letterSpacing:"0.12em",textTransform:"uppercase",fontSize:10}}>Eats </span>{dietWords(c)}</div>
+                <div style={{color:"#8a9a7a",fontSize:11}}><span style={{color:"#6a7a5a",letterSpacing:"0.12em",textTransform:"uppercase",fontSize:10}}>Eats </span>{dietWords(c)}{leanWords(c)?<span style={{color:"#6a7a5a"}}> · lean times: {leanWords(c)}</span>:null}</div>
                 {territoryWords(c)&&<div style={{color:"#8a9a7a",fontSize:11}}><span style={{color:"#6a7a5a",letterSpacing:"0.12em",textTransform:"uppercase",fontSize:10}}>Ground </span>{territoryWords(c)}</div>}
                 {(()=>{ const tw=tieWords(c,creatures); return(<>
                   {tw.friends.length>0&&<div style={{color:"#8a9a7a",fontSize:11}}><span style={{color:"#6a7a5a",letterSpacing:"0.12em",textTransform:"uppercase",fontSize:10}}>Friends </span>{tw.friends.join(", ")}</div>}

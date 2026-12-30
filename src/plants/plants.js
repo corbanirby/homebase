@@ -86,7 +86,7 @@ export const podPlantId = () => "pod";
 export const GATHER_COOLDOWN_MS = 6 * H;
 // How much fullness a plant's food gives (its `food`, or this for remains and anything without one)
 export const GRAZE_YIELD = 0.5;
-export const yieldOf = p => PLANT_SPECIES[p.species]?.food ?? GRAZE_YIELD;
+export const yieldOf = p => p.food ?? PLANT_SPECIES[p.species]?.food ?? GRAZE_YIELD;   // (acorns carry their own: acorns.js)
 export const MAX_PLANTS = 140;
 // A grazer eats a meal: as much of the plant as it needs, up to all of the leafy top.
 // Eaten bare while it's still young (regrowing), the plant dies. Returns the plant and the fullness gained.

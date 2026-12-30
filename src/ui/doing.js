@@ -10,6 +10,7 @@ const foodName = (id, s) => {
   if (t.startsWith("fl:")) { const r = (s.creatures || []).find(c => String(c.id) === t.slice(3)); return `bugs ${r?.name || "a Ramtarug"} stirs up`; }
   if (t.startsWith("cr:")) return "bugs in the ground";
   if (t.startsWith("ts:") || t.includes("sap")) return "tree sap";
+  if (t.startsWith("ac:")) return "acorns under an oak";
   const p = (s.plants || []).find(q => q.id === id); if (p) return (PLANT_SPECIES[p.species]?.name || p.species).toLowerCase();
   if ((s.remains || []).some(r => r.id === id)) return "remains";
   return "food";
@@ -26,7 +27,7 @@ export function doingText(c, s) {
   else if (c.air) bits.push("Flying");
   else if (c.perch) bits.push(hungry ? "Up a tree (coming down to eat)" : "Up a tree");
   else if (c.habit) bits.push({ song: "Singing", dig: "Digging", chimney: "Building a mud chimney", pushups: "Doing push-ups", howl: "Howling", bask: "Basking" }[c.habit.kind] || "Busy");
-  else if (c.state === "eat") bits.push(`Eating ${foodName(c.targetId, s)}`);
+  else if (c.state === "eat") bits.push(`Eating ${foodName(c.targetId, s)}${(c.leanUntil ?? -Infinity) > clock && (c.fullness ?? 1) < 0.5 ? " (lean times)" : ""}`);
   else if (c.state === "seek") { const d = tilesTo(c, c.targetId, s); bits.push(`Going to eat ${foodName(c.targetId, s)}${d == null ? "" : d < 1 ? " (right there)" : ` (${d} tile${d === 1 ? "" : "s"})`}${(c.stall || 0) > 5 ? ", blocked" : ""}`); }
   else if (c.state === "hunt" || c.stalk) bits.push("Hunting");
   else if (c.waitFor && c.waitFor.until > clock) bits.push("Waiting its turn at the remains");
@@ -49,5 +50,6 @@ export function doingText(c, s) {
   const off = Object.values(c.backOffs || {}).filter(v => v > clock).length;
   if (off) bits.push(`keeping away from ${off} food spot${off > 1 ? "s" : ""} it lost or was chased off`);
   if ((c.hp ?? 1) < 0.6 && !c.asleep) bits.push("hurt, so it won't fight for food");
+  if ((c.leanUntil ?? -Infinity) > clock) bits.push("living on lean food, so not breeding");
   return bits.join(" · ");
 }
