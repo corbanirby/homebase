@@ -26,6 +26,7 @@ import { podName, podFit, fitLabel, bestPod, podsFromPlant, makePod, starterPods
 import { stepMortality, applyDeaths, stepRemains, inLastDays, fastMs, causeText, countDescendants } from "./creatures/death.js";
 import { simulateHome, critterAtFeet, scoopCritter } from "./sim/home.js";
 import { dietWords, itemFoods, dietOf } from "./creatures/diet.js";
+import { seedEggs, LIFE } from "./sim/critters.js";
 import { seedCritters, growCritters, critterFit, critterName, CRITTERS, CRITTER_CAP, PER_CRITTER, JAR_MAX, jarCount, CRITTER_KINDS, DEEP, surfaceShare } from "./sim/critters.js";
 import { critterEaters } from "./creatures/diet.js";
 import { HELP_DIST as HELP_DIST_UI, letOut, callBack, stepForages, foragersOf, forageSprites, wildFromFight, fromBattler, addWildRemains, stepWildRemains, canForage, baskShaded, AWAY_BASK } from "./sim/forage.js";
@@ -181,7 +182,8 @@ function makeNewWorld(){
   const she=raiseToLevel(makeResident({...spots[0],sex:"F",name:pickName()}),STARTER_LEVEL);
   const he=raiseToLevel(makeResident({...spots[1],sex:"M",name:pickName([she.name])}),STARTER_LEVEL);
   const plants=startingPlants(land);
-  return { land, map, state:withTripFields({ creatures:[she,he], vine:[she.id,he.id], plants, player, food:{bogmoss:6,cattail:4}, critters:seedCritters(land), jar:{}, events:[], floats:[], tick:0, clock:0 }) };
+  const startBugs=seedCritters(land);
+  return { land, map, state:withTripFields({ creatures:[she,he], vine:[she.id,he.id], plants, player, food:{bogmoss:6,cattail:4}, critters:startBugs, critterEggs:seedEggs(startBugs), jar:{}, events:[], floats:[], tick:0, clock:0 }) };
 }
 
 const fmtAge=ms=>{ const d=Math.floor(ms/DAY), h=Math.floor((ms%DAY)/3600000); return d?`${d} ${d===1?"day":"days"}${h?" "+h+" h":""}`:`${h} ${h===1?"hour":"hours"}`; };
@@ -330,7 +332,7 @@ export default function Homebase(){
     setNextId(Math.max(d.nextId||1,maxId+1));
     // Older saves: critters that live on this land naturally move in
     if(d.state.where==="grown"){ d.state={...d.state,where:"home",grownTrip:null}; saveGrown(); } // (saved in the grown land: you wake up back home)
-    const {state,report}=advanceAway(withTripFields(fixDuplicateIds({...d.state,critters:d.state.critters||seedCritters(d.land),jar:d.state.jar||{},vine:d.state.vine||[],events:[],floats:[]})),d.land,away,speedRef.current);
+    const {state,report}=advanceAway(withTripFields(fixDuplicateIds({...d.state,critters:d.state.critters||seedCritters(d.land),critterEggs:d.state.critterEggs||seedEggs(d.state.critters||{}),jar:d.state.jar||{},vine:d.state.vine||[],events:[],floats:[]})),d.land,away,speedRef.current);
     const map=deriveMap(d.land);
     mapRef.current=map; groundRef.current=buildGround(map);
     // Lost ones kept drifting and healing while you were away; some may have gone wild
@@ -1280,8 +1282,8 @@ export default function Homebase(){
             const st=growLand(land,stepMs,plantEffects(stateRef.current.plants));
             const g=growPlants(stateRef.current.plants,land,stepMs);
             // Critter colonies breed, spread, and help or harm the plants on their tiles
-            const gc=growCritters(stateRef.current.critters,land,g.plants,stateRef.current.remains,stepMs);
-            stateRef.current={...stateRef.current,plants:gc.plants,critters:gc.colonies};
+            const gc=growCritters(stateRef.current.critters,land,g.plants,stateRef.current.remains,stepMs,stateRef.current.critterEggs);
+            stateRef.current={...stateRef.current,plants:gc.plants,critters:gc.colonies,critterEggs:gc.eggs};
             if(st.grew||st.thinned||st.pathsFaded||tickRef.current%200===0) landDirtyRef.current=true;
             // Pairs court, mothers lay, eggs incubate and hatch
             // (Dec 28) an hourly note of how many of each critter there are, for the Critters list's up/down
@@ -1693,6 +1695,7 @@ export default function Homebase(){
           who eats them; tap one to see it across the land */}
       {panel==="critters"&&(()=>{ const sN=stateRef.current||{}, tot={}, tiles={}, kz=(sN.creatures||[]).filter(c=>c.species==="kudzoon"&&!c.isEgg).reduce((a,c)=>a+(c.beetles||0),0);
         for(const col of Object.values(sN.critters||{})) for(const [k,n] of Object.entries(col)) if(n>=1){ tot[k]=(tot[k]||0)+n; tiles[k]=(tiles[k]||0)+1; }
+        const eggsTot={}; for(const col of Object.values(sN.critterEggs||{})) for(const [k,n] of Object.entries(col)) eggsTot[k]=(eggsTot[k]||0)+n;   // (Dec 30: eggs in the ground)
         const log=sN.critterLog||[], now=sN.clock||0, then=[...log].reverse().find(e=>now-e.at>=20*3600000);
         return(<div data-scroll="" style={sheet}>
           <div style={{...column,display:"flex",alignItems:"center",justifyContent:"space-between",padding:"16px 16px 10px"}}>
@@ -1708,7 +1711,7 @@ export default function Homebase(){
                 <span style={{fontSize:24,width:30,textAlign:"center"}}>{CRITTERS[k].icon}</span>
                 <span style={{flex:1,minWidth:0,display:"flex",flexDirection:"column",gap:3}}>
                   <span style={{color:"#e2e8f0",fontSize:14}}>{CRITTERS[k].name}s <span style={{color:"#c8e6a0"}}>{n}</span>{d!=null&&d!==0&&<span style={{color:d>0?"#86efac":"#f87171",fontSize:12}}> {d>0?"▲":"▼"}{Math.abs(d)}</span>}</span>
-                  <span style={{color:"#6b7a5e",fontSize:11,lineHeight:1.4}}>{[(tiles[k]||0)+((tiles[k]||0)===1?" tile":" tiles"),deep&&n?`${up} near the surface now, ${n-up} underground`:null].filter(Boolean).join(" · ")}</span>
+                  <span style={{color:"#6b7a5e",fontSize:11,lineHeight:1.4}}>{[(tiles[k]||0)+((tiles[k]||0)===1?" tile":" tiles"),deep&&n?`${up} near the surface now, ${n-up} underground`:null,eggsTot[k]>=1?`${Math.round(eggsTot[k])} ${k==="worm"?"cocoons":"eggs"} in the ground (hatch over about ${LIFE[k].hatch} days)`:null].filter(Boolean).join(" · ")}</span>
                   <span style={{color:"#4a5a3a",fontSize:11}}>Eaten by {critterEaters(k).join(", ")||"nobody here"}</span>
                 </span>
                 <span style={{color:"#4a5a3a",fontSize:12}}>›</span>

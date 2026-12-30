@@ -1,3 +1,4 @@
+import { digEggs } from "./critters.js";
 import { COLS, ROWS } from "../config.js";
 import { newId } from "../engine/ids.js";
 import { isPassable, swimming, wading } from "../world/tiles.js";
@@ -201,7 +202,7 @@ function bodyInWay(c, col, row, gx, gy, creatures) {
 export function simulateHome(state, tick, input, map, land, dtMs) {
   let { creatures, floats, events } = state;
   // Food on the ground: plants, plus remains (stage 3, so scavengers can graze them)
-  let critters = state.critters || {};
+  let critters = state.critters || {}, critterEggs = state.critterEggs || {};
   let plants = [...state.plants, ...(state.remains || []).map(r => ({ ...r, species: "remains", stage: 3, _remains: true })),
     // Critter colonies, as food for insect-eaters
     ...Object.entries(critters).map(([key, col]) => { const [c, r] = key.split(",").map(Number); return { id: "cr:" + key, key, col_: col, _critter: true, species: "critters", col: c + 0.5, row: r + 0.6, stage: 3, energy: 1 }; }),
@@ -456,7 +457,9 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
         } else if (t._critter) {
           // Insect-eaters: a meal of critters from the colony (10 make a meal)
           const kinds = SPECIES[c.species]?.critters || [], here = countOn(critters, t.key, kinds, reachOf(c.species));
-          const r = eatCritters(critters, t.key, kinds, fullness, Math.min(0.98, fullness + biteBugs(here) * PER_CRITTER), reachOf(c.species)); if (DIGGERS.has(c.species) && r.eaten) DUG.set(t.key, Date.now() + DUG_MS);   // (Dec 26: it turned the ground over)
+          const r = eatCritters(critters, t.key, kinds, fullness, Math.min(0.98, fullness + biteBugs(here) * PER_CRITTER), reachOf(c.species)); if (DIGGERS.has(c.species) && r.eaten) DUG.set(t.key, Date.now() + DUG_MS);
+          // (Dec 30) a Clattershell digs up some eggs as it goes
+          if (DIGGERS.has(c.species)) { const de = digEggs(critterEggs, t.key, kinds, fullness + r.gained); critterEggs = de.eggs; r.gained += de.gained; }   // (Dec 26: it turned the ground over)
           critters = r.colonies; fullness += r.gained; if (canHeal(c)) hp = Math.min(1, hp + r.gained * 0.5);
           plants = plants.map((p, j) => j === i ? { ...p, col_: critters[t.key] || {}, energy: critters[t.key] ? 1 : 0 } : p);
           if (r.eaten) surfacedEaten.add(t.key);
@@ -626,7 +629,7 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
 
   return {
     ...state, clock, player,
-    plants: (keepTreeSap(plants), plants.filter(p => !p._remains && !p._critter && !p._treeSap)), treeSap: tick % 60 === 0 ? savedTreeSap() : state.treeSap, critters, surfaced, jar,
+    plants: (keepTreeSap(plants), plants.filter(p => !p._remains && !p._critter && !p._treeSap)), treeSap: tick % 60 === 0 ? savedTreeSap() : state.treeSap, critters, critterEggs, surfaced, jar,
     // (Dec 28, Corban) a carcass stays until it's eaten up, so several can share it (before, the first bite finished it)
     remains: (state.remains || []).map(r => { const f = plants.find(p => p._remains && p.id === r.id); return f ? { ...r, energy: Math.min(r.energy, f.energy) } : r; }),
     creatures: softCollide(fought, player, map), props,

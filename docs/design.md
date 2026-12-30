@@ -1251,6 +1251,15 @@ First answers from Corban (Dec 12); each part still to be discussed in depth bef
 - The "Now" line's "about to look for food" also says when it last looked and what it found (to track down any that still stand still).
 - How often: a hungry one with no food it knows of picks a new place to search as soon as it reaches the last one (checked every 2 seconds), or after a minute if it can't get there.
 
+## How critters breed: eggs and hiding places (Dec 30)
+
+- Each colony has adults (what gets eaten) and eggs in the ground that nothing can eat except a digging Clattershell (it digs up a tenth of the eggs of the kinds it eats per bite, each worth a fifth of a bug). Adults lay eggs; eggs hatch over the kind's hatch time and join the adults if the tile has room; adults die of age; eggs spoil about 3% a day (20% on ground that no longer suits them).
+- Hatch time / adult life / eggs laid per adult a day / egg room (times the adult room): crickets 10 days / 30 / 16.4 / 4; earthworm cocoons 21 / 60 / 15.1 / 6; snails 14 / 60 / 10.3 / 4; leaf beetles 7 / 30 / 8.5 / 3; grubs 21 / 60 / 8.8 / 4; ants 7 / 30 / 11.9 / 3 (only while some adults are left).
+- Tuned (Corban chose the full version, worried it would make things too easy) so an undisturbed tile gives about the same bugs a day as before, and a few bugs on a new tile multiply about as fast as before. What changes: a tile eaten hard still has eggs, and refills within about a week once the eating stops, instead of staying bare.
+- Hiding places: part of every colony is hidden and out of reach: about 10% on bare ground, 25% in short grass, 45% in tall grass or thicket, plus 10% leaf litter under trees; snails another 10% on wet ground; ants 80% (in the nest); worms and grubs are already mostly underground (plus a little litter). Scuffinch sweep litter aside (15% less under trees), Clattershell dig (hidden share ×0.3), Flintback wait and watch (×1.3), Possumbra rummage (×0.8).
+- Tested with 60 Scuffinch on a fresh homebase, 20 days: 17 left (old rules 12) and 723 bugs (old 869); thinned to 10, both recover alike. With nothing eating, bugs grow a little slower than before (3,900 against 5,200 after 20 days).
+- Old saves get an egg store of three eggs per adult. The Critters list shows the eggs (cocoons for worms) in the ground and how long they take to hatch.
+
 ## Look and feel ideas for later (saved Dec 15)
 
 Not scheduled: the game's structure comes first.

@@ -2,7 +2,7 @@ import { reserveNames } from "../creatures/resident.js";
 import { MAX_CATCHUP_MS } from "../config.js";
 import { growPlants, eatPlant } from "../plants/plants.js";
 import { treeSapPlants, keepTreeSap, loadTreeSap, savedTreeSap } from "../plants/treesap.js";
-import { growCritters, eatCritters, countOn, reachOf, PER_CRITTER, DIGGERS, DUG, DUG_MS } from "../sim/critters.js";
+import { growCritters, eatCritters, countOn, reachOf, PER_CRITTER, DIGGERS, DUG, DUG_MS, digEggs, seedEggs } from "../sim/critters.js";
 import { dietOf, SCROUNGE, SCROUNGE_YIELD } from "../creatures/diet.js";
 import { sunGain } from "../sim/home.js";
 import { homeDayAt } from "../world/sky.js";
@@ -73,7 +73,7 @@ function feedAway(c, roundMs, ctx) {
       // (Dec 25) beetles on a Kudzoon close by come first, as while you play
       if (!isPupa(c) && c.fullness < HUNGRY_AT && dt.critters.includes("beetle")) {
         const k = creatures.filter(o => o.species === "kudzoon" && !o.isEgg && !o.diedOf && (o.beetles || 0) >= 3 && Math.hypot(o.col - c.col, o.row - c.row) < 10).sort((a, b) => Math.hypot(a.col - c.col, a.row - c.row) - Math.hypot(b.col - c.col, b.row - c.row))[0];
-        if (k) { if (!contest("kz:" + k.id)) return { plants, critters, meals };
+        if (k) { if (!contest("kz:" + k.id)) return { plants, critters, meals, eggs: ctx.eggs };
           const n = Math.min(Math.floor(k.beetles), Math.max(1, Math.round(bugsPerBite(k.beetles) * roundMs / BUG_BITE_MS)), Math.floor((0.97 - c.fullness) / PER_CRITTER)); if (n > 0) { k.beetles -= n; c.fullness += n * PER_CRITTER; if (canHeal(c)) c.hp = Math.min(1, c.hp + n * PER_CRITTER * 0.5); meals++; } }
       }
       if (!isPupa(c) && c.fullness < HUNGRY_AT && dt.critters.length) {
@@ -85,8 +85,10 @@ function feedAway(c, roundMs, ctx) {
         for (const key of cand) { if (!critters[key] || countOn(critters, key, dt.critters, reach) < 1) continue;
           if (!known.has(key)) { const [x0, y0] = key.split(",").map(Number); if (Math.hypot(x0 + 0.5 - c.col, y0 + 0.5 - c.row) > 6) continue; } const [x, y] = key.split(",").map(Number), d = Math.hypot(x + 0.5 - c.col, y + 0.5 - c.row); if (d < bd) { bd = d; bk = key; } }
         if (bk) {
-          if (!contest("bug:" + bk)) return { plants, critters, meals };
+          if (!contest("bug:" + bk)) return { plants, critters, meals, eggs: ctx.eggs };
           const r = eatCritters(critters, bk, dt.critters, c.fullness, bugCap(countOn(critters, bk, dt.critters, reach)), reach); if (DIGGERS.has(c.species) && r.eaten) DUG.set(bk, Date.now() + DUG_MS);
+          // (Dec 30) a Clattershell digs up some eggs as it goes
+          if (DIGGERS.has(c.species) && ctx.eggs) { const de = digEggs(ctx.eggs, bk, dt.critters, c.fullness + r.gained); ctx.eggs = de.eggs; r.gained += de.gained; }
           if (r.gained > 0) {
             critters = r.colonies; c.fullness += r.gained; if (canHeal(c)) c.hp = Math.min(1, c.hp + r.gained * 0.5); meals++;
             const [x, y] = bk.split(",").map(Number); c.col = x + 0.5; c.row = y + 0.6; c.state = "wander"; c.targetId = null;
@@ -125,7 +127,7 @@ function feedAway(c, roundMs, ctx) {
             if (cell && !cell.water && !cell.edge && !cell.mother) { c.col = x + 0.5; c.row = y + 0.6; break; } }
         }
         if (best >= 0) {
-          if (!contest("plant:" + plants[best].id)) return { plants, critters, meals };
+          if (!contest("plant:" + plants[best].id)) return { plants, critters, meals, eggs: ctx.eggs };
           const p = plants[best], r = eatPlant(p, c.fullness, capFor(PER_MS[how] || PER_MS.graze), how === "sap" ? "sap" : how === "nectar" ? "nectar" : "graze", how === "scrounge" ? SCROUNGE_YIELD : 1, how === "sap" && lifeStage(c).id === "baby");
           if (r.gained > 0) {
             c.fullness += r.gained; if (canHeal(c)) c.hp = Math.min(1, c.hp + r.gained * 0.5); meals++;
@@ -135,7 +137,7 @@ function feedAway(c, roundMs, ctx) {
           }
         }
       }
-  return { plants, critters, meals };
+  return { plants, critters, meals, eggs: ctx.eggs };
 }
 
 // Two after the same food this round: friends share; otherwise a scuffle to half health (as at home), the
@@ -182,7 +184,7 @@ export function catchUp(state, land, ms, now = Date.now()) {
   const plantStats = { sprouted: 0, matured: 0, spread: 0, died: 0 };
   if (ms < 1000) return { state, report: null, plantStats };
 
-  let plants = state.plants, critters = state.critters || {};
+  let plants = state.plants, critters = state.critters || {}, eggs = state.critterEggs || seedEggs(critters);   // (Dec 30: eggs in the ground)
   const treesFor = at => (loadTreeSap(state.treeSap), 0) || state.creatures.some(c => !c.isEgg && dietOf(c).sap.length) ? treeSapPlants(land, at) : [];   // (Dec 28: land trees give sap too)
   const grew = [], weakNow = new Set();
   let meals = 0;
@@ -194,7 +196,7 @@ export function catchUp(state, land, ms, now = Date.now()) {
   for (let left = ms; left > 0; left -= HOUR) {
     const slice = Math.min(HOUR, left);
     const g = growPlants(plants, land, slice); plants = g.plants;
-    const gc = growCritters(critters, land, plants, rest.remains, slice); critters = gc.colonies; plants = gc.plants;
+    const gc = growCritters(critters, land, plants, rest.remains, slice, eggs); critters = gc.colonies; plants = gc.plants; eggs = gc.eggs;
     for (const k in plantStats) plantStats[k] += g.stats[k];
     const sliceNow = now - left + slice / 2;
     plants = [...plants, ...treesFor(sliceNow)];   // (Dec 28: the land's trees, for sap drinkers)
@@ -240,7 +242,8 @@ export function catchUp(state, land, ms, now = Date.now()) {
         const order = creatures.filter(c => !c.isEgg && !isPupa(c) && c.fullness < HUNGRY_AT && !rmEaten.has(c)).sort((a, b) => a.fullness - b.fullness);
         for (const c of order) {
           if (c.fullness >= HUNGRY_AT) continue;
-          const r = feedAway(c, roundMs, { land, plants, critters, creatures, claims, sliceNow, rd, clockAt: t + (rd + 1) * roundMs });
+          const r = feedAway(c, roundMs, { land, plants, critters, eggs, creatures, claims, sliceNow, rd, clockAt: t + (rd + 1) * roundMs });
+          if (r.eggs) eggs = r.eggs;
           plants = r.plants; critters = r.critters; meals += r.meals;
         }
       }
@@ -283,7 +286,7 @@ export function catchUp(state, land, ms, now = Date.now()) {
   const byStage = {};
   for (const g of grew) { const m = g.match(/^(.*) grew into (an? .*)$/); if (m) (byStage[m[2]] = byStage[m[2]] || []).push(m[1]); }
   for (const [st, names] of Object.entries(byStage)) lines.push(`${listNames(names)} grew into ${names.length === 1 ? st : st.replace(/^an? /, "") + "s"}`);
-  return { state: { ...state, ...rest, plants, critters, surfaced: [], creatures, clock: (state.clock || 0) + ms, treeSap: savedTreeSap(now) }, report: { awayMs: ms, lines }, plantStats };
+  return { state: { ...state, ...rest, plants, critters, critterEggs: eggs, surfaced: [], creatures, clock: (state.clock || 0) + ms, treeSap: savedTreeSap(now) }, report: { awayMs: ms, lines }, plantStats };
 }
 
 // "A", "A and B", "A, B and C"

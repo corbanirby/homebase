@@ -34,6 +34,46 @@ export const CRITTERS = {
              fit: c => bell(c.wet, -0.01, 0.2, 0.5) * ({ sandy: 1, poor: 0.8, mineral: 0.7, rocky: 0.6, rich: 0.4 }[c.soil] ?? 0.5) * (c.veg <= 1 ? 1 : 0.4) },
 };
 export const CRITTER_KINDS = Object.keys(CRITTERS);
+
+// ─── Eggs in the ground (Dec 30, Corban: "the full version") ─────────────────────────────────────
+// Each colony has adults (what gets eaten) and a store of eggs in the ground that nothing can eat
+// (except a digging Clattershell). Adults lay into the store; eggs hatch over the kind's hatch time and
+// join the adults if the tile has room; adults die of age. Tuned so an undisturbed tile gives about as
+// many bugs a day as before (no easier to live off), but a tile eaten hard for ten days still has eggs
+// and is nearly full again a week after the eating stops, instead of staying bare.
+//   hatch: days for eggs to hatch · life: an adult's days · lay: eggs an adult lays a day
+//   room: how many eggs a tile holds, times its room for adults
+export const LIFE = {
+  cricket: { hatch: 10, life: 30, lay: 16.4, room: 4 },
+  worm:    { hatch: 21, life: 60, lay: 15.1, room: 6 },   // (cocoons)
+  snail:   { hatch: 14, life: 60, lay: 10.3, room: 4 },
+  beetle:  { hatch: 7,  life: 30, lay: 8.5, room: 3 },
+  grub:    { hatch: 21, life: 60, lay: 8.8, room: 4 },
+  ant:     { hatch: 7,  life: 30, lay: 11.9, room: 3 },   // (the queen's brood: only while some adults are left)
+};
+const EGG_LOSS = 0.03, EGG_LOSS_BAD = 0.2;   // eggs lost a day; on ground that no longer suits them
+
+// ─── Hiding places (Dec 30, Corban) ──────────────────────────────────────────────────────────────
+// Part of every colony is hidden in cover and out of reach: from about 10% on bare ground to 45% in thick
+// cover, plus leaf litter under trees. Each kind hides its own way, and each eater finds them its own way.
+const COVER = [0.1, 0.25, 0.45, 0.45];          // by how grown-over the tile is (bare, grass, tall, trees)
+let coverLand = null;                            // the homebase land, for the hiding places (set when critters grow)
+export function hiddenShare(k, cell, species) {
+  if (!cell) return 0;
+  let h;
+  if (k === "ant") h = 0.8;                                            // mostly down in the nest
+  else if (DEEP[k]) h = cell.veg >= 3 ? 0.1 : 0;                       // (underground already; a little leaf litter)
+  else {
+    h = COVER[cell.veg] ?? 0.1;
+    if (cell.veg >= 3) h += 0.1;                                       // leaf litter under trees
+    if (k === "snail" && cell.wet >= 0.6) h += 0.1;                    // under moss and wet plants
+  }
+  if (species === "clattershell") h *= 0.3;                            // digs them out, nests and all
+  else if (species === "scuffinch" && cell.veg >= 3) h = Math.max(0, h - 0.15);   // a thrasher sweeps the litter aside
+  else if (species === "flintback") h *= 1.3;                          // waits and watches: cover works well against it
+  else if (species === "possumbra") h *= 0.8;                          // rummages
+  return Math.min(0.85, h);
+}
 // (Dec 23, Corban) Earthworms and grubs live mostly underground. Only diggers (Clattershell, the
 // armadillo) reach all of them; everyone else gets the share near the surface. Worms come up at
 // night and at dawn (as real ones do); grubs stay down in the roots, a few under the leaf litter.
@@ -55,7 +95,9 @@ export function surfaceShare(k, now = Date.now()) {
 // (most of them in reach of everyone). Kept only while the game runs.
 export const DUG = new Map();   // "col,row" -> until (real ms)
 export const DUG_MS = 2 * 3600000;
-export const reachOf = (species, now = Date.now()) => DIGGERS.has(species) ? (() => 1) : ((k, key) => { const s = surfaceShare(k, now); return DEEP[k] && key != null && (DUG.get(key) || 0) > now ? Math.max(s, 0.8) : s; });
+const cellOf = key => { if (!coverLand || key == null) return null; const [c, r] = String(key).split(",").map(Number); return coverLand.cells[r]?.[c]; };
+export const reachOf = (species, now = Date.now()) => DIGGERS.has(species) ? ((k, key) => 1 - hiddenShare(k, cellOf(key), species))
+  : ((k, key) => { const s = surfaceShare(k, now), d = DEEP[k] && key != null && (DUG.get(key) || 0) > now ? Math.max(s, 0.8) : s; return d * (1 - hiddenShare(k, cellOf(key), species)); });
 export const critterName = (k, n = 1) => n === 1 ? CRITTERS[k]?.name.toLowerCase() : CRITTERS[k]?.plural;
 const usable = cell => cell && !cell.water && !cell.edge && !cell.mother;
 export const critterFit = (k, cell) => usable(cell) ? Math.max(0, Math.min(1, CRITTERS[k].fit(cell))) : 0;
@@ -90,33 +132,49 @@ export function seedCritters(land, rnd = Math.random) {
 // Time passes: colonies breed toward their cap, crowded ones spread, pests eat plants,
 // worms help them grow. Works in slices of up to an hour. Returns colonies and plants.
 const SPREAD_DAY = 0.2, NB8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
-export function growCritters(colonies, land, plants, remains, ms) {
-  if (!colonies || ms <= 0) return { colonies: colonies || {}, plants };
+export function growCritters(colonies, land, plants, remains, ms, eggs = {}) {
+  coverLand = land;
+  if (!colonies || ms <= 0) return { colonies: colonies || {}, plants, eggs: eggs || {} };
   if (ms > H) {
-    let left = ms, col = colonies, pl = plants;
-    while (left > 0) { const r = growCritters(col, land, pl, remains, Math.min(H, left)); col = r.colonies; pl = r.plants; left -= H; }
-    return { colonies: col, plants: pl };
+    let left = ms, col = colonies, pl = plants, eg = eggs || {};
+    while (left > 0) { const r = growCritters(col, land, pl, remains, Math.min(H, left), eg); col = r.colonies; pl = r.plants; eg = r.eggs; left -= H; }
+    return { colonies: col, plants: pl, eggs: eg };
   }
+  eggs = eggs || {};
   const days = ms / DAY;
   const byTile = new Map();
   for (const p of plants) if (!p.dead) { const k = keyOf(Math.floor(p.col), Math.floor(p.row)); (byTile.get(k) || byTile.set(k, []).get(k)).push(p); }
   const remainsNear = new Set();
   for (const rm of remains || []) for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) remainsNear.add(keyOf(Math.floor(rm.col) + dc, Math.floor(rm.row) + dr));
-  const next = {}, moves = [];
+  const next = {}, moves = [], nextEggs = {};
   const plantChange = new Map(); // plant id -> energy change
-  for (const [key, col] of Object.entries(colonies)) {
+  // (tiles with adults, and tiles with only eggs left)
+  const keys = new Set([...Object.keys(colonies), ...Object.keys(eggs)]);
+  for (const key of keys) {
+    const col = colonies[key] || {}, eg = eggs[key] || {};
     const [c, r] = key.split(",").map(Number), cell = land.cells[r]?.[c];
     if (!usable(cell)) continue;
     const here = byTile.get(key) || [];
     const decay = ([0.15, 0.35, 0.6, 1][cell.veg] ?? 0.3) + (remainsNear.has(key) ? 0.6 : 0);
-    const out = {};
-    for (const [k, n0] of Object.entries(col)) {
-      if (!CRITTERS[k] || n0 <= 0) continue;
-      const cap = capFor(k, cell, decay, here.length);
-      // Logistic growth (or dying back if the tile can't hold this many any more)
-      let n = cap > 0.5 ? n0 + CRITTERS[k].rate * days * n0 * (1 - n0 / cap) : n0 - n0 * days;
-      n = Math.max(0, Math.min(CRITTER_CAP, n));
-      if (n < 0.5) continue;                  // died out here
+    const out = {}, outEggs = {};
+    for (const k of new Set([...Object.keys(col), ...Object.keys(eg)])) {
+      if (!CRITTERS[k]) continue;
+      const n0 = col[k] || 0, e0 = eg[k] || 0;
+      if (n0 <= 0 && e0 <= 0) continue;
+      const cap = capFor(k, cell, decay, here.length), L = LIFE[k];
+      // (Dec 30) Eggs hatch into adults (if there's room), adults lay eggs and die of age. On ground that
+      // can't hold them any more, adults die back and the eggs spoil faster.
+      let n = n0, e = e0;
+      const steps = Math.max(1, Math.ceil(days / 0.05)), dd = days / steps;
+      for (let i = 0; i < steps; i++) {
+        const hatch = e / L.hatch, E = Math.max(1, cap * L.room);
+        const dn = cap > 0.5 ? hatch * Math.max(0, 1 - n / cap) - n / L.life : -n;
+        const de = (cap > 0.5 ? L.lay * n * Math.max(0, 1 - e / E) : 0) - hatch - e * (cap > 0.5 ? EGG_LOSS : EGG_LOSS_BAD);
+        n = Math.max(0, n + dn * dd); e = Math.max(0, e + de * dd);
+      }
+      n = Math.min(CRITTER_CAP, n);
+      if (e >= 0.5) outEggs[k] = e;
+      if (n < 0.5) continue;                  // no adults here (eggs may still hatch)
       out[k] = n;
       // (Dec 28, Corban) They spread out as they grow, in proportion to how many are here (like leaf
       // beetles between Kudzoon): about a fifth of a tile's bugs a day wander to the neighbouring tiles
@@ -140,13 +198,31 @@ export function growCritters(colonies, land, plants, remains, ms) {
       }
     }
     if (Object.keys(out).length) next[key] = out;
+    if (Object.keys(outEggs).length) nextEggs[key] = outEggs;
   }
   for (const [key, k, m] of moves) { const t = (next[key] ||= {}); t[k] = Math.min(CRITTER_CAP, (t[k] || 0) + m); }
   const newPlants = plantChange.size ? plants.map(p => {
     const e = plantChange.get(p.id); if (!e) return p;
     return { ...p, energy: Math.max(0, Math.min(1, (p.energy ?? 0) + e)) };
   }) : plants;
-  return { colonies: next, plants: newPlants };
+  return { colonies: next, plants: newPlants, eggs: nextEggs };
+}
+
+// (Dec 30) A Clattershell rooting for bugs digs up some eggs too: a tenth of the eggs of the kinds it eats on
+// the tile, a bite's worth at most, each worth a fifth of a bug. Returns the eggs left and how full it got.
+export function digEggs(eggs, key, kinds, fullness) {
+  const eg = eggs?.[key]; if (!eg) return { eggs, gained: 0 };
+  const left = { ...eg }; let got = 0;
+  for (const k of kinds) if (left[k]) { const t = Math.min(left[k] * 0.1, 15); left[k] -= t; got += t; if (left[k] < 0.5) delete left[k]; }
+  const gained = Math.min(Math.max(0, 0.98 - fullness), got * PER_CRITTER * 0.2);
+  const out = { ...eggs }; if (Object.keys(left).length) out[key] = left; else delete out[key];
+  return { eggs: out, gained };
+}
+// Eggs for colonies that have none yet (saves from before eggs): about what their adults would have laid
+export function seedEggs(colonies) {
+  const out = {};
+  for (const [key, col] of Object.entries(colonies || {})) { const o = {}; for (const [k, n] of Object.entries(col)) if (LIFE[k] && n > 0) o[k] = n * 3; if (Object.keys(o).length) out[key] = o; }
+  return out;
 }
 
 // Eat a meal from a tile's colonies: up to what fills it (10 critters = a meal).
