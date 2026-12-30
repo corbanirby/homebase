@@ -1274,6 +1274,13 @@ First answers from Corban (Dec 12); each part still to be discussed in depth bef
 - It still remembers 40 empty tiles it searched; it also remembers spots with its lean-times bugs (a tile with only those isn't "empty"), ranked below its own food, at home and while away.
 - Tested: 60 Scuffinch on a fresh homebase for 20 days ended with 1–3 left (a fresh homebase has few snails and little cattail for them) and 380–450 bugs; before the breeding rule about 20 were left, mostly young.
 
+## Hinohi, the 2027 starter (Dec 30, in progress)
+
+- Hinohi (from 丁未 hinoto-hitsuji, 2027's yin-fire sheep): anyone who starts a new game in 2027 starts with one. Not a rare catch.
+- Look (in progress): a chibi, round, mochi-like sheep in a soft kawaii pixel style (Corban: keep this style, it stands out from the Heroes III look on purpose). Cream fleece, small cocoa-brown face with rosy cheeks, curled brown horns. The fire is subtle: its round pompom tail is a small soft flame, and nothing else burns.
+- Poses: a standing set in 8 directions for walking (south first, then the others from it as one PixelLab character); the curled-up sleeping pose for battle (south-west and north-east only, a new per-species battle-pose option) and for sleeping at home.
+- Life stages, type, moves and habits: later.
+
 ## Look and feel ideas for later (saved Dec 15)
 
 Not scheduled: the game's structure comes first.
