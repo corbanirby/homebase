@@ -1711,7 +1711,7 @@ export default function Homebase(){
                 <span style={{fontSize:24,width:30,textAlign:"center"}}>{CRITTERS[k].icon}</span>
                 <span style={{flex:1,minWidth:0,display:"flex",flexDirection:"column",gap:3}}>
                   <span style={{color:"#e2e8f0",fontSize:14}}>{CRITTERS[k].name}s <span style={{color:"#c8e6a0"}}>{n}</span>{d!=null&&d!==0&&<span style={{color:d>0?"#86efac":"#f87171",fontSize:12}}> {d>0?"▲":"▼"}{Math.abs(d)}</span>}</span>
-                  <span style={{color:"#6b7a5e",fontSize:11,lineHeight:1.4}}>{[(tiles[k]||0)+((tiles[k]||0)===1?" tile":" tiles"),deep&&n?`${up} near the surface now, ${n-up} underground`:null,eggsTot[k]>=1?`${Math.round(eggsTot[k])} ${k==="worm"?"cocoons":"eggs"} in the ground (hatch over about ${LIFE[k].hatch} days)`:null].filter(Boolean).join(" · ")}</span>
+                  <span style={{color:"#6b7a5e",fontSize:11,lineHeight:1.4}}>{[(tiles[k]||0)+((tiles[k]||0)===1?" tile":" tiles"),deep&&n?`${up} near the surface now, ${n-up} underground`:null,eggsTot[k]>=1?(k==="grub"?`${Math.round(eggsTot[k])} beetle eggs in the ground (hatch as grubs over about a week; grubs come up as beetles a week later)`:`${Math.round(eggsTot[k])} ${k==="worm"?"cocoons":"eggs"} in the ground (hatch over about ${LIFE[k].hatch} days)`):k==="beetle"?"lay their eggs as grubs":null].filter(Boolean).join(" · ")}</span>
                   <span style={{color:"#4a5a3a",fontSize:11}}>Eaten by {critterEaters(k).join(", ")||"nobody here"}</span>
                 </span>
                 <span style={{color:"#4a5a3a",fontSize:12}}>›</span>

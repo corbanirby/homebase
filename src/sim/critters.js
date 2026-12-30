@@ -48,10 +48,15 @@ export const LIFE = {
   worm:    { hatch: 21, life: 60, lay: 15.1, room: 6 },   // (cocoons)
   snail:   { hatch: 14, life: 60, lay: 10.3, room: 4 },
   beetle:  { hatch: 7,  life: 30, lay: 8.5, room: 3 },
-  grub:    { hatch: 21, life: 60, lay: 8.8, room: 4 },
+  grub:    { hatch: 7,  life: 60, lay: 0, room: 6 },    // (eggs laid by leaf beetles: see BEETLE_CYCLE)
   ant:     { hatch: 7,  life: 30, lay: 11.9, room: 3 },   // (the queen's brood: only while some adults are left)
 };
-const EGG_LOSS = 0.03, EGG_LOSS_BAD = 0.2;   // eggs lost a day; on ground that no longer suits them
+const EGG_LOSS = 0.03, EGG_LOSS_BAD = 0.2;
+// (Dec 30, Corban) Grubs and leaf beetles are one animal: beetles lay eggs that hatch as grubs (about a week),
+// grubs grow in the soil about a week and come up as beetles if there's room (8 in 10 make it), beetles live
+// about a month. The eggs are kept as grub eggs. Per perfect tile: about 1.6 beetles a day or 10 grubs a day
+// at most without running it down (before: 5 beetles, 3 grubs), so beetles are scarcer and grubs plentiful.
+export const BEETLE_CYCLE = { lay: 24, room: 6, hatch: 7, grow: 7, make: 0.8, beetleLife: 30, grubLoss: 0.01 };   // eggs lost a day; on ground that no longer suits them
 
 // ─── Hiding places (Dec 30, Corban) ──────────────────────────────────────────────────────────────
 // Part of every colony is hidden in cover and out of reach: from about 10% on bare ground to 45% in thick
@@ -86,7 +91,7 @@ const homeHour = now => {
 };
 export function surfaceShare(k, now = Date.now()) {
   if (!DEEP[k]) return 1;
-  if (k === "grub") return 0.1;
+  if (k === "grub") return 0.2;   // (Dec 30, Corban: twice as many near the surface, now grubs turn into beetles)
   const h = homeHour(now);
   return h >= 20 || h < 5 ? 0.45 : h < 8 ? 0.35 : 0.15;
 }
@@ -157,8 +162,53 @@ export function growCritters(colonies, land, plants, remains, ms, eggs = {}) {
     const here = byTile.get(key) || [];
     const decay = ([0.15, 0.35, 0.6, 1][cell.veg] ?? 0.3) + (remainsNear.has(key) ? 0.6 : 0);
     const out = {}, outEggs = {};
-    for (const k of new Set([...Object.keys(col), ...Object.keys(eg)])) {
+    // (spreading to neighbouring tiles, and what they do to the plants here)
+    function spreadAndFeed(k, n) {
+        // (Dec 28, Corban) They spread out as they grow, in proportion to how many are here (like leaf
+        // beetles between Kudzoon): about a fifth of a tile's bugs a day wander to the neighbouring tiles
+        // that suit them, split between those. An emptied tile fills back in from its neighbours; an area
+        // eaten bare stays bare until they reach it.
+        // (whole bugs move, one at a time: the expected number this step, rounded by chance)
+        const exp = n * SPREAD_DAY * days; let go = Math.floor(exp) + (Math.random() < exp % 1 ? 1 : 0);
+        if (go > 0 && out[k] >= 1.5) {
+          const to = NB8.map(([dc, dr]) => [c + dc, r + dr]).filter(([nc, nr]) => critterFit(k, land.cells[nr]?.[nc]) > 0.2);
+          go = Math.min(go, Math.floor(out[k] - 0.5));
+          if (to.length) for (let i = 0; i < go; i++) { const [nc, nr] = to[Math.floor(Math.random() * to.length)]; out[k] -= 1; moves.push([keyOf(nc, nr), k, 1]); }
+        }
+        // What they do to the plants on their tile
+        const d = CRITTERS[k];
+        for (const p of here) {
+          let e = 0;
+          if (d.pest) e -= d.pest * n * (ms / H);                       // snails and crickets eat it
+          if (d.stunt && p.stage < 3) e -= d.stunt * n * (ms / H);      // grubs eat roots of growing plants
+          if (k === "worm") e += 0.0004 * n * (ms / H);                 // worms help it grow
+          if (e) plantChange.set(p.id, (plantChange.get(p.id) || 0) + e);
+        }
+    }
+    // Leaf beetles and grubs together (one life cycle)
+    let joint = null;
+    if (col.beetle || col.grub || eg.grub || eg.beetle) {
+      const Y = BEETLE_CYCLE, capB = capFor("beetle", cell, decay, here.length), capG = capFor("grub", cell, decay, here.length);
+      let B = col.beetle || 0, G = col.grub || 0, E = (eg.grub || 0) + (eg.beetle || 0);   // (older beetle eggs hatch as grubs now)
+      const steps = Math.max(1, Math.ceil(days / 0.05)), dd = days / steps, Er = Math.max(1, capG * Y.room);
+      for (let i = 0; i < steps; i++) {
+        const hatch = E / Y.hatch, grown = G / Y.grow;
+        const dE = (capG > 0.5 ? Y.lay * B * Math.max(0, 1 - E / Er) : 0) - hatch - E * (capG > 0.5 ? EGG_LOSS : EGG_LOSS_BAD);
+        const dG = (capG > 0.5 ? hatch * Math.max(0, 1 - G / capG) : 0) - grown - G * Y.grubLoss - (capG > 0.5 ? 0 : G);
+        const dB = (capB > 0.5 ? grown * Y.make * Math.max(0, 1 - B / capB) : 0) - B / Y.beetleLife - (capB > 0.5 ? 0 : B);
+        E = Math.max(0, E + dE * dd); G = Math.max(0, G + dG * dd); B = Math.max(0, B + dB * dd);
+      }
+      joint = { beetle: Math.min(CRITTER_CAP, B), grub: Math.min(CRITTER_CAP, G) };
+      if (E >= 0.5) outEggs.grub = E;
+    }
+    for (const k of new Set([...Object.keys(col), ...Object.keys(eg), ...(joint ? ["beetle", "grub"] : [])])) {
       if (!CRITTERS[k]) continue;
+      if (joint && (k === "beetle" || k === "grub")) {
+        // (a few hatchlings at a time: kept while there are eggs or grubs behind them, so an emptied tile refills)
+        const n = joint[k], feeding = k === "grub" ? (outEggs.grub || 0) >= 0.5 : joint.grub >= 0.5 || (outEggs.grub || 0) >= 0.5;
+        if (n < 0.5 && !(feeding && n > 0)) continue; out[k] = n;
+        spreadAndFeed(k, n); continue;
+      }
       const n0 = col[k] || 0, e0 = eg[k] || 0;
       if (n0 <= 0 && e0 <= 0) continue;
       const cap = capFor(k, cell, decay, here.length), L = LIFE[k];
@@ -174,28 +224,11 @@ export function growCritters(colonies, land, plants, remains, ms, eggs = {}) {
       }
       n = Math.min(CRITTER_CAP, n);
       if (e >= 0.5) outEggs[k] = e;
-      if (n < 0.5) continue;                  // no adults here (eggs may still hatch)
+      // no adults here (eggs may still hatch); a part-grown few are kept while eggs remain, or an emptied tile
+      // would never refill (Dec 30 fix: each step only hatches a fraction of a bug)
+      if (n < 0.5 && !(e >= 0.5 && n > 0)) continue;
       out[k] = n;
-      // (Dec 28, Corban) They spread out as they grow, in proportion to how many are here (like leaf
-      // beetles between Kudzoon): about a fifth of a tile's bugs a day wander to the neighbouring tiles
-      // that suit them, split between those. An emptied tile fills back in from its neighbours; an area
-      // eaten bare stays bare until they reach it.
-      // (whole bugs move, one at a time: the expected number this step, rounded by chance)
-      const exp = n * SPREAD_DAY * days; let go = Math.floor(exp) + (Math.random() < exp % 1 ? 1 : 0);
-      if (go > 0 && out[k] >= 1.5) {
-        const to = NB8.map(([dc, dr]) => [c + dc, r + dr]).filter(([nc, nr]) => critterFit(k, land.cells[nr]?.[nc]) > 0.2);
-        go = Math.min(go, Math.floor(out[k] - 0.5));
-        if (to.length) for (let i = 0; i < go; i++) { const [nc, nr] = to[Math.floor(Math.random() * to.length)]; out[k] -= 1; moves.push([keyOf(nc, nr), k, 1]); }
-      }
-      // What they do to the plants on their tile
-      const d = CRITTERS[k];
-      for (const p of here) {
-        let e = 0;
-        if (d.pest) e -= d.pest * n * (ms / H);                       // snails and crickets eat it
-        if (d.stunt && p.stage < 3) e -= d.stunt * n * (ms / H);      // grubs eat roots of growing plants
-        if (k === "worm") e += 0.0004 * n * (ms / H);                 // worms help it grow
-        if (e) plantChange.set(p.id, (plantChange.get(p.id) || 0) + e);
-      }
+      spreadAndFeed(k, n);
     }
     if (Object.keys(out).length) next[key] = out;
     if (Object.keys(outEggs).length) nextEggs[key] = outEggs;
@@ -221,7 +254,7 @@ export function digEggs(eggs, key, kinds, fullness) {
 // Eggs for colonies that have none yet (saves from before eggs): about what their adults would have laid
 export function seedEggs(colonies) {
   const out = {};
-  for (const [key, col] of Object.entries(colonies || {})) { const o = {}; for (const [k, n] of Object.entries(col)) if (LIFE[k] && n > 0) o[k] = n * 3; if (Object.keys(o).length) out[key] = o; }
+  for (const [key, col] of Object.entries(colonies || {})) { const o = {}; for (const [k, n] of Object.entries(col)) if (LIFE[k] && n > 0) { const e = k === "beetle" ? "grub" : k; o[e] = (o[e] || 0) + n * 3; } if (Object.keys(o).length) out[key] = o; }   // (beetle eggs hatch as grubs)
   return out;
 }
 
