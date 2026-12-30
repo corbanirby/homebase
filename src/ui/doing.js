@@ -50,6 +50,5 @@ export function doingText(c, s) {
   const off = Object.values(c.backOffs || {}).filter(v => v > clock).length;
   if (off) bits.push(`keeping away from ${off} food spot${off > 1 ? "s" : ""} it lost or was chased off`);
   if ((c.hp ?? 1) < 0.6 && !c.asleep) bits.push("hurt, so it won't fight for food");
-  if ((c.leanUntil ?? -Infinity) > clock) bits.push("living on lean food, so not breeding");
   return bits.join(" · ");
 }
