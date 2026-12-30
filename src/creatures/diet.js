@@ -44,7 +44,7 @@ const LEAN = {
   duskhowl:     { critters: ["cricket", "grub"], graze: ["wildflower", "acorns"] },   // coyotes eat insects, fruit and nuts when hunting is poor
   shoalclaw:    { graze: ["bogmoss", "cattail"] },                      // crayfish eat water plants
 };
-export const SCROUNGE_YIELD = 0.5;      // what lean food is worth
+export const SCROUNGE_YIELD = 1;        // what lean food is worth (Dec 30, Corban: full value; the 50% limit is what makes it lean)
 export const LEAN_CAP = 0.5;            // lean food only fills it this far
 export const LEAN_MS = 24 * 3600000;    // it can't breed for a day after living on lean food
 // Its lean-times diet, as a diet (only what it doesn't already eat), or null if it has none
