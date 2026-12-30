@@ -6,10 +6,10 @@
 //   critters – kinds of critter it forages (10 make a meal)
 //   remains – scavenges remains
 //   sun    – Kudzoon: doesn't eat; fills up basking on open, sunny ground with decent soil
-// Lean times (Dec 30, Corban): when it has really looked for its own food and found none (12 empty
-// spots checked, or below 30% full; hunters below 10%), a creature falls back on what its real animal
-// eats when food is short (LEAN below). That's worth half, and only fills it to 50%: alive, but still
-// hungry, and it can't breed while living on it. Some can't switch at all and starve without their food.
+// Lean times (Dec 30, Corban): below 35% full (hunters below 10%) a creature looks for its own food and
+// for what its real animal eats when food is short (LEAN below), whichever it finds nearest. Lean food is
+// worth full value but only fills it to 35%: alive, still hungry, and under the 40% it needs to breed.
+// Some can't switch at all and starve without their own food.
 // Hand-feeding only works with food it eats (plants it grazes, or critters from the jar).
 import { SPECIES, lifeStage } from "./species.jsx";
 
@@ -45,7 +45,7 @@ const LEAN = {
   shoalclaw:    { graze: ["bogmoss", "cattail"] },                      // crayfish eat water plants
 };
 export const SCROUNGE_YIELD = 1;        // what lean food is worth (Dec 30, Corban: full value; the 50% limit is what makes it lean)
-export const LEAN_CAP = 0.5;            // lean food only fills it this far
+export const LEAN_CAP = 0.35;           // lean food only fills it this far (Dec 30, Corban: below the 40% breeding line)
 export const LEAN_MS = 24 * 3600000;    // it can't breed for a day after living on lean food
 // Its lean-times diet, as a diet (only what it doesn't already eat), or null if it has none
 export function leanDietOf(c) {
@@ -55,8 +55,14 @@ export function leanDietOf(c) {
   if (!graze.length && !critters.length) return null;
   return { graze, sap: [], nectar: [], critters, remains: false, sun: false, hunts: false, browse: [] };
 }
-// When it falls back on lean food: it has really looked (12 empty spots, or below 30%; hunters below 10%)
-export const goesLean = (c, fullness = c.fullness) => fullness < LEAN_CAP && (dietOf(c).hunts ? fullness < 0.1 : fullness < 0.3 || (c.checked?.length || 0) >= 12);
+// (Dec 30, Corban) Below 35% it looks for its own food and lean food alike (whichever is nearest); above
+// that it keeps looking only for its own. Hunters only below 10% (hunger is what sends them hunting).
+export const goesLean = (c, fullness = c.fullness) => fullness < LEAN_CAP && (!dietOf(c).hunts || fullness < 0.1);
+// Its own diet and its lean one together, for searching when it's that hungry
+export function withLean(own, lean) {
+  if (!lean) return own;
+  return { ...own, graze: [...own.graze, ...lean.graze], critters: [...own.critters, ...lean.critters] };
+}
 
 export function dietOf(c) {
   const d = D[c.species] || { graze: SPECIES[c.species]?.eats || SCROUNGE };

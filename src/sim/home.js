@@ -17,7 +17,7 @@ import { levelUpMoves } from "../battle/moves.js";
 import { scuffle } from "./scuffle.js";
 import { PREY, HUNT_AT, isHunter, pickPrey, resolveHunt, hasEasyFood, eatGlimmerwick, resolveEggRaid } from "./hunting.js";
 import { eatCritters, countOn, surfaceStep, JAR_MAX, jarCount, critterName, reachOf, PER_CRITTER, DIGGERS, DUG, DUG_MS, surfaceShare } from "./critters.js";
-import { dietOf, SCROUNGE_YIELD, leanDietOf, goesLean, LEAN_CAP, LEAN_MS } from "../creatures/diet.js";
+import { dietOf, SCROUNGE_YIELD, leanDietOf, goesLean, withLean, LEAN_CAP, LEAN_MS } from "../creatures/diet.js";
 import { acornPlants, keepAcorns, loadAcorns, savedAcorns } from "../plants/acorns.js";
 import { SOILS } from "../world/land.js";
 import { movePlayer, softCollide, bodyRadius } from "./movement.js";
@@ -105,9 +105,13 @@ const flushKeys = r => { const out = [], c0 = Math.floor(r.col), r0 = Math.floor
 const BUG_SPOTS = 8, BUG_FORGET = 2 * 24 * 3600000;
 function noteBugs(c, col, row, critters, clock) {
   const key = Math.floor(col) + "," + Math.floor(row), kinds = dietOf(c).critters, reach = reachOf(c.species);
-  const n = kinds.reduce((t, k) => t + Math.floor((critters?.[key]?.[k] || 0) * reach(k, key)), 0);
+  const count = ks => ks.reduce((t, k) => t + Math.floor((critters?.[key]?.[k] || 0) * reach(k, key)), 0);
+  // (Dec 30, Corban) it remembers its lean-times bugs too (a tile with only those isn't "empty"), but its
+  // own food ranks first: a lean spot counts for a quarter as much when it decides what to keep
+  const n = count(kinds), ln = n >= 1 ? 0 : count(leanDietOf(c)?.critters || []);
   let list = (c.bugSpots || []).filter(s => s.k !== key && clock - s.at < BUG_FORGET);
-  if (n >= 1) { list.push({ k: key, n, at: clock }); list.sort((a, b) => b.n * fade(b, clock) - a.n * fade(a, clock)); list = list.slice(0, BUG_SPOTS); }
+  if (n >= 1 || ln >= 1) { list.push(n >= 1 ? { k: key, n, at: clock } : { k: key, n: ln, lean: true, at: clock });
+    const w = s => s.n * fade(s, clock) * (s.lean ? 0.25 : 1); list.sort((a, b) => w(b) - w(a)); list = list.slice(0, BUG_SPOTS); }
   return list;
 }
 const fade = (s, clock) => Math.max(0.1, 1 - (clock - s.at) / BUG_FORGET);
@@ -372,7 +376,7 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
     // Notice when it's trying to walk but not getting anywhere (being nudged aside by you undoes each step)
     stall = cs === "seek" && Math.hypot(col - (c.lastCol ?? -9), row - (c.lastRow ?? -9)) < spd * 0.3 ? stall + 1 : 0;
     // (Dec 28, Corban) it learns the ground it walks over: how many bugs it could get on this tile
-    if ((tick + c.id) % 6 === 0 && !pupa && !c.air && !c.perch && dietOf(c).critters.length) c = { ...c, bugSpots: noteBugs({ ...c, bugSpots: c.bugSpots ?? byId.get(c.motherId)?.bugSpots }, col, row, critters, clock) };   // (a youngster starts from its mother's spots)
+    if ((tick + c.id) % 6 === 0 && !pupa && !c.air && !c.perch && (dietOf(c).critters.length || leanDietOf(c)?.critters.length)) c = { ...c, bugSpots: noteBugs({ ...c, bugSpots: c.bugSpots ?? byId.get(c.motherId)?.bugSpots }, col, row, critters, clock) };   // (a youngster starts from its mother's spots)
     // (Dec 29) hungry: tiles it checks that have nothing go on its checked list; once it isn't hungry, it's cleared
     if (c.checked && c.fullness >= HUNGRY_AT) c = { ...c, checked: null };
     else if ((tick + c.id) % 6 === 0 && !pupa && !c.air && !c.perch && c.fullness < HUNGRY_AT && dietOf(c).critters.length) {
@@ -392,14 +396,10 @@ export function simulateHome(state, tick, input, map, land, dtMs) {
       }
       stall = 0;
       const me = { ...c, col, row, _clock: clock, _diet: dietOf(c), _knownBugs: knownBugs(c, col, row, clock, critters) }, avoid = Math.floor(player.col) + "," + Math.floor(player.row);
-      // (hunters only scrounge when nearly starving: hunger is what sends them hunting)
-      // (Dec 29, Corban: hungry Scuffinch should be looking for crickets and worms) a bug-eater searches for
-      // bugs first; it scrounges what it doesn't normally eat only when desperate (below 30%) or after a good
-      // search turns up nothing (12 empty spots checked)
-      const bugFirst = me._diet.critters.length && !me._diet.hunts && fullness >= 0.3 && (c.checked?.length || 0) < 12;
-      // (Dec 30, Corban) lean times: once it has really looked, it falls back on its species' lean food
-      const lean = !bugFirst && goesLean(c, fullness) ? leanDietOf(c) : null;
-      const f = me._diet.sun ? null : findFood(me, plants, map, avoid) || (lean ? findFood({ ...me, _scrounge: true, _diet: lean }, plants, map, avoid) : null);
+      // (Dec 30, Corban) below 35% (hunters below 10%) it looks for its own food and its lean food alike,
+      // whichever is nearest; above that, only its own
+      const lean = goesLean(c, fullness) ? leanDietOf(c) : null;
+      const f = me._diet.sun ? null : findFood(lean ? { ...me, _scrounge: true, _diet: withLean(me._diet, lean) } : me, plants, map, avoid);
       c = { ...c, lastSearch: { at: clock, found: f ? String(f.plant.id) : null } };
       if (f) { cs = "seek"; targetId = f.plant.id; path = f.path; }
       else {

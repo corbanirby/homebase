@@ -143,9 +143,14 @@ function feedAway(c, roundMs, ctx) {
   if (lean) {
     const reach = reachOf(c.species, sliceNow), at = ctx.clockAt ?? 0, v = SCROUNGE_YIELD;
     let bk = null, bd = Infinity;
-    if (lean.critters.length) for (let dy = -6; dy <= 6; dy++) for (let dx = -6; dx <= 6; dx++) {
-      const key = (Math.floor(c.col) + dx) + "," + (Math.floor(c.row) + dy), d = Math.hypot(dx, dy);
-      if (d <= 6 && d < bd && critters[key] && countOn(critters, key, lean.critters, reach) >= 1) { bd = d; bk = key; }
+    if (lean.critters.length) {
+      for (let dy = -6; dy <= 6; dy++) for (let dx = -6; dx <= 6; dx++) {
+        const key = (Math.floor(c.col) + dx) + "," + (Math.floor(c.row) + dy), d = Math.hypot(dx, dy);
+        if (d <= 6 && d < bd && critters[key] && countOn(critters, key, lean.critters, reach) >= 1) { bd = d; bk = key; }
+      }
+      // (Dec 30, Corban) and lean spots it remembers, farther off
+      for (const sp of c.bugSpots || []) { if (!sp.lean || !critters[sp.k] || countOn(critters, sp.k, lean.critters, reach) < 1) continue;
+        const [x, y] = sp.k.split(",").map(Number), d = Math.hypot(x + 0.5 - c.col, y + 0.5 - c.row); if (d < bd) { bd = d; bk = sp.k; } }
     }
     let pi = -1, pd = Infinity;
     if (lean.graze.length) plants.forEach((p, i) => { if (p.dead || p.stage < 2 || p.energy <= 0.2 || !lean.graze.includes(p.species)) return; const d = Math.hypot(p.col - c.col, p.row - c.row); if (d <= 10 && d < pd) { pd = d; pi = i; } });

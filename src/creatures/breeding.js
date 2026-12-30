@@ -1,4 +1,6 @@
 import { HUNGRY_AT } from "./resident.js";
+// (Dec 30, Corban) how full a creature must be to pair, court and lay
+export const BREED_AT = 0.4;
 import { newId } from "../engine/ids.js";
 import { CARRIES_EGGS } from "../sim/family.js";
 import { randomDNA } from "./dna.js";
@@ -66,8 +68,8 @@ export function breedStatus(c, all, clock) {
   const st = lifeStage(c).id;
   if (st === "baby" || st === "adolescent") return "Too young to breed";
   if (st === "elder") return "Too old to breed";
-  if (c.sex === "F" && c.layAt) return (c.fullness ?? 1) < HUNGRY_AT ? "Will lay eggs once she's fed" : "Will lay eggs soon";
-  if ((c.fullness ?? 1) < HUNGRY_AT) return "Not breeding: too hungry (needs to be 60% full)";
+  if (c.sex === "F" && c.layAt) return (c.fullness ?? 1) < BREED_AT ? "Will lay eggs once she's fed" : "Will lay eggs soon";
+  if ((c.fullness ?? 1) < BREED_AT) return "Not breeding: too hungry (needs to be 40% full)";
   if (c.sex === "F" && c.lastClutch != null && clock - c.lastClutch < breedParams(c.species).restMs)
     return "Resting after laying";
   const mate = c.mateId != null ? all.find(o => o.id === c.mateId) : null;
@@ -101,7 +103,7 @@ export function readyToBloom(c, clock) {
 // (Dec 22, Corban) Any condition may court now: hard times lower the chance of each egg instead
 function canBreed(c, clock) {
   if (c.isEgg || c.wild || c.noBreed || !isAdult(c)) return false;
-  if ((c.fullness ?? 1) < HUNGRY_AT) return false;   // (Dec 30, Corban) only a fed creature (60% or more) pairs and courts
+  if ((c.fullness ?? 1) < BREED_AT) return false;   // (Dec 30, Corban) only a fed creature (40% or more) pairs and courts
   if (c.sex === "F" && (c.layAt || (c.lastClutch != null && clock - c.lastClutch < breedParams(c.species).restMs))) return false;
   return true;
 }
@@ -188,8 +190,8 @@ export function stepBreeding(creatures, land, ms, clock, { away = false, nest = 
       if (f.court >= breedParams(f.species).courtMs) { f.court = 0; f.layAt = clock + breedParams(f.species).layDelayMs; f.layFather = m.id; }
     }
     // Laying: a clutch on the nearest ground that suits the species
-    // (Dec 30, Corban) she lays only when fed (60% or more); a hungry one holds her clutch until she is
-    if (f.layAt && clock >= f.layAt && (f.fullness ?? 1) >= HUNGRY_AT) {
+    // (Dec 30, Corban) she lays only when fed (40% or more); a hungry one holds her clutch until she is
+    if (f.layAt && clock >= f.layAt && (f.fullness ?? 1) >= BREED_AT) {
       const dad = byId.get(f.layFather) || m; f.layAt = null;
       if (!dad) continue;
       const rolls = eggRolls(f), chance = eggChance(f, dad, crowdOf(f));
